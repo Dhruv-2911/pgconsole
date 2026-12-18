@@ -47,12 +47,12 @@ loopback-only networking in settings mode, and a one-time import of an existing
 
 ### Phase 2: Settings mode boots
 - [x] Task 5: Mode selection, `--demo`, `--data-dir`, loopback bind, `mode` in `/api/setting`
-- [ ] Task 6: Host-header guard, and verify the dev proxy over loopback
+- [x] Task 6: Host-header guard, and verify the dev proxy over loopback
 
 ### Checkpoint B: End-to-end boot
-- [ ] `node dist/server.mjs` (no flags) runs in settings mode on `127.0.0.1` with zero servers
-- [ ] `--config`, `--demo` and the Docker entrypoint behave as before; `pnpm test:api` passes
-- [ ] `pnpm dev:settings` loads the UI through Vite
+- [x] `node dist/server.mjs` (no flags) runs in settings mode on `127.0.0.1` with zero servers
+- [x] `--config`, `--demo` and the Docker entrypoint behave as before; `pnpm test:api` passes
+- [x] `pnpm dev:settings` loads the UI through Vite (UI, `/api/setting` and an RPC all 200 through the proxy)
 - [ ] **Human review before Phase 3**
 
 ### Phase 3: Mutations and import
@@ -75,7 +75,7 @@ Task 9 needs Tasks 7 and 8. With a single agent, run them in order.
 | Risk | Impact | Mitigation |
 |---|---|---|
 | Extracting `parseConfig` from a 600-line function changes TOML behavior | High | Mechanical move only: body unchanged, `return` instead of assign. Add an equivalence test against `tests/pgconsole.test.toml`; the existing audit and MCP suites cover the load path. Done first, so it fails fast. |
-| Binding `127.0.0.1` breaks the Vite proxy or `scripts/wait-for-port.mjs`, which use `localhost` (Node may try IPv6 `::1` first) | Medium | Verify in Task 6. If it fails, point both at `127.0.0.1` (a two-line edit to upstream files). |
+| Binding `127.0.0.1` breaks the Vite proxy or `scripts/wait-for-port.mjs`, which use `localhost` (Node may try IPv6 `::1` first) | Medium | **Closed (Task 6):** the Vite proxy and `wait-for-port` both reach the loopback-only server (Node tries IPv4 and IPv6), so no upstream file changed. |
 | Changing the no-flag default from demo to settings mode surprises `npx pgconsole` users | Low (fork) | Docker keeps demo via the entrypoint. The startup log says how to get the demo (`--demo`). |
 | Crash or concurrent write corrupts `settings.json` | Medium | Temp-file-then-rename writes, a single write queue, a test for concurrent upserts; a corrupt file is moved aside, never overwritten. |
 | Windows: file renames can fail with `EPERM`/`EBUSY` (antivirus); POSIX mode bits are ignored | Medium | Retry the rename briefly on `EPERM`/`EBUSY`. Real Windows verification happens in `desktop-shell` / `release-windows` on a Windows CI runner. |

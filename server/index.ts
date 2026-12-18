@@ -10,6 +10,7 @@ import { testAllConnections } from './lib/test-connections'
 import { parseArgs, selectStartupMode, type StartupArgs, type StartupPlan } from './lib/settings/startup'
 import { defaultDataDir, ensureDataDir } from './lib/settings/data-dir'
 import { initSettingsStore } from './lib/settings/store'
+import { loopbackHostGuard } from './lib/settings/host-guard'
 
 // __dirname is provided by esbuild banner
 declare const __dirname: string
@@ -18,6 +19,8 @@ declare const __APP_VERSION__: string
 declare const __DEV__: boolean
 const app = express()
 
+// Settings mode has no login: only serve requests addressed to this machine (DNS rebinding guard)
+app.use((req, res, next) => (getConfigMode() === 'settings' ? loopbackHostGuard(req, res, next) : next()))
 app.use(express.json())
 app.use(cookieParser())
 

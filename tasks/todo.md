@@ -174,14 +174,14 @@ mode only. Then check that `pnpm dev:settings` works through the Vite proxy and
 `127.0.0.1`. If not, point both at `127.0.0.1`.
 
 **Acceptance criteria:**
-- [ ] The middleware allows the three loopback hostnames on any port, and returns 403 for `evil.example`, an empty `Host`, and `127.0.0.1.evil.example`
-- [ ] With the built server in settings mode, `curl -H 'Host: evil.example:9876' http://127.0.0.1:9876/api/setting` → 403
-- [ ] `pnpm dev:settings` serves the UI at `http://localhost:5173`, and `/api/setting` through the proxy returns 200
+- [x] The middleware allows the three loopback hostnames on any port, and returns 403 for `evil.example`, an empty `Host`, and `127.0.0.1.evil.example`
+- [x] With the built server in settings mode, `curl -H 'Host: evil.example:9876' http://127.0.0.1:9876/api/setting` → 403
+- [x] `pnpm dev:settings` serves the UI at `http://localhost:5173`, and `/api/setting` through the proxy returns 200
 
 **Verification:**
-- [ ] `pnpm test --run tests/settings-host-guard.test.ts`
-- [ ] The manual curl checks above
-- [ ] Standard checks
+- [x] `pnpm test --run tests/settings-host-guard.test.ts`
+- [x] The manual curl checks above
+- [x] Standard checks
 
 **Dependencies:** Task 5
 
@@ -192,7 +192,7 @@ mode only. Then check that `pnpm dev:settings` works through the Vite proxy and
 ---
 
 ## Checkpoint B: End-to-end boot
-- [ ] All Checkpoint B items in `plan.md`
+- [x] All Checkpoint B items in `plan.md`
 - [ ] **Human review before Phase 3**
 
 ---
