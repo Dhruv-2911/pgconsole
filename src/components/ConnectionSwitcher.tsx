@@ -9,7 +9,7 @@ import { useConnections, useConnectionHealth } from '../hooks/useQuery'
 import { connectionClient } from '../lib/connect-client'
 import { useSession } from '../lib/auth-client'
 import { useSetting } from '../hooks/useSetting'
-import { groupConnectionsByServer } from '../lib/server-grouping'
+import { connectionsToPing, groupConnectionsByServer } from '../lib/server-grouping'
 import type { Connection } from '../gen/connection_pb'
 
 const PERMISSION_VARIANTS: Record<string, 'default' | 'warning' | 'info' | 'muted' | 'success' | 'secondary' | 'outline'> = {
@@ -48,13 +48,14 @@ export function ConnectionSwitcher({ selectedConnectionId }: ConnectionSwitcherP
 
   const handlePing = useCallback(() => {
     if (!connections || isPinging) return
+    const targets = connectionsToPing(connections, selectedConnectionId)
     const initial: Record<string, { loading: boolean }> = {}
-    for (const conn of connections) {
+    for (const conn of targets) {
       initial[conn.id] = { loading: true }
     }
     setPingResults(initial)
 
-    for (const conn of connections) {
+    for (const conn of targets) {
       connectionClient.testConnection({ id: conn.id }).then(
         (response) => {
           setPingResults((prev) => ({
@@ -74,7 +75,7 @@ export function ConnectionSwitcher({ selectedConnectionId }: ConnectionSwitcherP
         },
       )
     }
-  }, [connections, isPinging])
+  }, [connections, isPinging, selectedConnectionId])
 
   const currentConnection = connections?.find((c) => c.id === selectedConnectionId)
 
@@ -283,7 +284,7 @@ export function ConnectionSwitcher({ selectedConnectionId }: ConnectionSwitcherP
       <MenuPopup>
         <MenuItem closeOnClick={false} onClick={handlePing} disabled={isPinging}>
           {isPinging ? <Loader2 size={14} className="animate-spin" /> : <Activity size={14} />}
-          <span>Ping</span>
+          <span>{currentConnection?.serverName ? `Ping ${currentConnection.serverName}` : 'Ping'}</span>
         </MenuItem>
         <MenuSeparator />
         {grouped.ungrouped.map((conn) => renderConnection(conn, false))}

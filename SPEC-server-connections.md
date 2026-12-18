@@ -131,6 +131,9 @@ disappeared; the open database keeps its cached version, which the AI features n
   headings when `server_name` is set, and shows only the database name inside a group.
   TOML mode looks exactly as today.
 - **The grouping logic** is a pure function in `src/lib/` so it can be unit-tested.
+- **Ping** in the picker tests only the open database's server in settings mode, so one
+  click never contacts every saved server (decided 2026-12-18). TOML connections have no
+  server, so TOML mode still tests all of them.
 
 ### Frontend
 

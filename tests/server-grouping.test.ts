@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { groupConnectionsByServer, shouldAutoRefresh } from '../src/lib/server-grouping'
+import { connectionsToPing, groupConnectionsByServer, shouldAutoRefresh } from '../src/lib/server-grouping'
 
 function conn(id: string, database: string, serverId = '', serverName = '') {
   return { id, database, serverId, serverName }
@@ -79,5 +79,28 @@ describe('shouldAutoRefresh', () => {
 
   it('does not retry a server whose discovery already failed since the backend started', () => {
     expect(shouldAutoRefresh('s1', { lastRefreshedAt: '', lastError: "Can't reach 10.0.0.5:5432." }, new Set())).toBe(false)
+  })
+})
+
+describe('connectionsToPing', () => {
+  const settings = [
+    conn('s1/app', 'app', 's1', 'Prod'),
+    conn('s2/app', 'app', 's2', 'Staging'),
+    conn('s1/sales', 'sales', 's1', 'Prod'),
+  ]
+
+  it("pings only the databases on the open database's server", () => {
+    expect(connectionsToPing(settings, 's1/sales').map((c) => c.id)).toEqual(['s1/app', 's1/sales'])
+  })
+
+  it('pings nothing in settings mode when no database is open', () => {
+    expect(connectionsToPing(settings, '')).toEqual([])
+  })
+
+  it('pings every TOML connection, as before', () => {
+    const toml = [conn('prod', 'postgres'), conn('analytics', 'warehouse')]
+
+    expect(connectionsToPing(toml, 'prod')).toEqual(toml)
+    expect(connectionsToPing(toml, '')).toEqual(toml)
   })
 })

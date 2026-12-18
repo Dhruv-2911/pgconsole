@@ -57,3 +57,12 @@ export function shouldAutoRefresh(
   if (!serverId || !status || requestedThisSession.has(serverId)) return false
   return !status.lastRefreshedAt && !status.lastError
 }
+
+// What the picker's Ping tests: in settings mode only the open database's server, so one
+// click never contacts every saved server. TOML connections have no server and are all
+// tested, as before.
+export function connectionsToPing<T extends { id: string; serverId: string }>(connections: T[], openConnectionId: string): T[] {
+  const open = connections.find((c) => c.id === openConnectionId)
+  if (open?.serverId) return connections.filter((c) => c.serverId === open.serverId)
+  return connections.filter((c) => !c.serverId)
+}
