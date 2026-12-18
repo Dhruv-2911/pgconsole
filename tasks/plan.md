@@ -37,7 +37,7 @@ loopback-only networking in settings mode, and a one-time import of an existing
 
 ### Phase 1: Foundation
 - [x] Task 1: Baseline: install deps and record the current test, lint, type and build results
-- [ ] Task 2: Config seam in `config.ts` (`parseConfig`, `setLoadedConfig`, `getConfigMode`)
+- [x] Task 2: Config seam in `config.ts` (`parseConfig`, `setLoadedConfig`, `getConfigMode`)
 - [ ] Task 3: Data directory and secret cipher
 - [ ] Task 4: Store core: load, validate, persist, and settings → `Config`
 

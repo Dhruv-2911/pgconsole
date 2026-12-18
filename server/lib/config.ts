@@ -104,7 +104,7 @@ export interface IAMRule {
   members: string[]   // "user:xxx", "group:xxx", or "*"
 }
 
-interface Config {
+export interface Config {
   external_url?: string
   banner?: BannerConfig
   branding?: BrandingConfig
@@ -119,7 +119,8 @@ interface Config {
   iam: IAMRule[]
 }
 
-const validSslModes = ['disable', 'prefer', 'require', 'verify-full']
+export const VALID_SSL_MODES = ['disable', 'prefer', 'require', 'verify-full']
+export const VALID_VENDORS: Vendor[] = ['openai', 'anthropic', 'google', 'openai-compatible']
 const VALID_PERMISSIONS: Permission[] = ['read', 'write', 'ddl', 'admin', 'explain', 'execute', 'export']
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 // Reserved [[iam]] member prefixes. Group members are bare emails, so any of these is a mistake.
@@ -145,8 +146,11 @@ function parsePermissionList(raw: unknown, label: string): Permission[] {
 
 const DEFAULT_CONFIG: Config = { users: [], groups: [], labels: [], connections: [], auth: undefined, ai: undefined, agents: [], banner: undefined, branding: undefined, audit: undefined, iam: [] }
 
+// toml: loaded from pgconsole.toml; settings: built from the local settings store; demo: built-in demo DB
+export type ConfigMode = 'toml' | 'settings' | 'demo'
+
 let loadedConfig: Config = { ...DEFAULT_CONFIG }
-let demoMode = false
+let configMode: ConfigMode = 'toml'
 
 function isValidHexColor(color: string): boolean {
   return /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/.test(color)
@@ -176,8 +180,12 @@ export async function loadConfig(configPath: string): Promise<void> {
 }
 
 export async function loadConfigFromString(content: string): Promise<void> {
-  demoMode = false
+  loadedConfig = parseConfig(content)
+  configMode = 'toml'
+}
 
+// Parse and validate TOML config text without applying it. Throws on invalid config.
+export function parseConfig(content: string): Config {
   const parsed = parse(content) as { general?: Record<string, unknown>, branding?: Record<string, unknown>, users?: unknown[], groups?: unknown[], labels?: unknown[], connections?: unknown[], auth?: Record<string, unknown>, ai?: Record<string, unknown>, agents?: unknown[] }
 
   // Parse [general] section
@@ -444,7 +452,7 @@ export async function loadConfigFromString(content: string): Promise<void> {
 
     // Validate ssl_mode if provided
     const sslMode = (c.ssl_mode as string) || 'prefer'
-    if (!validSslModes.includes(sslMode)) {
+    if (!VALID_SSL_MODES.includes(sslMode)) {
       throw new Error(`Connection ${c.id} has invalid ssl_mode: ${sslMode}`)
     }
 
@@ -575,7 +583,7 @@ export async function loadConfigFromString(content: string): Promise<void> {
   if (rawAI?.providers && Array.isArray(rawAI.providers)) {
     const providers: AIProviderConfig[] = []
     const seenProviderIds = new Set<string>()
-    const validVendors: Vendor[] = ['openai', 'anthropic', 'google', 'openai-compatible']
+    const validVendors = VALID_VENDORS
 
     for (const provider of rawAI.providers) {
       const p = provider as Record<string, unknown>
@@ -776,7 +784,7 @@ export async function loadConfigFromString(content: string): Promise<void> {
     iam.push({ connection, permissions, members })
   }
 
-  loadedConfig = { external_url, banner, branding, audit, users, groups, labels, connections, auth, ai, agents, iam }
+  return { external_url, banner, branding, audit, users, groups, labels, connections, auth, ai, agents, iam }
 }
 
 export function getLabels(): LabelConfig[] {
@@ -873,7 +881,7 @@ export function getIAMRules(): IAMRule[] {
 }
 
 export function loadDemoConfig(port: number): void {
-  demoMode = true
+  configMode = 'demo'
   loadedConfig = {
     ...DEFAULT_CONFIG,
     connections: [{
@@ -889,5 +897,15 @@ export function loadDemoConfig(port: number): void {
 }
 
 export function isDemoMode(): boolean {
-  return demoMode
+  return configMode === 'demo'
+}
+
+// Apply a config built from the local settings store (settings mode: no auth, no IAM).
+export function setLoadedConfig(config: Config): void {
+  loadedConfig = config
+  configMode = 'settings'
+}
+
+export function getConfigMode(): ConfigMode {
+  return configMode
 }

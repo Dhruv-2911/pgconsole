@@ -42,14 +42,14 @@ Also:
 - Export the SSL-mode and vendor lists as `VALID_SSL_MODES` and `VALID_VENDORS` for the store's validation.
 
 **Acceptance criteria:**
-- [ ] `parseConfig` doesn't change `loadedConfig`; `loadConfigFromString` produces the same getter results as before for `tests/pgconsole.test.toml`
-- [ ] `getConfigMode()` returns `toml` after `loadConfigFromString`, `demo` after `loadDemoConfig`, and `settings` after `setLoadedConfig`
-- [ ] No other file needs changes; the existing suites pass
+- [x] `parseConfig` doesn't change `loadedConfig`; `loadConfigFromString` produces the same getter results as before for `tests/pgconsole.test.toml`
+- [x] `getConfigMode()` returns `toml` after `loadConfigFromString`, `demo` after `loadDemoConfig`, and `settings` after `setLoadedConfig`
+- [x] No other file needs changes; the existing suites pass
 
 **Verification:**
-- [ ] `pnpm test --run tests/config-seam.test.ts tests/audit.test.ts tests/mcp.test.ts tests/iam.test.ts`
-- [ ] Standard checks
-- [ ] `git diff server/lib/config.ts` shows the validation body moved, not edited
+- [x] `pnpm test --run tests/config-seam.test.ts tests/audit.test.ts tests/mcp.test.ts tests/iam.test.ts`
+- [x] Standard checks
+- [x] `git diff server/lib/config.ts` shows the validation body moved, not edited
 
 **Dependencies:** Task 1
 
