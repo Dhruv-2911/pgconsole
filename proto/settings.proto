@@ -10,6 +10,13 @@ service SettingsService {
   rpc DeleteServer(DeleteServerRequest) returns (DeleteServerResponse);
   rpc RefreshServerDatabases(RefreshServerDatabasesRequest) returns (RefreshServerDatabasesResponse);
   rpc ImportToml(ImportTomlRequest) returns (ImportTomlResponse);
+
+  rpc ListAIProviders(ListAIProvidersRequest) returns (ListAIProvidersResponse);
+  rpc ListAIModels(ListAIModelsRequest) returns (ListAIModelsResponse);
+  rpc TestAIProvider(TestAIProviderRequest) returns (TestAIProviderResponse);
+  rpc SaveAIProvider(SaveAIProviderRequest) returns (SaveAIProviderResponse);
+  rpc DeleteAIProvider(DeleteAIProviderRequest) returns (DeleteAIProviderResponse);
+  rpc SetDefaultAIProvider(SetDefaultAIProviderRequest) returns (SetDefaultAIProviderResponse);
 }
 
 // A saved server. Never carries the password.
@@ -106,3 +113,76 @@ message ImportTomlResponse {
   int32 ai_providers_imported = 4;
   repeated SkippedSection skipped = 5;
 }
+
+// A saved AI provider. Never carries the key.
+message AIProvider {
+  string id = 1;
+  string vendor = 2; // openai, anthropic, google or openai-compatible
+  string name = 3;
+  string model = 4;
+  string base_url = 5; // openai-compatible only
+  bool has_api_key = 6;
+  bool api_key_unreadable = 7; // saved, but cannot be decrypted on this computer
+}
+
+// The fields of the AI provider form.
+message AIProviderInput {
+  string id = 1; // empty for a new provider
+  string vendor = 2;
+  string name = 3; // defaults to the vendor's label when empty
+  string model = 4;
+  string base_url = 5; // openai-compatible only
+  optional string api_key = 6; // absent keeps the saved key, "" clears it
+}
+
+message ListAIProvidersRequest {}
+
+message ListAIProvidersResponse {
+  repeated AIProvider providers = 1; // the default provider first
+}
+
+message AIModel {
+  string id = 1;
+  string display_name = 2;
+}
+
+message ListAIModelsRequest {
+  AIProviderInput provider = 1; // uses vendor, base_url, api_key and id
+}
+
+message ListAIModelsResponse {
+  bool ok = 1;
+  repeated AIModel models = 2;
+  bool no_list = 3; // the endpoint has no model list; the user types the model
+  string error = 4;
+}
+
+message TestAIProviderRequest {
+  AIProviderInput provider = 1;
+}
+
+message TestAIProviderResponse {
+  bool ok = 1;
+  int32 latency_ms = 2;
+  string error = 3;
+}
+
+message SaveAIProviderRequest {
+  AIProviderInput provider = 1;
+}
+
+message SaveAIProviderResponse {
+  AIProvider provider = 1;
+}
+
+message DeleteAIProviderRequest {
+  string id = 1;
+}
+
+message DeleteAIProviderResponse {}
+
+message SetDefaultAIProviderRequest {
+  string id = 1;
+}
+
+message SetDefaultAIProviderResponse {}

@@ -1,24 +1,31 @@
 import { ConnectError, Code } from "@connectrpc/connect"
 import type { ServiceImpl } from "@connectrpc/connect"
 import { SettingsService } from "../../src/gen/settings_connect"
-import { ServerInput as ServerInputMessage } from "../../src/gen/settings_pb"
+import { AIProviderInput as AIProviderInputMessage, ServerInput as ServerInputMessage } from "../../src/gen/settings_pb"
 import { getConfigMode, parseConfig } from "../lib/config"
 import { clearConnectionCache } from "../lib/connection-cache"
 import { clearSchemaCache } from "../lib/schema-cache"
 import { describeConnectionError, discoverDatabases, testServer as runServerTest } from "../lib/settings/discovery"
 import { importFromToml } from "../lib/settings/toml-import"
 import {
+  deleteAIProvider,
   deleteServer,
   getServerConnectionDetails,
+  listAIProviders,
   listServers,
   resolveConnectionDetails,
+  setDefaultAIProvider,
   setServerDatabases,
+  upsertAIProvider,
   upsertServer,
   SettingsNotFoundError,
   SettingsValidationError,
+  type AIProviderInput,
+  type AIProviderView,
   type ServerInput,
   type ServerView,
 } from "../lib/settings/store"
+import type { Vendor } from "../ai/vendors"
 
 interface DiscoveryStatus {
   lastRefreshedAt: string
@@ -78,6 +85,46 @@ function serverInputFrom(input = new ServerInputMessage()): ServerInput {
   }
 }
 
+const VENDOR_LABELS: Record<string, string> = {
+  openai: "OpenAI",
+  anthropic: "Anthropic",
+  google: "Google Gemini",
+}
+
+// The name shown when the user leaves it empty: the vendor, or an OpenAI-compatible endpoint's host.
+function defaultProviderName(vendor: string, baseUrl: string): string {
+  if (VENDOR_LABELS[vendor]) return VENDOR_LABELS[vendor]
+  try {
+    return new URL(baseUrl).host || "OpenAI-compatible"
+  } catch {
+    return "OpenAI-compatible"
+  }
+}
+
+// Empty proto fields mean "not given". The vendor is checked by the store.
+function providerInputFrom(input = new AIProviderInputMessage()): AIProviderInput {
+  return {
+    id: input.id || undefined,
+    vendor: input.vendor as Vendor,
+    name: input.name.trim() || defaultProviderName(input.vendor, input.baseUrl),
+    model: input.model,
+    base_url: input.baseUrl || null,
+    api_key: input.apiKey,
+  }
+}
+
+function toProviderMessage(provider: AIProviderView) {
+  return {
+    id: provider.id,
+    vendor: provider.vendor,
+    name: provider.name ?? "",
+    model: provider.model,
+    baseUrl: provider.base_url ?? "",
+    hasApiKey: provider.has_api_key,
+    apiKeyUnreadable: provider.api_key_unreadable,
+  }
+}
+
 function toServerMessage(server: ServerView) {
   const status = discoveryStatus.get(server.id)
   return {
@@ -126,7 +173,8 @@ async function refreshDatabases(id: string): Promise<RefreshResult> {
   return { ok: true, databases: after, error: "" }
 }
 
-export const settingsServiceHandlers: ServiceImpl<typeof SettingsService> = {
+// ListAIModels and TestAIProvider are added in the next task.
+export const settingsServiceHandlers: Partial<ServiceImpl<typeof SettingsService>> = {
   async listServers() {
     requireSettingsMode()
     return { servers: listServers().map(toServerMessage) }
@@ -187,5 +235,28 @@ export const settingsServiceHandlers: ServiceImpl<typeof SettingsService> = {
       aiProvidersImported: report.ai_providers_imported,
       skipped: report.skipped,
     }
+  },
+
+  async listAIProviders() {
+    requireSettingsMode()
+    return { providers: listAIProviders().map(toProviderMessage) }
+  },
+
+  async saveAIProvider(req) {
+    requireSettingsMode()
+    const saved = await toConnectErrors(() => upsertAIProvider(providerInputFrom(req.provider)))
+    return { provider: toProviderMessage(saved) }
+  },
+
+  async deleteAIProvider(req) {
+    requireSettingsMode()
+    await toConnectErrors(() => deleteAIProvider(req.id))
+    return {}
+  },
+
+  async setDefaultAIProvider(req) {
+    requireSettingsMode()
+    await toConnectErrors(() => setDefaultAIProvider(req.id))
+    return {}
   },
 }

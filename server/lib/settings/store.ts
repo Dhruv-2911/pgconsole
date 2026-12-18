@@ -215,6 +215,14 @@ export async function deleteAIProvider(id: string): Promise<void> {
   })
 }
 
+// The first provider is the default: features without a provider picker use it.
+export async function setDefaultAIProvider(id: string): Promise<void> {
+  await mutateSettings((draft) => {
+    const provider = findProvider(draft, id)
+    draft.ai_providers = [provider, ...draft.ai_providers.filter((p) => p.id !== id)]
+  })
+}
+
 // Apply `change` to a copy of the settings, persist it, then make it live. Changes run one
 // at a time, in call order; if `change` throws or the write fails, nothing changes.
 export function mutateSettings<T>(change: (draft: StoredSettings, cipher: SecretCipher) => T): Promise<T> {
@@ -267,7 +275,7 @@ function buildServer(input: ServerInput, existing: StoredServer | undefined, cip
 function findProvider(settings: StoredSettings, id: string): StoredAIProvider {
   const provider = settings.ai_providers.find((p) => p.id === id)
   if (!provider) {
-    throw new Error(`AI provider not found: ${id}`)
+    throw new SettingsNotFoundError(`AI provider not found: ${id}`)
   }
   return provider
 }

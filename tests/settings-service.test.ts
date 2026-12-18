@@ -7,7 +7,7 @@ import { createPromiseClient, createRouterTransport, ConnectError, Code } from '
 import { SettingsService } from '../src/gen/settings_connect'
 import { settingsServiceHandlers } from '../server/services/settings-service'
 import { initSettingsStore, listServers, resetSettingsStoreForTest, setServerDatabases } from '../server/lib/settings/store'
-import { getConnections, loadConfigFromString } from '../server/lib/config'
+import { getAIProviderById, getAIProviders, getConnections, loadConfigFromString } from '../server/lib/config'
 import { startDemoDatabase, stopDemoDatabase } from '../server/lib/demo'
 import { setConnectionVersion, tryGetConnectionInfo } from '../server/lib/connection-cache'
 import { getSchemaCache, refreshSchemaCache } from '../server/lib/schema-cache'
@@ -95,6 +95,10 @@ lazy = true
       client.testServer({ server: { host: 'localhost', port: 5432, username: 'postgres' } }),
       client.refreshServerDatabases({ id: 'any' }),
       client.importToml({ content: '' }),
+      client.listAIProviders({}),
+      client.saveAIProvider({ provider: { vendor: 'openai', model: 'gpt-4o', apiKey: 'sk-x' } }),
+      client.deleteAIProvider({ id: 'any' }),
+      client.setDefaultAIProvider({ id: 'any' }),
     ]
 
     for (const call of calls) {
@@ -355,6 +359,114 @@ password = "x"
 
     for (const res of responses) {
       expect(res.toJsonString()).not.toContain(PASSWORD)
+    }
+  })
+})
+
+describe('AI providers in settings mode', () => {
+  const OPENAI_KEY = 'sk-test-openai-key-12345'
+
+  beforeEach(async () => {
+    tmp = await mkdtemp(path.join(os.tmpdir(), 'pgconsole-ai-service-'))
+    resetSettingsStoreForTest()
+    await initSettingsStore(tmp)
+  })
+
+  afterEach(async () => {
+    await rm(tmp, { recursive: true, force: true })
+  })
+
+  const openai = (overrides = {}) => ({ vendor: 'openai', model: 'gpt-4o', apiKey: OPENAI_KEY, ...overrides })
+
+  it('saves a provider, which the AI features then use, and lists it without the key', async () => {
+    const { provider } = await client.saveAIProvider({ provider: openai() })
+    const { providers } = await client.listAIProviders({})
+
+    expect(providers).toHaveLength(1)
+    expect(providers[0]).toMatchObject({ id: provider?.id, vendor: 'openai', name: 'OpenAI', model: 'gpt-4o', baseUrl: '', hasApiKey: true, apiKeyUnreadable: false })
+    expect(getAIProviderById(provider!.id)).toMatchObject({ vendor: 'openai', model: 'gpt-4o', api_key: OPENAI_KEY })
+  })
+
+  it("names a provider after its vendor, or an OpenAI-compatible one after its endpoint's host", async () => {
+    const gemini = await client.saveAIProvider({ provider: { vendor: 'google', model: 'gemini-2.5-pro', apiKey: 'g-key-1234' } })
+    const ollama = await client.saveAIProvider({ provider: { vendor: 'openai-compatible', model: 'llama3.2', baseUrl: 'http://localhost:11434/v1' } })
+    const named = await client.saveAIProvider({ provider: { vendor: 'anthropic', model: 'claude-x', apiKey: 'a-key-1234', name: 'Work Claude' } })
+
+    expect([gemini.provider?.name, ollama.provider?.name, named.provider?.name]).toEqual(['Google Gemini', 'localhost:11434', 'Work Claude'])
+    expect(ollama.provider).toMatchObject({ baseUrl: 'http://localhost:11434/v1', hasApiKey: false })
+  })
+
+  it('keeps the saved key when none is sent, replaces it when one is, and clears it when "" is sent', async () => {
+    const { provider } = await client.saveAIProvider({ provider: { vendor: 'openai-compatible', model: 'm', baseUrl: 'http://localhost:11434/v1', apiKey: 'first-key-123' } })
+    const id = provider!.id
+
+    await client.saveAIProvider({ provider: { vendor: 'openai-compatible', model: 'm2', baseUrl: 'http://localhost:11434/v1', id } })
+    expect(getAIProviderById(id)).toMatchObject({ model: 'm2', api_key: 'first-key-123' })
+
+    await client.saveAIProvider({ provider: { vendor: 'openai-compatible', model: 'm2', baseUrl: 'http://localhost:11434/v1', id, apiKey: 'second-key-456' } })
+    expect(getAIProviderById(id)?.api_key).toBe('second-key-456')
+
+    const cleared = await client.saveAIProvider({ provider: { vendor: 'openai-compatible', model: 'm2', baseUrl: 'http://localhost:11434/v1', id, apiKey: '' } })
+    expect(cleared.provider?.hasApiKey).toBe(false)
+    expect(getAIProviderById(id)?.api_key).toBeUndefined()
+  })
+
+  it.each([
+    ['a second provider for the same vendor', [openai()], openai({ model: 'o3' }), 'vendor'],
+    ['a missing key for a built-in vendor', [], { vendor: 'anthropic', model: 'claude-x' }, 'api_key'],
+    ['an endpoint that is not http(s)', [], { vendor: 'openai-compatible', model: 'm', baseUrl: 'ftp://example.com' }, 'base_url'],
+    ['a missing endpoint for OpenAI-compatible', [], { vendor: 'openai-compatible', model: 'm' }, 'base_url'],
+    ['a missing model', [], openai({ model: '' }), 'model'],
+    ['an unknown vendor', [], { vendor: 'acme', model: 'm', apiKey: 'k-123' }, 'vendor'],
+  ])('rejects %s with InvalidArgument naming the field', async (_label, existing, input, field) => {
+    for (const p of existing) await client.saveAIProvider({ provider: p })
+
+    const err = await rejection(client.saveAIProvider({ provider: input }))
+
+    expect(err.code).toBe(Code.InvalidArgument)
+    expect(err.metadata.get('settings-field')).toBe(field)
+  })
+
+  it('returns NotFound for an unknown provider', async () => {
+    const calls = [
+      client.saveAIProvider({ provider: openai({ id: 'missing' }) }),
+      client.deleteAIProvider({ id: 'missing' }),
+      client.setDefaultAIProvider({ id: 'missing' }),
+    ]
+
+    for (const call of calls) expect((await rejection(call)).code).toBe(Code.NotFound)
+  })
+
+  it('makes a provider the default by moving it first, for the AI features and the list', async () => {
+    await client.saveAIProvider({ provider: openai() })
+    await client.saveAIProvider({ provider: { vendor: 'anthropic', model: 'claude-x', apiKey: 'a-key-1234' } })
+    const google = await client.saveAIProvider({ provider: { vendor: 'google', model: 'gemini-2.5-pro', apiKey: 'g-key-1234' } })
+
+    await client.setDefaultAIProvider({ id: google.provider?.id })
+
+    expect(getAIProviders().map((p) => p.vendor)).toEqual(['google', 'openai', 'anthropic'])
+    expect((await client.listAIProviders({})).providers.map((p) => p.vendor)).toEqual(['google', 'openai', 'anthropic'])
+  })
+
+  it('deletes a provider', async () => {
+    const { provider } = await client.saveAIProvider({ provider: openai() })
+
+    await client.deleteAIProvider({ id: provider?.id })
+
+    expect(getAIProviders()).toEqual([])
+    expect((await client.listAIProviders({})).providers).toEqual([])
+  })
+
+  it('never puts a key in a response', async () => {
+    const responses = [
+      await client.saveAIProvider({ provider: openai() }),
+      await client.saveAIProvider({ provider: { vendor: 'openai-compatible', model: 'm', baseUrl: 'http://localhost:11434/v1', apiKey: 'compat-key-789' } }),
+      await client.listAIProviders({}),
+    ]
+
+    for (const res of responses) {
+      expect(res.toJsonString()).not.toContain(OPENAI_KEY)
+      expect(res.toJsonString()).not.toContain('compat-key-789')
     }
   })
 })

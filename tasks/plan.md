@@ -49,7 +49,7 @@ stays unchanged throughout.
 ### Phase 1: Backend
 - [x] Task 1: Model lists module (four vendors, filtering, pagination, limits, plain errors, the "no model list" result), tested with a fake vendor server
 - [x] Task 2: One-request Test (`testModel()`, `describeAIError()`), tested with a fake OpenAI-compatible server
-- [ ] Task 3: `SettingsService` AI part 1: proto (all six RPCs), `ListAIProviders`, `SaveAIProvider`, `DeleteAIProvider`, `SetDefaultAIProvider`
+- [x] Task 3: `SettingsService` AI part 1: proto (all six RPCs), `ListAIProviders`, `SaveAIProvider`, `DeleteAIProvider`, `SetDefaultAIProvider`
 - [ ] Task 4: `SettingsService` AI part 2: `ListAIModels` and `TestAIProvider` with the saved key; `curl` against NVIDIA NIM and Ollama
 
 ### Checkpoint A: Backend

@@ -83,9 +83,9 @@ Run `pnpm gen` after any `.proto` change. Tests and fixtures use fake keys only.
 - `ListAIModels` and `TestAIProvider` are left unimplemented until Task 4.
 
 **Acceptance criteria:**
-- [ ] Each of these RPCs returns `FailedPrecondition` in TOML mode
-- [ ] Save, edit (key kept, replaced, cleared) and delete work. A duplicate vendor, a missing key and a bad endpoint come back as `InvalidArgument` naming the field; an unknown id gives `NotFound`
-- [ ] Set default moves the provider first in `getAIProviders()`; no response contains a key
+- [x] Each of these RPCs returns `FailedPrecondition` in TOML mode
+- [x] Save, edit (key kept, replaced, cleared) and delete work. A duplicate vendor, a missing key and a bad endpoint come back as `InvalidArgument` naming the field; an unknown id gives `NotFound`
+- [x] Set default moves the provider first in `getAIProviders()`; no response contains a key
 
 **Verification:** `pnpm gen`; `pnpm test --run tests/settings-service.test.ts`; standard checks
 
