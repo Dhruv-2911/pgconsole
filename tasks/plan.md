@@ -36,13 +36,13 @@ loopback-only networking in settings mode, and a one-time import of an existing
 ## Task List
 
 ### Phase 1: Foundation
-- [ ] Task 1: Baseline: install deps and record the current test, lint, type and build results
+- [x] Task 1: Baseline: install deps and record the current test, lint, type and build results
 - [ ] Task 2: Config seam in `config.ts` (`parseConfig`, `setLoadedConfig`, `getConfigMode`)
 - [ ] Task 3: Data directory and secret cipher
 - [ ] Task 4: Store core: load, validate, persist, and settings → `Config`
 
 ### Checkpoint A: Foundation
-- [ ] New and existing vitest suites pass; `pnpm lint` and `npx tsc -b` are clean
+- [ ] New and existing vitest suites pass; `npx tsc -b` is clean; no lint problems in touched files
 - [ ] TOML-mode behavior unchanged (`tests/audit.test.ts`, `tests/mcp.test.ts`)
 
 ### Phase 2: Settings mode boots
@@ -62,7 +62,7 @@ loopback-only networking in settings mode, and a one-time import of an existing
 
 ### Checkpoint C: Complete
 - [ ] All 14 spec success criteria checked off with evidence
-- [ ] Full vitest suite, `pnpm lint`, `npx tsc -b`, `pnpm build`, `pnpm test:api` pass
+- [ ] Full vitest suite, `npx tsc -b`, `pnpm build`, `pnpm test:api` pass; no lint problems in touched files
 - [ ] `CAPABILITY-MAP.md` status updated; **human review before commit and push**
 
 ## Parallelization
@@ -83,7 +83,22 @@ Task 9 needs Tasks 7 and 8. With a single agent, run them in order.
 
 ## Baseline
 
-Filled in by Task 1.
+Recorded 2026-12-18 on `805eb12` (Node 22.24.0, pnpm 10.34.5, hurl 5.0.1):
+
+| Command | Result |
+|---|---|
+| `pnpm install --frozen-lockfile` | OK. pnpm 10 skips install scripts for `@bufbuild/buf`, `@launchql/protobufjs` and `esbuild`; all three still work (CI uses pnpm 9). |
+| `pnpm gen` | OK |
+| `pnpm test --run` | **Pass**: 17 files, 499 tests |
+| `pnpm lint` | **Fails before any change**: 77 problems (42 errors, 35 warnings), all in `src/` (40 errors, 35 warnings) and `website/` (2 errors). `server/` and `tests/` are clean. |
+| `npx tsc -b` | **Pass** |
+| `pnpm build` | **Pass** (warnings: direct `eval` in a dependency, chunks over 500 kB) |
+| `pnpm test:api` | **Pass**: 1 file, 3 requests. The client connected over IPv6 `::1`, so the loopback-bind risk in Task 6 is real. |
+
+Because lint already fails, the lint bar for this module is **no new lint problems in
+touched files**:
+`pnpm exec eslint server/lib/config.ts server/index.ts server/lib/settings tests/config-seam.test.ts tests/settings-*.test.ts`
+must report nothing.
 
 ## Open Questions
 

@@ -3,7 +3,9 @@
 Spec: [SPEC-settings-store.md](../SPEC-settings-store.md) · Plan: [plan.md](plan.md)
 
 Focused test command used below: `pnpm test --run <file>`. "Standard checks" means
-`pnpm lint && npx tsc -b`.
+`npx tsc -b`, plus no lint problems in the files the task touched:
+`pnpm exec eslint <touched files>`. Plain `pnpm lint` already fails before any change
+(77 problems in `src/` and `website/`, see the plan's Baseline section).
 
 ---
 
@@ -13,12 +15,12 @@ Focused test command used below: `pnpm test --run <file>`. "Standard checks" mea
 failures can be told apart from pre-existing ones. No code changes.
 
 **Acceptance criteria:**
-- [ ] `pnpm install --frozen-lockfile` and `pnpm gen` succeed
-- [ ] Results of `pnpm test --run`, `pnpm lint`, `npx tsc -b`, `pnpm build` and `pnpm test:api` are recorded under "Baseline" in `plan.md`, including any pre-existing failures
-- [ ] hurl 5.0.1 is available at `~/.local/bin/hurl` (no sudo)
+- [x] `pnpm install --frozen-lockfile` and `pnpm gen` succeed
+- [x] Results of `pnpm test --run`, `pnpm lint`, `npx tsc -b`, `pnpm build` and `pnpm test:api` are recorded under "Baseline" in `plan.md`, including any pre-existing failures
+- [x] hurl 5.0.1 is available at `~/.local/bin/hurl` (no sudo)
 
 **Verification:**
-- [ ] `plan.md` Baseline section lists each command with its pass or fail status
+- [x] `plan.md` Baseline section lists each command with its pass or fail status
 
 **Dependencies:** None
 
@@ -265,6 +267,6 @@ store:
 
 ## Checkpoint C: Complete
 - [ ] Each of the 14 success criteria in the spec is checked, with the command or test that proves it
-- [ ] `pnpm test --run`, `pnpm lint`, `npx tsc -b`, `pnpm build` and `pnpm test:api` all pass
+- [ ] `pnpm test --run`, `npx tsc -b`, `pnpm build` and `pnpm test:api` all pass; no lint problems in touched files
 - [ ] `CAPABILITY-MAP.md` shows `settings-store` as done
 - [ ] **Human review before commit and push**

@@ -361,7 +361,9 @@ export function buildSettingsConfig(settings: StoredSettings, decrypt: Decrypt):
 13. `importFromToml` turns a TOML file with connections on one host and user into one
     server with those databases. It imports AI providers (one per vendor), reports every
     skipped section, encrypts secrets, and on invalid input changes nothing.
-14. `pnpm lint`, `npx tsc -b` and `pnpm build` pass.
+14. `npx tsc -b` and `pnpm build` pass, and the files this module touches have no lint
+    problems. (`pnpm lint` already fails before any change: 77 problems in `src/` and
+    `website/`.)
 
 ## Decisions
 
