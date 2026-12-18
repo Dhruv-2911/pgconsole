@@ -115,7 +115,7 @@ Run `pnpm gen` after any `.proto` change.
 ---
 
 ## Checkpoint A: Backend
-- [ ] All Checkpoint A items in `plan.md`
+- [x] All Checkpoint A items in `plan.md`
 
 ---
 

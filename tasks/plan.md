@@ -47,9 +47,9 @@ look and behave exactly as today throughout.
 - [x] Task 4: `server_id` / `server_name` on connections, for grouping
 
 ### Checkpoint A: Backend
-- [ ] Targeted and full vitest suites pass; strict type check and lint clean on touched files
-- [ ] Every RPC works over HTTP (Connect JSON via `curl`) in settings mode against PGlite, and returns `FailedPrecondition` in TOML mode
-- [ ] `pnpm build` and `pnpm test:api` pass (TOML regression)
+- [x] Targeted and full vitest suites pass; strict type check and lint clean on touched files
+- [x] Every RPC works over HTTP (Connect JSON via `curl`) in settings mode against PGlite (checked against Postgres 17 in Docker: discovery skipped the revoked and template databases, a wrong password kept the server and its list, no response held a password), and returns `FailedPrecondition` in TOML mode
+- [x] `pnpm build` and `pnpm test:api` pass (TOML regression)
 
 ### Phase 2: Frontend
 - [ ] Task 5: Grouped connection picker (`groupConnectionsByServer`, `shouldAutoRefresh`)
