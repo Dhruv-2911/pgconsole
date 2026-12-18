@@ -39,11 +39,11 @@ loopback-only networking in settings mode, and a one-time import of an existing
 - [x] Task 1: Baseline: install deps and record the current test, lint, type and build results
 - [x] Task 2: Config seam in `config.ts` (`parseConfig`, `setLoadedConfig`, `getConfigMode`)
 - [x] Task 3: Data directory and secret cipher
-- [ ] Task 4: Store core: load, validate, persist, and settings → `Config`
+- [x] Task 4: Store core: load, validate, persist, and settings → `Config`
 
 ### Checkpoint A: Foundation
-- [ ] New and existing vitest suites pass; `npx tsc -b` is clean; no lint problems in touched files
-- [ ] TOML-mode behavior unchanged (`tests/audit.test.ts`, `tests/mcp.test.ts`)
+- [x] New and existing vitest suites pass; `npx tsc -b` is clean; no lint problems in touched files (21 files, 544 tests)
+- [x] TOML-mode behavior unchanged (`tests/audit.test.ts`, `tests/mcp.test.ts`)
 
 ### Phase 2: Settings mode boots
 - [ ] Task 5: Mode selection, `--demo`, `--data-dir`, loopback bind, `mode` in `/api/setting`

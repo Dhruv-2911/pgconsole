@@ -98,22 +98,22 @@ Also:
 - **`store.ts`:**
   - Types `StoredSettings`, `StoredServer`, `StoredAIProvider`, `ServerView` and `AIProviderView`.
   - `initSettingsStore(dataDir)`: if the file is missing, create an empty version-1 file. Validate its shape. Move a corrupt file to `settings.json.corrupt-<ISO timestamp>` and start empty. Refuse to start on a `version` above 1. Record the cipher id.
-  - A single write queue with temp-file-then-rename writes (retry briefly on `EPERM`/`EBUSY`).
+  - Temp-file-then-rename writes (retry briefly on `EPERM`/`EBUSY`). The write queue for mutations moved to Task 7, where its first caller and its concurrency test are.
   - Read-only `listServers()` / `listAIProviders()`, returning views with `has_*` and `*_unreadable` flags.
 - **`build-config.ts`:** the pure `buildSettingsConfig(settings, decrypt)` from the spec.
   `store.ts` applies its result through `setLoadedConfig` after init.
 
 **Acceptance criteria:**
-- [ ] A fresh dir produces a valid empty file; re-init reads it back
-- [ ] A corrupt file is moved aside and the app starts empty; a `version: 2` file throws and is left byte-identical
-- [ ] `buildSettingsConfig`:
+- [x] A fresh dir produces a valid empty file; re-init reads it back
+- [x] A corrupt file is moved aside and the app starts empty; a `version: 2` file throws and is left byte-identical
+- [x] `buildSettingsConfig`:
   - Connection IDs are `<server.id>/<db>` and names are `<server.name> / <db>`; every connection is `lazy: true`.
   - No providers → `ai` undefined; `auth` undefined.
   - An undecryptable secret → field absent and a view flag set.
 
 **Verification:**
-- [ ] `pnpm test --run tests/settings-store.test.ts tests/settings-build-config.test.ts`
-- [ ] Standard checks
+- [x] `pnpm test --run tests/settings-store.test.ts tests/settings-build-config.test.ts`
+- [x] Standard checks
 
 **Dependencies:** Tasks 2, 3
 
@@ -124,9 +124,9 @@ Also:
 ---
 
 ## Checkpoint A: Foundation
-- [ ] `pnpm test --run` passes (compared against the baseline)
-- [ ] Standard checks clean
-- [ ] TOML mode unchanged
+- [x] `pnpm test --run` passes (compared against the baseline)
+- [x] Standard checks clean
+- [x] TOML mode unchanged
 
 ---
 
@@ -197,8 +197,9 @@ mode only. Then check that `pnpm dev:settings` works through the Vite proxy and
 
 ## Task 7: Server mutations
 
-**Description:** Add `upsertServer`, `deleteServer` and `setServerDatabases` to the
-store:
+**Description:** Add `mutateSettings` (a single in-process write queue: copy, change,
+persist, then apply) and, on top of it, `upsertServer`, `deleteServer` and
+`setServerDatabases`:
 - Validation per the spec: non-empty `name`, `host` and `username`; integer `port` from 1 to 65535; `ssl_mode` in `VALID_SSL_MODES`.
 - Secret input semantics: `undefined` keeps, `null` clears, a string replaces.
 - Every success persists, then re-applies the config.
