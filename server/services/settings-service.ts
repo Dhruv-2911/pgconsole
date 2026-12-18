@@ -2,14 +2,16 @@ import { ConnectError, Code } from "@connectrpc/connect"
 import type { ServiceImpl } from "@connectrpc/connect"
 import { SettingsService } from "../../src/gen/settings_connect"
 import { ServerInput as ServerInputMessage } from "../../src/gen/settings_pb"
-import { getConfigMode } from "../lib/config"
+import { getConfigMode, parseConfig } from "../lib/config"
 import { clearConnectionCache } from "../lib/connection-cache"
 import { clearSchemaCache } from "../lib/schema-cache"
-import { describeConnectionError, discoverDatabases } from "../lib/settings/discovery"
+import { describeConnectionError, discoverDatabases, testServer as runServerTest } from "../lib/settings/discovery"
+import { importFromToml } from "../lib/settings/toml-import"
 import {
   deleteServer,
   getServerConnectionDetails,
   listServers,
+  resolveConnectionDetails,
   setServerDatabases,
   upsertServer,
   SettingsNotFoundError,
@@ -124,7 +126,7 @@ async function refreshDatabases(id: string): Promise<RefreshResult> {
   return { ok: true, databases: after, error: "" }
 }
 
-export const settingsServiceHandlers: Partial<ServiceImpl<typeof SettingsService>> = {
+export const settingsServiceHandlers: ServiceImpl<typeof SettingsService> = {
   async listServers() {
     requireSettingsMode()
     return { servers: listServers().map(toServerMessage) }
@@ -149,5 +151,41 @@ export const settingsServiceHandlers: Partial<ServiceImpl<typeof SettingsService
     clearCaches(req.id, databases)
     discoveryStatus.delete(req.id)
     return {}
+  },
+
+  // Connects and discovers without saving, so the form can be checked before Save.
+  async testServer(req) {
+    requireSettingsMode()
+    const details = await toConnectErrors(async () => resolveConnectionDetails(serverInputFrom(req.server)))
+    try {
+      const { version, databases } = await runServerTest(details)
+      return { ok: true, version, databases, error: "" }
+    } catch (err) {
+      return { ok: false, version: "", databases: [], error: describeConnectionError(err, details) }
+    }
+  },
+
+  async refreshServerDatabases(req) {
+    requireSettingsMode()
+    return toConnectErrors(() => refreshDatabases(req.id))
+  },
+
+  // Doesn't run discovery: imported servers are refreshed when the user first opens one.
+  async importToml(req) {
+    requireSettingsMode()
+    try {
+      parseConfig(req.content)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      throw new ConnectError(`This file isn't a valid pgconsole.toml: ${message}`, Code.InvalidArgument)
+    }
+    const report = await importFromToml(req.content)
+    return {
+      serversCreated: report.servers_created,
+      serversMerged: report.servers_merged,
+      databasesAdded: report.databases_added,
+      aiProvidersImported: report.ai_providers_imported,
+      skipped: report.skipped,
+    }
   },
 }

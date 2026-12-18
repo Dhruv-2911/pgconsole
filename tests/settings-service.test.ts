@@ -6,7 +6,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from
 import { createPromiseClient, createRouterTransport, ConnectError, Code } from '@connectrpc/connect'
 import { SettingsService } from '../src/gen/settings_connect'
 import { settingsServiceHandlers } from '../server/services/settings-service'
-import { initSettingsStore, listServers, resetSettingsStoreForTest } from '../server/lib/settings/store'
+import { initSettingsStore, listServers, resetSettingsStoreForTest, setServerDatabases } from '../server/lib/settings/store'
 import { getConnections, loadConfigFromString } from '../server/lib/config'
 import { startDemoDatabase, stopDemoDatabase } from '../server/lib/demo'
 import { setConnectionVersion, tryGetConnectionInfo } from '../server/lib/connection-cache'
@@ -38,6 +38,32 @@ async function unusedPort(): Promise<number> {
   return port
 }
 
+// A fake Postgres server that asks for a cleartext password, records it, and rejects it
+// the way a real server does (an ErrorResponse; a bare close makes postgres.js retry).
+async function passwordRecordingServer() {
+  const passwords: string[] = []
+  const fields = Buffer.from('SFATAL\0C28P01\0Mpassword authentication failed\0\0')
+  const header = Buffer.alloc(5)
+  header.write('E', 0)
+  header.writeInt32BE(fields.length + 4, 1)
+  const authFailed = Buffer.concat([header, fields])
+  const server = net.createServer((socket) => {
+    let started = false
+    socket.on('data', (chunk) => {
+      if (!started) {
+        started = true
+        socket.write(Buffer.from([0x52, 0, 0, 0, 8, 0, 0, 0, 3]))  // AuthenticationCleartextPassword
+      } else if (chunk[0] === 0x70) {  // PasswordMessage: 'p', length, password, NUL
+        passwords.push(chunk.subarray(5, chunk.length - 1).toString())
+        socket.end(authFailed)
+      }
+    })
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address() as net.AddressInfo
+  return { port, passwords, close: () => new Promise((resolve) => server.close(resolve)) }
+}
+
 async function rejection(call: Promise<unknown>): Promise<ConnectError> {
   try {
     await call
@@ -66,6 +92,9 @@ lazy = true
       client.listServers({}),
       client.saveServer({ server: { name: 'x', host: 'localhost', port: 5432, username: 'postgres' } }),
       client.deleteServer({ id: 'any' }),
+      client.testServer({ server: { host: 'localhost', port: 5432, username: 'postgres' } }),
+      client.refreshServerDatabases({ id: 'any' }),
+      client.importToml({ content: '' }),
     ]
 
     for (const call of calls) {
@@ -157,6 +186,12 @@ describe('in settings mode', () => {
     expect(listServers()).toEqual([])
   })
 
+  it('names the host, not the name, when both are empty', async () => {
+    const err = await rejection(client.saveServer({ server: { ...pglite(), name: '', host: '' } }))
+
+    expect(err.metadata.get('settings-field')).toBe('host')
+  })
+
   it('returns NotFound for an unknown server', async () => {
     const save = await rejection(client.saveServer({ server: { ...pglite(), id: 'missing' } }))
     const del = await rejection(client.deleteServer({ id: 'missing' }))
@@ -195,12 +230,127 @@ describe('in settings mode', () => {
     expect(await getSchemaCache(id)).toBeNull()
   })
 
+  it('tests a server without saving it', async () => {
+    const res = await client.testServer({ server: pglite() })
+
+    expect(res.ok).toBe(true)
+    expect(res.version).toMatch(/^\d+/)
+    expect(res.databases).toContain('postgres')
+    expect(res.error).toBe('')
+    expect(listServers()).toEqual([])
+  })
+
+  it('returns a plain error when a test cannot connect', async () => {
+    const port = await unusedPort()
+
+    const res = await client.testServer({ server: { ...pglite(), port } })
+
+    expect(res.ok).toBe(false)
+    expect(res.error).toMatch(`Can't reach 127.0.0.1:${port}`)
+    expect(res.databases).toEqual([])
+  })
+
+  it('tests an edited server with its saved password when no password is sent', async () => {
+    const fake = await passwordRecordingServer()
+    try {
+      const { server } = await client.saveServer({ server: { ...pglite(), port: await unusedPort() } })
+
+      await client.testServer({ server: { ...pglite(), id: server?.id, port: fake.port, password: undefined } })
+      await client.testServer({ server: { ...pglite(), id: server?.id, port: fake.port, password: 'typed-in-form' } })
+
+      expect(fake.passwords).toEqual([PASSWORD, 'typed-in-form'])
+    } finally {
+      await fake.close()
+    }
+  })
+
+  it('returns InvalidArgument naming the field when testing invalid input', async () => {
+    const err = await rejection(client.testServer({ server: { ...pglite(), port: 0 } }))
+
+    expect(err.code).toBe(Code.InvalidArgument)
+    expect(err.metadata.get('settings-field')).toBe('port')
+  })
+
+  it('replaces the database list on refresh, and clears the caches of dropped databases only', async () => {
+    const { server } = await client.saveServer({ server: pglite() })
+    const id = server!.id
+    await setServerDatabases(id, ['dropped', 'postgres'])
+    setConnectionVersion(`${id}/dropped`, '17')
+    setConnectionVersion(`${id}/postgres`, '17')
+
+    const res = await client.refreshServerDatabases({ id })
+
+    expect(res.ok).toBe(true)
+    expect(res.databases).toContain('postgres')
+    expect(res.databases).not.toContain('dropped')
+    expect(listServers()[0].databases).toEqual(res.databases)
+    expect(tryGetConnectionInfo(`${id}/dropped`).version).toBeUndefined()
+    expect(tryGetConnectionInfo(`${id}/postgres`).version).toBe('17')
+    const [listed] = (await client.listServers({})).servers
+    expect(listed.lastRefreshedAt).not.toBe('')
+    expect(listed.lastError).toBe('')
+  })
+
+  it('keeps the last database list when a refresh fails, and records the error', async () => {
+    const saved = await client.saveServer({ server: pglite() })
+    const before = saved.server!.databases
+    await client.saveServer({ server: { ...pglite(), id: saved.server?.id, port: await unusedPort() } })
+
+    const res = await client.refreshServerDatabases({ id: saved.server?.id })
+
+    expect(res.ok).toBe(false)
+    expect(res.error).toMatch("Can't reach 127.0.0.1")
+    expect(res.databases).toEqual(before)
+    expect(listServers()[0].databases).toEqual(before)
+    const [listed] = (await client.listServers({})).servers
+    expect(listed.lastError).toBe(res.error)
+    expect(listed.lastRefreshedAt).toBe(saved.server?.lastRefreshedAt)
+  })
+
+  it('returns NotFound when refreshing an unknown server', async () => {
+    const err = await rejection(client.refreshServerDatabases({ id: 'missing' }))
+
+    expect(err.code).toBe(Code.NotFound)
+  })
+
+  it('imports a pgconsole.toml and returns the report, without contacting any server', async () => {
+    const res = await client.importToml({ content: `
+[[connections]]
+id = "app"
+name = "App"
+host = "127.0.0.1"
+port = ${pglitePort}
+database = "app"
+username = "postgres"
+
+[[users]]
+email = "a@example.com"
+password = "x"
+` })
+
+    expect(res).toMatchObject({ serversCreated: 1, serversMerged: 0, databasesAdded: 1, aiProvidersImported: 0 })
+    expect(res.skipped.map((s) => s.section)).toContain('users')
+    const [listed] = (await client.listServers({})).servers
+    expect(listed.databases).toEqual(['app'])
+    expect(listed.lastRefreshedAt).toBe('')
+    expect(listed.lastError).toBe('')
+  })
+
+  it('returns InvalidArgument for a file that is not a valid pgconsole.toml', async () => {
+    const err = await rejection(client.importToml({ content: '[[connections]]\nid = ' }))
+
+    expect(err.code).toBe(Code.InvalidArgument)
+    expect(listServers()).toEqual([])
+  })
+
   it('never puts the password in a response', async () => {
     const port = await unusedPort()
     const responses = [
       await client.saveServer({ server: pglite() }),
       await client.saveServer({ server: { ...pglite(), name: 'offline', port } }),
       await client.listServers({}),
+      await client.testServer({ server: { ...pglite(), port } }),
+      await client.refreshServerDatabases({ id: listServers()[1].id }),
     ]
 
     for (const res of responses) {

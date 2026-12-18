@@ -143,6 +143,21 @@ export function getServerConnectionDetails(id: string): ConnectionDetails {
   }
 }
 
+// How to reach the server described by unsaved form input, checked like upsertServer.
+// With an id and no password, it uses that server's saved password.
+export function resolveConnectionDetails(input: ServerInput): ConnectionDetails {
+  const { settings, cipher } = requireState()
+  const existing = input.id === undefined ? undefined : findServer(settings, input.id)
+  return {
+    host: requiredText(input.host, 'host'),
+    port: validPort(input.port),
+    database: requiredText(input.maintenance_database ?? existing?.maintenance_database ?? 'postgres', 'maintenance_database'),
+    username: requiredText(input.username, 'username'),
+    password: input.password === undefined ? tryDecrypt(cipher, existing?.password ?? null) : input.password || undefined,
+    sslMode: validSslMode(input.ssl_mode ?? existing?.ssl_mode ?? 'prefer'),
+  }
+}
+
 export async function upsertServer(input: ServerInput): Promise<ServerView> {
   const id = await mutateSettings((draft, cipher) => {
     const existing = input.id === undefined ? undefined : findServer(draft, input.id)
@@ -231,10 +246,11 @@ function findServer(settings: StoredSettings, id: string): StoredServer {
 }
 
 function buildServer(input: ServerInput, existing: StoredServer | undefined, cipher: SecretCipher): StoredServer {
+  const host = requiredText(input.host, 'host')  // first: the form's name defaults to the host
   return {
     id: existing?.id ?? randomUUID(),
     name: requiredText(input.name, 'name'),
-    host: requiredText(input.host, 'host'),
+    host,
     port: validPort(input.port),
     username: requiredText(input.username, 'username'),
     password: nextSecret(input.password, existing?.password ?? null, cipher),

@@ -78,9 +78,9 @@ Run `pnpm gen` after any `.proto` change.
   `/settings.v1.SettingsService`.
 
 **Acceptance criteria:**
-- [ ] `TestServer` returns the version and databases without saving; with `id` and no password it uses the stored one
-- [ ] `RefreshServerDatabases` failure keeps the previous list and sets `last_error`; success sets `last_refreshed_at`
-- [ ] `ImportToml` returns the report, and no discovery call happens; `curl` against the built server in settings mode reaches every RPC
+- [x] `TestServer` returns the version and databases without saving; with `id` and no password it uses the stored one
+- [x] `RefreshServerDatabases` failure keeps the previous list and sets `last_error`; success sets `last_refreshed_at`
+- [x] `ImportToml` returns the report, and no discovery call happens; `curl` against the built server in settings mode reaches every RPC
 
 **Verification:** `pnpm test --run tests/settings-service.test.ts`; build, then `curl` each RPC; standard checks
 
