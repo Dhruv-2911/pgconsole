@@ -131,8 +131,8 @@ Run `pnpm gen` after any `.proto` change.
 it.
 
 **Acceptance criteria:**
-- [ ] Unit tests cover grouping order, mixed and ungrouped input, and every `shouldAutoRefresh` case
-- [ ] In settings mode the picker shows server headings; in TOML mode it renders exactly as before (checked in headless Chrome)
+- [x] Unit tests cover grouping order, mixed and ungrouped input, and every `shouldAutoRefresh` case
+- [x] In settings mode the picker shows server headings; in TOML mode it renders exactly as before (checked in headless Chrome)
 
 **Verification:** `pnpm test --run tests/server-grouping.test.ts`; standard checks; headless-Chrome check in both modes
 

@@ -2,12 +2,14 @@ import { useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ChevronDown, Database, AlertCircle, Loader2, Activity } from 'lucide-react'
 import { Tooltip, TooltipTrigger, TooltipPopup } from './ui/tooltip'
-import { Menu, MenuTrigger, MenuPopup, MenuItem, MenuSeparator } from './ui/menu'
+import { Menu, MenuTrigger, MenuPopup, MenuItem, MenuSeparator, MenuGroup, MenuGroupLabel } from './ui/menu'
 import { Button } from './ui/button'
 import { Badge } from './ui/badge'
 import { useConnections, useConnectionHealth } from '../hooks/useQuery'
 import { connectionClient } from '../lib/connect-client'
 import { useSession } from '../lib/auth-client'
+import { groupConnectionsByServer } from '../lib/server-grouping'
+import type { Connection } from '../gen/connection_pb'
 
 const PERMISSION_VARIANTS: Record<string, 'default' | 'warning' | 'info' | 'muted' | 'success' | 'secondary' | 'outline'> = {
   admin: 'default',
@@ -101,6 +103,76 @@ export function ConnectionSwitcher({ selectedConnectionId }: ConnectionSwitcherP
           )
         </span>
       </div>
+    )
+  }
+
+  // Settings-mode databases sit under a heading per server and show only their name;
+  // TOML connections have no server and render as before.
+  const grouped = groupConnectionsByServer(connections)
+  const renderConnection = (conn: Connection, inGroup: boolean) => {
+    const ping = pingResults[conn.id]
+    return (
+      <MenuItem
+        key={conn.id}
+        onClick={() => navigate(`/?connectionId=${conn.id}`)}
+        className={selectedConnectionId === conn.id ? 'bg-gray-100' : ''}
+      >
+        <div className="flex flex-col gap-1 flex-1">
+          <div className="flex items-center gap-1.5">
+            <span className="text-sm font-medium">{inGroup ? conn.database : conn.name}</span>
+            {conn.labels && conn.labels.length > 0 && (
+              <div className="flex gap-1 flex-wrap">
+                {conn.labels.map((label) => (
+                  <Badge
+                    key={label.id}
+                    size="sm"
+                    variant="outline"
+                    style={{ borderColor: label.color, color: label.color }}
+                  >
+                    {label.name}
+                  </Badge>
+                ))}
+              </div>
+            )}
+            {authEnabled && conn.permissions.length > 0 && (
+              <div className="flex gap-1 flex-wrap">
+                {sortPermissions(conn.permissions).map((perm) => (
+                  <Badge key={perm} size="sm" variant={PERMISSION_VARIANTS[perm] ?? 'muted'}>
+                    {perm}
+                  </Badge>
+                ))}
+              </div>
+            )}
+            {ping && (
+              <span className="ml-auto pl-2 shrink-0">
+                {ping.loading ? (
+                  <Loader2 size={14} className="animate-spin text-muted-foreground" />
+                ) : ping.error ? (
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <span className="flex items-center">
+                          <AlertCircle size={14} className="text-red-500" />
+                        </span>
+                      }
+                    />
+                    <TooltipPopup side="right" className="z-[100]">
+                      <span className="text-xs">{ping.error}</span>
+                    </TooltipPopup>
+                  </Tooltip>
+                ) : (
+                  <span className="text-xs text-green-600">{ping.latencyMs}ms</span>
+                )}
+              </span>
+            )}
+          </div>
+          {!inGroup && (
+            <span className="text-xs text-muted-foreground">
+              {conn.username}@{conn.host}:{conn.port}/{conn.database}
+            </span>
+          )}
+        </div>
+      </MenuItem>
     )
   }
 
@@ -212,70 +284,13 @@ export function ConnectionSwitcher({ selectedConnectionId }: ConnectionSwitcherP
           <span>Ping</span>
         </MenuItem>
         <MenuSeparator />
-        {connections.map((conn) => {
-          const ping = pingResults[conn.id]
-          return (
-            <MenuItem
-              key={conn.id}
-              onClick={() => navigate(`/?connectionId=${conn.id}`)}
-              className={selectedConnectionId === conn.id ? 'bg-gray-100' : ''}
-            >
-              <div className="flex flex-col gap-1 flex-1">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-sm font-medium">{conn.name}</span>
-                  {conn.labels && conn.labels.length > 0 && (
-                    <div className="flex gap-1 flex-wrap">
-                      {conn.labels.map((label) => (
-                        <Badge
-                          key={label.id}
-                          size="sm"
-                          variant="outline"
-                          style={{ borderColor: label.color, color: label.color }}
-                        >
-                          {label.name}
-                        </Badge>
-                      ))}
-                    </div>
-                  )}
-                  {authEnabled && conn.permissions.length > 0 && (
-                    <div className="flex gap-1 flex-wrap">
-                      {sortPermissions(conn.permissions).map((perm) => (
-                        <Badge key={perm} size="sm" variant={PERMISSION_VARIANTS[perm] ?? 'muted'}>
-                          {perm}
-                        </Badge>
-                      ))}
-                    </div>
-                  )}
-                  {ping && (
-                    <span className="ml-auto pl-2 shrink-0">
-                      {ping.loading ? (
-                        <Loader2 size={14} className="animate-spin text-muted-foreground" />
-                      ) : ping.error ? (
-                        <Tooltip>
-                          <TooltipTrigger
-                            render={
-                              <span className="flex items-center">
-                                <AlertCircle size={14} className="text-red-500" />
-                              </span>
-                            }
-                          />
-                          <TooltipPopup side="right" className="z-[100]">
-                            <span className="text-xs">{ping.error}</span>
-                          </TooltipPopup>
-                        </Tooltip>
-                      ) : (
-                        <span className="text-xs text-green-600">{ping.latencyMs}ms</span>
-                      )}
-                    </span>
-                  )}
-                </div>
-                <span className="text-xs text-muted-foreground">
-                  {conn.username}@{conn.host}:{conn.port}/{conn.database}
-                </span>
-              </div>
-            </MenuItem>
-          )
-        })}
+        {grouped.ungrouped.map((conn) => renderConnection(conn, false))}
+        {grouped.groups.map((group) => (
+          <MenuGroup key={group.serverId}>
+            <MenuGroupLabel>{group.serverName}</MenuGroupLabel>
+            {group.connections.map((conn) => renderConnection(conn, true))}
+          </MenuGroup>
+        ))}
       </MenuPopup>
     </Menu>
   )
