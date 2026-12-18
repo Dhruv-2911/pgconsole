@@ -1,0 +1,88 @@
+# Implementation Plan: server-connections
+
+Active module: `server-connections` ([SPEC-server-connections.md](../SPEC-server-connections.md),
+approved 2026-12-18). Index: [CAPABILITY-MAP.md](../CAPABILITY-MAP.md). Previous module:
+[done/settings-store-plan.md](done/settings-store-plan.md).
+Detailed tasks: [todo.md](todo.md). Archive both files to `tasks/done/` when the module is done.
+
+Status: **Approved 2026-12-18.** One commit per task on `feat/desktop-settings`; push
+at Checkpoint C.
+
+## Overview
+
+Backend first: database discovery, then `settings.v1.SettingsService`, then the two
+connection fields that let the UI group databases by server. Frontend second: the
+grouped picker, the Settings page, the server dialog, TOML import, the first-run screen,
+and the once-per-session auto-refresh. Every task leaves the app working. TOML mode must
+look and behave exactly as today throughout.
+
+## Architecture Decisions
+
+- **Discovery is a plain module** (`server/lib/settings/discovery.ts`) on top of the
+  existing `withConnection()`. The RPC layer only adds the settings-mode guard, error
+  mapping and cache clearing.
+- **The store gains one read helper,** `getServerConnectionDetails(id)`, so discovery
+  can use a saved server's decrypted password without it ever leaving the server
+  process.
+- **Discovery status** (`last_refreshed_at`, `last_error`) lives in memory in the
+  service, keyed by server id, and resets on each launch. That reset is what makes
+  "auto-refresh at most once per session" work.
+- **Auto-refresh is decided in the frontend:** a pure `shouldAutoRefresh()` plus a hook
+  that calls `RefreshServerDatabases` for the selected database's server only. The
+  server does no sweeping of its own.
+- **Grouping uses two optional fields** (`server_id`, `server_name`) on
+  `ConnectionConfig` and the `Connection` message. They're empty in TOML mode, so the
+  picker there renders as today.
+- **Proto3 `optional string password`:** absent keeps, `""` clears, any other value
+  replaces. This maps one-to-one onto the store's rules.
+- **No new dependencies.** UI checks use a throwaway Playwright script in the scratchpad
+  (`playwright-core`, installed there only) driving the installed Google Chrome.
+
+## Task List
+
+### Phase 1: Backend
+- [ ] Task 1: Discovery module (`discoverDatabases`, `testServer`, plain error messages), tested against PGlite
+- [ ] Task 2: `SettingsService` part 1: proto, settings-mode guard, `ListServers`, `SaveServer` (with discovery), `DeleteServer`, cache clearing
+- [ ] Task 3: `SettingsService` part 2: `TestServer`, `RefreshServerDatabases`, `ImportToml`; routing (proxy, SPA fallback)
+- [ ] Task 4: `server_id` / `server_name` on connections, for grouping
+
+### Checkpoint A: Backend
+- [ ] Targeted and full vitest suites pass; strict type check and lint clean on touched files
+- [ ] Every RPC works over HTTP (Connect JSON via `curl`) in settings mode against PGlite, and returns `FailedPrecondition` in TOML mode
+- [ ] `pnpm build` and `pnpm test:api` pass (TOML regression)
+
+### Phase 2: Frontend
+- [ ] Task 5: Grouped connection picker (`groupConnectionsByServer`, `shouldAutoRefresh`)
+- [ ] Task 6: Settings plumbing and the `/settings` page with a read-only servers list
+- [ ] Task 7: Server dialog (add, edit, test, save), delete confirmation, refresh action, header Settings button
+- [ ] Task 8: TOML import dialog, first-run empty state, once-per-session auto-refresh
+
+### Checkpoint B: End to end
+- [ ] The spec's manual checks pass against Postgres 17 in Docker: discovery lists exactly the databases the login can `CONNECT` to; wrong password and stopped server give plain errors; add, edit, refresh and delete show up in the picker without a reload; TOML import; empty state; auto-refresh fires once for the selected server only
+- [ ] Screenshots of the Settings page, the dialog and the grouped picker shared for review
+- [ ] **Human review before Checkpoint C**
+
+### Checkpoint C: Complete
+- [ ] All 11 spec success criteria checked, with evidence
+- [ ] Full suite, `npx tsc -b`, `pnpm build`, `pnpm test:api`, strict check and touched-file lint pass
+- [ ] `CAPABILITY-MAP.md` updated; push to `origin/feat/desktop-settings`
+
+## Parallelization
+
+Tasks 2–4 are sequential, because they share the proto and service files. Task 5 needs
+only Task 4. Tasks 6–8 build on each other. With a single agent, run them in order.
+
+## Risks and Mitigations
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| PGlite may not behave like Postgres for `pg_database` / `has_database_privilege`, so the automated discovery test may not be meaningful | Medium | Task 1 goes first. If PGlite falls short, the integration test runs against Postgres 17 in Docker instead (skipped when Docker isn't available), and the PGlite test is reduced to connection and error paths. |
+| One server with many databases floods the picker | Low | Grouping keeps each server's databases together. A filter box is out of scope; add it later if needed. |
+| The existing "Ping" item in the picker tests every connection, which in settings mode means every database of every server | Low | It only runs when clicked, so it doesn't break the no-mass-ping rule. Left unchanged; flagged to the user. |
+| A host change leaves a stale server version or AI schema | Medium | `SaveServer`, `RefreshServerDatabases` and `DeleteServer` clear both caches for the server's connection IDs; covered by a service test. |
+| No component tests exist for the frontend | Medium | Logic that can be pure (grouping, auto-refresh decision) is unit-tested. Pages are checked with the headless-Chrome script and screenshots at Checkpoint B. |
+| Changing the shared picker breaks TOML mode | Medium | Grouping applies only when `server_name` is set. Task 5 includes a TOML-mode screenshot or render check. |
+
+## Open Questions
+
+None.
