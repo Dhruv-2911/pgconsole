@@ -223,10 +223,10 @@ it.
 ---
 
 ## Checkpoint B: End to end
-- [ ] All Checkpoint B items in `plan.md`
-- [ ] **Human review before Checkpoint C**
+- [x] All Checkpoint B items in `plan.md`
+- [x] **Human review before Checkpoint C**
 
 ---
 
 ## Checkpoint C: Complete
-- [ ] All Checkpoint C items in `plan.md`
+- [x] All Checkpoint C items in `plan.md`
