@@ -1,6 +1,6 @@
 # Spec: settings-store
 
-Module of [CAPABILITY-MAP.md](CAPABILITY-MAP.md). Status: **Approved and implemented 2026-12-18** (see `tasks/plan.md`, Verification Evidence).
+Module of [CAPABILITY-MAP.md](CAPABILITY-MAP.md). Status: **Approved and implemented 2026-12-18** (see `tasks/done/settings-store-plan.md`, Verification Evidence).
 
 ## Objective
 

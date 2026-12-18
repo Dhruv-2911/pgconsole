@@ -1,9 +1,9 @@
 # Implementation Plan: settings-store
 
-Active module: `settings-store` ([SPEC-settings-store.md](../SPEC-settings-store.md), approved
-2026-12-18). Index of all modules: [CAPABILITY-MAP.md](../CAPABILITY-MAP.md).
-Detailed tasks: [todo.md](todo.md). When this module is done, move both files to
-`tasks/done/settings-store-*.md` before planning the next module.
+Active module: `settings-store` ([SPEC-settings-store.md](../../SPEC-settings-store.md), approved
+2026-12-18). Index of all modules: [CAPABILITY-MAP.md](../../CAPABILITY-MAP.md).
+Detailed tasks: [settings-store-todo.md](settings-store-todo.md). Archived here on
+2026-12-18 when the module was completed.
 
 Status: **Approved 2026-12-18.** Commit after each task on `feat/desktop-settings`; push at Checkpoint C.
 
@@ -53,7 +53,7 @@ loopback-only networking in settings mode, and a one-time import of an existing
 - [x] `node dist/server.mjs` (no flags) runs in settings mode on `127.0.0.1` with zero servers
 - [x] `--config`, `--demo` and the Docker entrypoint behave as before; `pnpm test:api` passes
 - [x] `pnpm dev:settings` loads the UI through Vite (UI, `/api/setting` and an RPC all 200 through the proxy)
-- [ ] **Human review before Phase 3**
+- [x] **Human review before Phase 3** (user approved Phase 3 on 2026-12-18)
 
 ### Phase 3: Mutations and import
 - [x] Task 7: Server mutations (`upsertServer`, `deleteServer`, `setServerDatabases`)

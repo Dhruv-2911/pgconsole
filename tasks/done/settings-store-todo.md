@@ -1,6 +1,6 @@
 # Tasks: settings-store
 
-Spec: [SPEC-settings-store.md](../SPEC-settings-store.md) · Plan: [plan.md](plan.md)
+Spec: [SPEC-settings-store.md](../../SPEC-settings-store.md) · Plan: [settings-store-plan.md](settings-store-plan.md)
 
 Focused test command used below: `pnpm test --run <file>`. "Standard checks" means:
 
@@ -193,7 +193,7 @@ mode only. Then check that `pnpm dev:settings` works through the Vite proxy and
 
 ## Checkpoint B: End-to-end boot
 - [x] All Checkpoint B items in `plan.md`
-- [ ] **Human review before Phase 3**
+- [x] **Human review before Phase 3** (user approved Phase 3 on 2026-12-18)
 
 ---
 
