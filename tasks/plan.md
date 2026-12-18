@@ -58,8 +58,10 @@ look and behave exactly as today throughout.
 - [x] Task 8: TOML import dialog, first-run empty state, once-per-session auto-refresh
 
 ### Checkpoint B: End to end
-- [ ] The spec's manual checks pass against Postgres 17 in Docker: discovery lists exactly the databases the login can `CONNECT` to; wrong password and stopped server give plain errors; add, edit, refresh and delete show up in the picker without a reload; TOML import; empty state; auto-refresh fires once for the selected server only
-- [ ] Screenshots of the Settings page, the dialog and the grouped picker shared for review
+- [x] The spec's manual checks pass against Postgres 17 in Docker: discovery lists exactly the databases the login can `CONNECT` to; wrong password and stopped server give plain errors; add, edit, refresh and delete show up in the picker without a reload; TOML import; empty state; auto-refresh fires once for the selected server only
+  - 2026-12-18, headless Chrome against the built server in settings mode: discovery listed `app_one`, `app_two`, `app_three` and `postgres` (open to PUBLIC by default) and left out `secret_db` (CONNECT revoked) and the templates. A wrong password gave "Authentication failed"; a refused port gave "Can't reach…" with the `listen_addresses` / `pg_hba.conf` / firewall hint; a paused container gave "Timed out connecting…" after 10 s; each save kept the server. Add, rename, refresh after `CREATE DATABASE app_four`, and delete all reached the picker with one page load. The import of `tests/pgconsole.test.toml` reported 1 server, 1 database and 3 skipped sections. A fresh data dir showed "No servers yet", and Add server worked from it. With three servers and a restarted backend: app load sent 1 refresh (the open database's server), switching to a second server sent 1, and switching back, a third database and a page reload sent 0; the third server was never contacted.
+  - `pnpm dev:settings`: the Vite proxy forwards `/settings.v1.SettingsService`. In TOML mode the picker screenshot is byte-identical to the pre-change build, `/settings` makes no settings calls, and there's no Settings button.
+- [x] Screenshots of the Settings page, the dialog and the grouped picker shared for review
 - [ ] **Human review before Checkpoint C**
 
 ### Checkpoint C: Complete
