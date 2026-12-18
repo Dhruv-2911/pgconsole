@@ -154,7 +154,7 @@ importFromToml(content: string): Promise<TomlImportReport>
 ```
 
 - **Secret inputs** (`password`, `api_key`): `undefined` keeps the stored value, `null`
-  clears it, a string replaces it.
+  or an empty string clears it, any other string replaces it.
 - **Views never contain secrets.** They carry `has_password` / `has_api_key` and the
   `*_unreadable` flags instead.
 - **Validation is in the store,** so every caller gets the same rules, and errors name

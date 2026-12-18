@@ -207,13 +207,13 @@ persist, then apply) and, on top of it, `upsertServer`, `deleteServer` and
 - Every success persists, then re-applies the config.
 
 **Acceptance criteria:**
-- [ ] Create → `setServerDatabases(id, ['app', 'analytics'])` → `getConnections()` returns `<id>/analytics` and `<id>/app`. A re-init from the same dir returns the same IDs.
-- [ ] The three password cases behave as specified; the raw `settings.json` bytes never contain the plaintext password
-- [ ] Port 0 and an empty host are rejected with field-named errors and leave the file byte-identical; two concurrent upserts both persist
+- [x] Create → `setServerDatabases(id, ['app', 'analytics'])` → `getConnections()` returns `<id>/analytics` and `<id>/app`. A re-init from the same dir returns the same IDs.
+- [x] The three password cases behave as specified; the raw `settings.json` bytes never contain the plaintext password
+- [x] Port 0 and an empty host are rejected with field-named errors and leave the file byte-identical; two concurrent upserts both persist
 
 **Verification:**
-- [ ] `pnpm test --run tests/settings-store.test.ts`
-- [ ] Standard checks
+- [x] `pnpm test --run tests/settings-store.test.ts`
+- [x] Standard checks
 
 **Dependencies:** Task 5
 

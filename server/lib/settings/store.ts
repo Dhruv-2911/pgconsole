@@ -1,6 +1,7 @@
 import { readFile, writeFile, rename, unlink } from 'fs/promises'
+import { randomUUID } from 'crypto'
 import path from 'path'
-import { setLoadedConfig, VALID_VENDORS } from '../config'
+import { setLoadedConfig, VALID_SSL_MODES, VALID_VENDORS } from '../config'
 import type { Vendor } from '../../ai/vendors'
 import { buildSettingsConfig } from './build-config'
 import { getSecretCipher, loadKeyfileCipher, type SecretCipher } from './secrets'
@@ -45,6 +46,33 @@ export interface StoredSettings {
 export type ServerView = Omit<StoredServer, 'password'> & { has_password: boolean; password_unreadable: boolean }
 export type AIProviderView = Omit<StoredAIProvider, 'api_key'> & { has_api_key: boolean; api_key_unreadable: boolean }
 
+// What callers send to create (no id) or update (id) a server.
+export interface ServerInput {
+  id?: string
+  name: string
+  host: string
+  port: number
+  username: string
+  password?: string | null  // undefined keeps the stored value; null or '' clears it
+  maintenance_database?: string
+  ssl_mode?: string
+  ssl_ca?: string | null
+  ssl_cert?: string | null
+  ssl_key?: string | null
+  color?: string | null
+}
+
+// Invalid input. `field` names the offending field so the UI can point at it.
+export class SettingsValidationError extends Error {
+  readonly field: string
+
+  constructor(field: string, message: string) {
+    super(message)
+    this.name = 'SettingsValidationError'
+    this.field = field
+  }
+}
+
 interface StoreState {
   file: string
   cipher: SecretCipher
@@ -52,6 +80,7 @@ interface StoreState {
 }
 
 let state: StoreState | undefined
+let writeQueue: Promise<unknown> = Promise.resolve()
 
 // Load <dataDir>/settings.json (creating it if missing) and make it the live config.
 // Uses the cipher set with setSecretCipher(), or the keyfile cipher when none was set.
@@ -82,8 +111,128 @@ export function listAIProviders(): AIProviderView[] {
   }))
 }
 
+export async function upsertServer(input: ServerInput): Promise<ServerView> {
+  const id = await mutateSettings((draft, cipher) => {
+    const existing = input.id === undefined ? undefined : findServer(draft, input.id)
+    const server = buildServer(input, existing, cipher)
+    if (existing) {
+      Object.assign(existing, server)
+    } else {
+      draft.servers.push(server)
+    }
+    return server.id
+  })
+  return listServers().find((s) => s.id === id)!
+}
+
+export async function deleteServer(id: string): Promise<void> {
+  await mutateSettings((draft) => {
+    findServer(draft, id)
+    draft.servers = draft.servers.filter((s) => s.id !== id)
+  })
+}
+
+// Record the databases discovered on a server; each becomes a connection "<server-id>/<database>".
+export async function setServerDatabases(id: string, databases: string[]): Promise<void> {
+  await mutateSettings((draft) => {
+    const server = findServer(draft, id)
+    if (databases.some((d) => typeof d !== 'string' || d === '')) {
+      throw new SettingsValidationError('databases', 'database names must be non-empty strings')
+    }
+    server.databases = [...new Set(databases)].sort()
+  })
+}
+
+// Apply `change` to a copy of the settings, persist it, then make it live. Changes run one
+// at a time, in call order; if `change` throws or the write fails, nothing changes.
+export function mutateSettings<T>(change: (draft: StoredSettings, cipher: SecretCipher) => T): Promise<T> {
+  const run = writeQueue.then(async () => {
+    const current = requireState()
+    const draft = structuredClone(current.settings)
+    const result = change(draft, current.cipher)
+    draft.cipher = current.cipher.id
+    await writeFileAtomic(current.file, serialize(draft))
+    current.settings = draft
+    applyConfig()
+    return result
+  })
+  writeQueue = run.catch(() => {})
+  return run
+}
+
 export function resetSettingsStoreForTest(): void {
   state = undefined
+  writeQueue = Promise.resolve()
+}
+
+function findServer(settings: StoredSettings, id: string): StoredServer {
+  const server = settings.servers.find((s) => s.id === id)
+  if (!server) {
+    throw new Error(`Server not found: ${id}`)
+  }
+  return server
+}
+
+function buildServer(input: ServerInput, existing: StoredServer | undefined, cipher: SecretCipher): StoredServer {
+  return {
+    id: existing?.id ?? randomUUID(),
+    name: requiredText(input.name, 'name'),
+    host: requiredText(input.host, 'host'),
+    port: validPort(input.port),
+    username: requiredText(input.username, 'username'),
+    password: nextSecret(input.password, existing?.password ?? null, cipher),
+    maintenance_database: requiredText(input.maintenance_database ?? existing?.maintenance_database ?? 'postgres', 'maintenance_database'),
+    ssl_mode: validSslMode(input.ssl_mode ?? existing?.ssl_mode ?? 'prefer'),
+    ssl_ca: optionalText(input.ssl_ca, existing?.ssl_ca ?? null),
+    ssl_cert: optionalText(input.ssl_cert, existing?.ssl_cert ?? null),
+    ssl_key: optionalText(input.ssl_key, existing?.ssl_key ?? null),
+    color: validColor(input.color === undefined ? existing?.color ?? null : input.color),
+    databases: existing ? existing.databases : [],
+  }
+}
+
+// undefined keeps the stored secret; null or '' clears it; any other string replaces it
+function nextSecret(input: string | null | undefined, stored: string | null, cipher: SecretCipher): string | null {
+  if (input === undefined) return stored
+  if (input === null || input === '') return null
+  return cipher.encrypt(input)
+}
+
+function optionalText(input: string | null | undefined, stored: string | null): string | null {
+  if (input === undefined) return stored
+  const text = input?.trim()
+  return text ? text : null
+}
+
+function requiredText(value: unknown, field: string): string {
+  const text = typeof value === 'string' ? value.trim() : ''
+  if (!text) {
+    throw new SettingsValidationError(field, `${field} is required`)
+  }
+  return text
+}
+
+function validPort(value: unknown): number {
+  if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > 65535) {
+    throw new SettingsValidationError('port', 'port must be an integer between 1 and 65535')
+  }
+  return value as number
+}
+
+function validSslMode(value: string): string {
+  if (!VALID_SSL_MODES.includes(value)) {
+    throw new SettingsValidationError('ssl_mode', `ssl_mode must be one of: ${VALID_SSL_MODES.join(', ')}`)
+  }
+  return value
+}
+
+const HEX_COLOR_RE = /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/  // same rule as config.ts
+
+function validColor(value: string | null): string | null {
+  if (value !== null && !HEX_COLOR_RE.test(value)) {
+    throw new SettingsValidationError('color', 'color must be a hex color such as #2f63f0')
+  }
+  return value
 }
 
 function requireState(): StoreState {
