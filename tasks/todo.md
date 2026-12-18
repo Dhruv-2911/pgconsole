@@ -56,8 +56,8 @@ Run `pnpm gen` after any `.proto` change. Tests and fixtures use fake keys only.
   message) and network errors (can't reach, timed out). Strip the key.
 
 **Acceptance criteria:**
-- [ ] Against a fake OpenAI-compatible `/chat/completions`: success returns a latency; 403 says "key rejected"; 404 says the model wasn't found; an unused port says "can't reach"
-- [ ] No retries (the fake sees exactly one request); no message contains the key
+- [x] Against a fake OpenAI-compatible `/chat/completions`: success returns a latency; 403 says "key rejected"; 404 says the model wasn't found; an unused port says "can't reach"
+- [x] No retries (the fake sees exactly one request); no message contains the key
 
 **Verification:** `pnpm test --run tests/ai-test-model.test.ts`; standard checks
 

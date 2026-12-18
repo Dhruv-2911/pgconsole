@@ -1,4 +1,4 @@
-import { generateText, type ModelMessage, type LanguageModel } from 'ai'
+import { APICallError, generateText, type ModelMessage, type LanguageModel } from 'ai'
 import { createOpenAI } from '@ai-sdk/openai'
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
@@ -105,4 +105,57 @@ export async function generateWithVendor(
 
   messages.push({ role: 'assistant', content: text })
   return { sql: text, sessionId: encodeHistory(messages) }
+}
+
+export interface ModelTarget {
+  vendor: Vendor
+  apiKey?: string
+  model: string
+  baseUrl?: string
+}
+
+const TEST_TIMEOUT_MS = 20_000
+
+// One tiny request through the same path the AI features use, to check that the key,
+// model and endpoint work together. Success means the request succeeded; the text isn't
+// checked, since a reasoning model may return none within 16 tokens.
+export async function testModel(target: ModelTarget, timeoutMs = TEST_TIMEOUT_MS): Promise<{ latencyMs: number }> {
+  const started = Date.now()
+  await generateText({
+    model: buildModel(target.vendor, target.apiKey || undefined, target.model, target.baseUrl),
+    prompt: 'Reply with OK',
+    maxOutputTokens: 16,
+    maxRetries: 0,
+    abortSignal: AbortSignal.timeout(timeoutMs),
+  })
+  return { latencyMs: Date.now() - started }
+}
+
+// A plain message for the settings dialog. Never contains the key.
+export function describeAIError(err: unknown, target: ModelTarget): string {
+  const key = target.apiKey
+  const message = describeAIFailure(err, target)
+  return key && key.length >= 4 ? message.split(key).join('***') : message
+}
+
+function describeAIFailure(err: unknown, target: ModelTarget): string {
+  if (isTimeout(err)) return 'Timed out waiting for the provider.'
+  if (APICallError.isInstance(err)) {
+    const status = err.statusCode
+    if (status === 401 || status === 403) {
+      return target.vendor === 'openai-compatible' && !target.apiKey
+        ? `This endpoint needs an API key (HTTP ${status}).`
+        : `The API key was rejected (HTTP ${status}). Check the key.`
+    }
+    if (status === 404) return `Model "${target.model}" wasn't found, or the endpoint address is wrong (HTTP 404).`
+    if (status === 429) return 'The provider is rate limiting requests (HTTP 429). Try again shortly.'
+    if (status) return `The provider answered HTTP ${status}: ${err.message.slice(0, 200)}`
+    return `Can't reach ${new URL(err.url).host}. Check the address and your network connection.`
+  }
+  return err instanceof Error ? err.message : String(err)
+}
+
+function isTimeout(err: unknown): boolean {
+  const names = [err, (err as { cause?: unknown })?.cause].map((e) => (e as { name?: string })?.name)
+  return names.includes('TimeoutError') || names.includes('AbortError')
 }
