@@ -257,13 +257,13 @@ persist, then apply) and, on top of it, `upsertServer`, `deleteServer` and
 - It ends in one atomic write and returns `TomlImportReport`.
 
 **Acceptance criteria:**
-- [ ] Three connections on one host and user, plus one on another host, become two servers; importing again merges and creates no duplicates
-- [ ] Users, groups, IAM rules, login settings, agents, labels, banner, branding and timeouts appear in `skipped`; imported secrets are encrypted in the raw file
-- [ ] Invalid TOML returns the `parseConfig` error and leaves `settings.json` byte-identical; `tests/pgconsole.test.toml` imports cleanly
+- [x] Three connections on one host and user, plus one on another host, become two servers; importing again merges and creates no duplicates
+- [x] Users, groups, IAM rules, login settings, agents, labels, banner, branding and timeouts appear in `skipped`; imported secrets are encrypted in the raw file
+- [x] Invalid TOML returns the `parseConfig` error and leaves `settings.json` byte-identical; `tests/pgconsole.test.toml` imports cleanly
 
 **Verification:**
-- [ ] `pnpm test --run tests/settings-toml-import.test.ts`
-- [ ] Standard checks
+- [x] `pnpm test --run tests/settings-toml-import.test.ts`
+- [x] Standard checks
 
 **Dependencies:** Tasks 7, 8
 
