@@ -61,9 +61,10 @@ loopback-only networking in settings mode, and a one-time import of an existing
 - [x] Task 9: `importFromToml`
 
 ### Checkpoint C: Complete
-- [ ] All 14 spec success criteria checked off with evidence
-- [ ] Full vitest suite, `npx tsc -b`, `pnpm build`, `pnpm test:api` pass; no lint problems in touched files
-- [ ] `CAPABILITY-MAP.md` status updated; **human review before commit and push**
+- [x] All 14 spec success criteria checked off with evidence (see Verification Evidence)
+- [x] Full vitest suite, `npx tsc -b`, `pnpm build`, `pnpm test:api` pass; no lint problems in touched files
+- [x] `CAPABILITY-MAP.md` status updated
+- [ ] **Human review before push**
 
 ## Parallelization
 
@@ -99,6 +100,29 @@ Because lint already fails, the lint bar for this module is **no new lint proble
 touched files**:
 `pnpm exec eslint server/lib/config.ts server/index.ts server/lib/settings tests/config-seam.test.ts tests/settings-*.test.ts`
 must report nothing.
+
+## Verification Evidence (Checkpoint C, 2026-12-18)
+
+Final run: `pnpm build` OK, `pnpm test:api` OK, `pnpm test --run` 24 files / 624 tests
+(499 baseline + 125 new), `npx tsc -b` OK, strict `tsc --noEmit` 0 errors in touched
+files, `eslint` clean on touched files.
+
+| # | Spec success criterion | Evidence |
+|---|---|---|
+| 1 | No flags → settings mode, default data dir, logs mode and path | Task 5 smoke with `XDG_CONFIG_HOME=<tmp>`: logged `✓ Settings mode: using <tmp>/pgconsole`, created `settings.json` and `secret.key`; `tests/settings-startup.test.ts` |
+| 2 | `--config` unchanged | Existing suites pass (audit, mcp, iam, …); `pnpm test:api` passes; `tests/config-seam.test.ts` equivalence test |
+| 3 | `--demo` starts the demo; entrypoint passes `--demo` | Task 5 smoke: `{"demo":true,"mode":"demo"}`, listening on all interfaces as before; entrypoint run with a stub `node`: `--demo` without a config file, `--config` with one |
+| 4 | `--config x --data-dir y` exits 1 | Task 5 smoke: exit 1 with message; `tests/settings-startup.test.ts` |
+| 5 | Connection ids `<id>/analytics`, `<id>/app`, lazy, stable across restart | `settings-store.test.ts` › setServerDatabases › "turns each database into a connection…" |
+| 6 | No plaintext secret in `settings.json` | `settings-store.test.ts` (`s3cret`, `n3w`, `sk-test`); `settings-toml-import.test.ts` (`imp0rted-pw`, `sk-imported`) |
+| 7 | Secret input semantics | `settings-store.test.ts` › upsertServer: keep / clear (`null`) / clear (`''`) / replace |
+| 8 | Corrupt file moved aside; `version: 2` refused; originals untouched | `settings-store.test.ts` › initSettingsStore (not JSON, invalid shape, newer version) |
+| 9 | Undecryptable secret → `*_unreadable: true`, no crash | `settings-store.test.ts`: unreadable password and unreadable API key |
+| 10 | Invalid input rejected with field-named errors, file unchanged | `settings-store.test.ts`: `it.each` over port, host, name, username, ssl_mode, maintenance_database, color, vendor, model, base_url, api_key |
+| 11 | Loopback only; foreign Host → 403; `pnpm dev:settings` works | Final smoke: listening on `127.0.0.1:9876`, foreign Host → 403; `settings-host-guard.test.ts` (17 tests); Task 6 `dev:settings` run: UI, `/api/setting` and an RPC all 200 through the Vite proxy |
+| 12 | `GET /api/setting` includes `mode` | Final smoke: `{"demo":false,"mode":"settings"}` |
+| 13 | `importFromToml` behavior | `settings-toml-import.test.ts` (12 tests) |
+| 14 | `tsc -b` and build pass; touched files lint-clean | Final run above |
 
 ## Open Questions
 

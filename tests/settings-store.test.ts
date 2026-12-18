@@ -175,6 +175,20 @@ async function reinit(): Promise<void> {
   await initSettingsStore(tmp)
 }
 
+describe('unreadable AI key', () => {
+  it('flags an API key that cannot be decrypted, and leaves it out of the live provider', async () => {
+    await writeSettings({
+      version: 1, cipher: 'keyfile', servers: [],
+      ai_providers: [{ id: 'p-1', vendor: 'openai', name: null, model: 'gpt-4o', base_url: null, api_key: 'AAAA.BBBB.CCCC' }],
+    })
+
+    await initSettingsStore(tmp)
+
+    expect(listAIProviders()[0]).toMatchObject({ has_api_key: true, api_key_unreadable: true })
+    expect(getAIProviders()[0].api_key).toBeUndefined()
+  })
+})
+
 describe('upsertServer', () => {
   it('creates a server with a new id, no databases yet, and an encrypted password', async () => {
     await initSettingsStore(tmp)
