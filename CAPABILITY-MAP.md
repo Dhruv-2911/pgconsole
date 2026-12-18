@@ -42,7 +42,7 @@ Each module gets a `SPEC-<module-id>.md` next to this file. This table is the in
 | Module id | Spec | Status |
 |---|---|---|
 | `settings-store` | [SPEC-settings-store.md](SPEC-settings-store.md) | Implemented 2026-12-18 on `feat/desktop-settings` (624 tests pass); pushed, review pending |
-| `server-connections` | — | Not started |
+| `server-connections` | [SPEC-server-connections.md](SPEC-server-connections.md) | Approved 2026-12-18 |
 | `ai-provider-settings` | — | Not started |
 | `desktop-shell` | — | Not started |
 | `release-windows` | — | Not started |
