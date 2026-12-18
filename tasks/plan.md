@@ -1,0 +1,100 @@
+# Implementation Plan: ai-provider-settings
+
+Active module: `ai-provider-settings` ([SPEC-ai-provider-settings.md](../SPEC-ai-provider-settings.md),
+approved 2026-12-18). Index: [CAPABILITY-MAP.md](../CAPABILITY-MAP.md). Previous module:
+[done/server-connections-plan.md](done/server-connections-plan.md).
+Detailed tasks: [todo.md](todo.md). Archive both files to `tasks/done/` when the module is done.
+
+Status: **Approved 2026-12-18.** One commit per task on `feat/desktop-settings`; push
+at Checkpoint C.
+
+## Overview
+
+Backend first: fetching model lists, the one-request Test, then the AI provider RPCs on
+`settings.v1.SettingsService`. Frontend second: the AI providers section on Settings,
+the provider dialog with its live, typeable model field, and the chat changes (fallback,
+default provider, settings-mode hints). Every task leaves the app working, and TOML mode
+stays unchanged throughout.
+
+## Architecture Decisions
+
+- **Model lists are a plain module** (`server/lib/settings/models.ts`) using `fetch`.
+  The built-in vendors' base URLs can be overridden, so tests run against a local
+  `node:http` fake. The RPC layer only adds the settings-mode guard, saved-key lookup
+  and error mapping, as with discovery.
+- **Every vendor tries its models URL first,** OpenAI-compatible included. When an
+  OpenAI-compatible endpoint has no list (404, a reply that isn't JSON, or no `data`
+  array), the result is `ok: false` with a `no_list` flag, and the UI shows it as a note
+  rather than an error.
+- **Test reuses the generation path:** a new exported `testModel()` in
+  `server/ai/vendors.ts` calls the existing `buildModel()` and `generateText()` with
+  `maxRetries: 0`, `maxOutputTokens: 16` and a 20-second timeout. Success means the
+  request succeeded; the answer text isn't checked, since reasoning models may return
+  none within 16 tokens.
+- **The store gains** `resolveAIProviderSource(input)`, which returns the vendor, base
+  URL and key, using the saved key when `id` is given without a key, so the key never
+  leaves the server process. It also gains `setDefaultAIProvider(id)`, which moves the
+  provider to the front of `ai_providers`, and `findProvider` now throws
+  `SettingsNotFoundError`.
+- **Default provider = first in the list.** `buildSettingsConfig` already keeps the
+  order, so `getAIProviders()[0]` is the default with no format change, and the chat's
+  existing "select the first provider" logic picks it up.
+- **The frontend refetches** the settings list and the AI service's `['ai', 'providers']`
+  query after every change, so an open chat sees new, edited and deleted providers.
+- **No new dependencies.** UI checks reuse the throwaway Playwright script setup in the
+  scratchpad, driving the installed Google Chrome.
+
+## Task List
+
+### Phase 1: Backend
+- [ ] Task 1: Model lists module (four vendors, filtering, pagination, limits, plain errors, the "no model list" result), tested with a fake vendor server
+- [ ] Task 2: One-request Test (`testModel()`, `describeAIError()`), tested with a fake OpenAI-compatible server
+- [ ] Task 3: `SettingsService` AI part 1: proto (all six RPCs), `ListAIProviders`, `SaveAIProvider`, `DeleteAIProvider`, `SetDefaultAIProvider`
+- [ ] Task 4: `SettingsService` AI part 2: `ListAIModels` and `TestAIProvider` with the saved key; `curl` against NVIDIA NIM and Ollama
+
+### Checkpoint A: Backend
+- [ ] Targeted and full vitest suites pass; strict type check and lint clean on touched files
+- [ ] Every new RPC works over HTTP in settings mode: the NIM model list loads, NIM Test passes with the provided key and reports "key rejected" with a wrong one, and the Ollama list loads. All new RPCs return `FailedPrecondition` in TOML mode
+- [ ] `pnpm build` and `pnpm test:api` pass (TOML regression)
+
+### Phase 2: Frontend
+- [ ] Task 5: AI providers section on Settings (list, Make default, Delete) and the query hooks
+- [ ] Task 6: Provider dialog (vendor, endpoint, key, live typeable model field, name, Test, Save)
+- [ ] Task 7: Chat follows settings: `pickProvider()` fallback, default provider, settings-mode hints
+
+### Checkpoint B: End to end
+- [ ] The spec's manual checks pass in headless Chrome with `pnpm dev:settings`:
+  - NIM: the list loads, a typed model saves, Test passes, and the chat writes SQL against the Docker Postgres. A wrong key makes Test say the key was rejected.
+  - Ollama: the list loads.
+  - Make default changes which provider the editor features use.
+  - Deleting the chat's provider makes it fall back.
+  - TOML mode: no AI section, hints unchanged, picker byte-identical.
+- [ ] Screenshots of the AI section, the dialog (list loaded, Test result, "no model list" note) and the chat shared for review
+- [ ] **Human review before Checkpoint C**
+
+### Checkpoint C: Complete
+- [ ] All 9 spec success criteria checked, with evidence
+- [ ] Full suite, `npx tsc -b`, `pnpm build`, `pnpm test:api`, strict check and touched-file lint pass
+- [ ] `CAPABILITY-MAP.md` updated; push to `origin/feat/desktop-settings`; NIM key file moved to the trash
+
+## Parallelization
+
+Tasks 1, 2 and 3 are independent. Task 4 needs all three; Task 5 needs 3; Task 6 needs
+4 and 5; Task 7 needs 3. Done in order in one session; no parallel agents needed.
+
+## Risks and Mitigations
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| A vendor's model-list URL, header or paging differs from what the spec says | Medium | Task 1 checks each against the vendor's API reference first. Fake-server tests pin the request shape; only NIM and Ollama are checked for real. |
+| AI SDK errors differ by vendor, or carry request details | Medium | Map by `APICallError.statusCode` and network error codes; strip the key from any message; tests assert no key appears. |
+| Test against a reasoning model returns no text within 16 tokens | Low | Success means the request succeeded, whatever the text. |
+| Long model lists (OpenRouter has hundreds) | Low | The field filters as you type and shows at most 100 matches. |
+| Exposing the real NIM key during manual checks | High | Commands read it from the owner-only file; the Playwright script fills the dialog from the file; the key field is masked in screenshots; it's never logged; the file goes to the trash at Checkpoint C. |
+| `ListAIModels` fetches a URL the user typed | Low | Settings mode listens on loopback only, behind the Host guard; http(s) only; no redirects; 10 s and 5 MB caps. |
+| NIM free-tier rate limits | Low | A handful of requests; Test runs only on click. |
+| The chat keeps a per-connection provider choice in localStorage that may point at a deleted provider | Low | `pickProvider()` keeps a valid choice and falls back otherwise; unit-tested. |
+
+## Open Questions
+
+None.
