@@ -3,9 +3,11 @@ import type { Request } from "express";
 import { ConnectionService } from "../src/gen/connection_connect";
 import { QueryService } from "../src/gen/query_connect";
 import { AIService } from "../src/gen/ai_connect";
+import { SettingsService } from "../src/gen/settings_connect";
 import { connectionServiceHandlers } from "./services/connection-service";
 import { queryServiceHandlers } from "./services/query-service";
 import { aiServiceHandlers } from "./services/ai-service";
+import { settingsServiceHandlers } from "./services/settings-service";
 import { getCurrentUser, type User } from "./lib/auth";
 import { isAuthEnabled } from "./lib/config";
 
@@ -28,6 +30,7 @@ export const connectRouter = expressConnectMiddleware({
     router.service(ConnectionService, connectionServiceHandlers);
     router.service(QueryService, queryServiceHandlers);
     router.service(AIService, aiServiceHandlers);
+    router.service(SettingsService, settingsServiceHandlers);
   },
   // Set max message size to ~4GB for large query results
   readMaxBytes: 0xffffffff,

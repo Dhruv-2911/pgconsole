@@ -53,9 +53,9 @@ Run `pnpm gen` after any `.proto` change.
 - **Registration:** in `server/connect.ts`.
 
 **Acceptance criteria:**
-- [ ] Each RPC returns `FailedPrecondition` in TOML mode
-- [ ] `SaveServer` against PGlite persists the server and its discovered databases; against an unreachable port it persists the server with no databases and returns a plain error; validation errors come back as `InvalidArgument` naming the field
-- [ ] `DeleteServer` removes the server's connections; save and delete clear both caches for the affected IDs; no response contains a password
+- [x] Each RPC returns `FailedPrecondition` in TOML mode
+- [x] `SaveServer` against PGlite persists the server and its discovered databases; against an unreachable port it persists the server with no databases and returns a plain error; validation errors come back as `InvalidArgument` naming the field
+- [x] `DeleteServer` removes the server's connections; save and delete clear both caches for the affected IDs; no response contains a password
 
 **Verification:** `pnpm gen`; `pnpm test --run tests/settings-service.test.ts`; standard checks
 

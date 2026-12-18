@@ -114,9 +114,11 @@ ORDER BY datname
 
 ### Cache invalidation
 
-When a server is saved, refreshed or deleted, call `clearConnectionCache(id)` and
+When a server is saved or deleted, call `clearConnectionCache(id)` and
 `clearSchemaCache(id)` for each of its connection IDs. Otherwise a host change would
-keep showing the old server's version and the AI assistant's old schema.
+keep showing the old server's version and the AI assistant's old schema. A refresh
+doesn't change the host or login, so it clears only the IDs of databases that
+disappeared; the open database keeps its cached version, which the AI features need.
 
 ### Grouping by server in the UI
 

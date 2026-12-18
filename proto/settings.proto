@@ -1,0 +1,108 @@
+syntax = "proto3";
+
+package settings.v1;
+
+// Settings mode only: in TOML or demo mode every RPC fails with FAILED_PRECONDITION.
+service SettingsService {
+  rpc ListServers(ListServersRequest) returns (ListServersResponse);
+  rpc TestServer(TestServerRequest) returns (TestServerResponse);
+  rpc SaveServer(SaveServerRequest) returns (SaveServerResponse);
+  rpc DeleteServer(DeleteServerRequest) returns (DeleteServerResponse);
+  rpc RefreshServerDatabases(RefreshServerDatabasesRequest) returns (RefreshServerDatabasesResponse);
+  rpc ImportToml(ImportTomlRequest) returns (ImportTomlResponse);
+}
+
+// A saved server. Never carries the password.
+message Server {
+  string id = 1;
+  string name = 2;
+  string host = 3;
+  int32 port = 4;
+  string username = 5;
+  bool has_password = 6;
+  bool password_unreadable = 7; // saved, but cannot be decrypted on this computer
+  string maintenance_database = 8;
+  string ssl_mode = 9;
+  string color = 10;
+  repeated string databases = 11;
+  string last_refreshed_at = 12; // ISO 8601; empty until discovery succeeds this session
+  string last_error = 13; // last discovery error this session; empty when none
+}
+
+// The fields of the add/edit form.
+message ServerInput {
+  string id = 1; // empty for a new server
+  string name = 2; // defaults to host when empty
+  string host = 3;
+  int32 port = 4;
+  string username = 5;
+  optional string password = 6; // absent keeps the saved password, "" clears it
+  string maintenance_database = 7; // defaults to "postgres"
+  string ssl_mode = 8; // defaults to "prefer"
+  string color = 9;
+}
+
+message ListServersRequest {}
+
+message ListServersResponse {
+  repeated Server servers = 1;
+}
+
+message TestServerRequest {
+  ServerInput server = 1;
+}
+
+message TestServerResponse {
+  bool ok = 1;
+  string version = 2;
+  repeated string databases = 3;
+  string error = 4;
+}
+
+message SaveServerRequest {
+  ServerInput server = 1;
+}
+
+message DiscoveryResult {
+  bool ok = 1;
+  int32 database_count = 2;
+  string error = 3;
+}
+
+message SaveServerResponse {
+  Server server = 1;
+  DiscoveryResult discovery = 2;
+}
+
+message DeleteServerRequest {
+  string id = 1;
+}
+
+message DeleteServerResponse {}
+
+message RefreshServerDatabasesRequest {
+  string id = 1;
+}
+
+message RefreshServerDatabasesResponse {
+  bool ok = 1;
+  repeated string databases = 2; // the new list, or the kept list when discovery failed
+  string error = 3;
+}
+
+message ImportTomlRequest {
+  string content = 1; // the pgconsole.toml file text
+}
+
+message SkippedSection {
+  string section = 1;
+  string reason = 2;
+}
+
+message ImportTomlResponse {
+  int32 servers_created = 1;
+  int32 servers_merged = 2;
+  int32 databases_added = 3;
+  int32 ai_providers_imported = 4;
+  repeated SkippedSection skipped = 5;
+}

@@ -42,7 +42,7 @@ look and behave exactly as today throughout.
 
 ### Phase 1: Backend
 - [x] Task 1: Discovery module (`discoverDatabases`, `testServer`, plain error messages), tested against PGlite
-- [ ] Task 2: `SettingsService` part 1: proto, settings-mode guard, `ListServers`, `SaveServer` (with discovery), `DeleteServer`, cache clearing
+- [x] Task 2: `SettingsService` part 1: proto, settings-mode guard, `ListServers`, `SaveServer` (with discovery), `DeleteServer`, cache clearing
 - [ ] Task 3: `SettingsService` part 2: `TestServer`, `RefreshServerDatabases`, `ImportToml`; routing (proxy, SPA fallback)
 - [ ] Task 4: `server_id` / `server_name` on connections, for grouping
 

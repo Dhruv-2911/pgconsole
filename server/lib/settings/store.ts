@@ -2,6 +2,7 @@ import { readFile, writeFile, rename, unlink } from 'fs/promises'
 import { randomUUID } from 'crypto'
 import path from 'path'
 import { setLoadedConfig, VALID_SSL_MODES, VALID_VENDORS } from '../config'
+import type { ConnectionDetails } from '../db'
 import type { Vendor } from '../../ai/vendors'
 import { buildSettingsConfig } from './build-config'
 import { getSecretCipher, loadKeyfileCipher, type SecretCipher } from './secrets'
@@ -83,6 +84,13 @@ export class SettingsValidationError extends Error {
   }
 }
 
+export class SettingsNotFoundError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'SettingsNotFoundError'
+  }
+}
+
 interface StoreState {
   file: string
   cipher: SecretCipher
@@ -119,6 +127,20 @@ export function listAIProviders(): AIProviderView[] {
     has_api_key: api_key !== null,
     api_key_unreadable: api_key !== null && tryDecrypt(cipher, api_key) === undefined,
   }))
+}
+
+// How to reach a server's maintenance database, for discovering its databases.
+export function getServerConnectionDetails(id: string): ConnectionDetails {
+  const { settings, cipher } = requireState()
+  const server = findServer(settings, id)
+  return {
+    host: server.host,
+    port: server.port,
+    database: server.maintenance_database,
+    username: server.username,
+    password: tryDecrypt(cipher, server.password),
+    sslMode: server.ssl_mode,
+  }
 }
 
 export async function upsertServer(input: ServerInput): Promise<ServerView> {
@@ -203,7 +225,7 @@ export function resetSettingsStoreForTest(): void {
 function findServer(settings: StoredSettings, id: string): StoredServer {
   const server = settings.servers.find((s) => s.id === id)
   if (!server) {
-    throw new Error(`Server not found: ${id}`)
+    throw new SettingsNotFoundError(`Server not found: ${id}`)
   }
   return server
 }

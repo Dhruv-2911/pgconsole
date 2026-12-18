@@ -1,0 +1,153 @@
+import { ConnectError, Code } from "@connectrpc/connect"
+import type { ServiceImpl } from "@connectrpc/connect"
+import { SettingsService } from "../../src/gen/settings_connect"
+import { ServerInput as ServerInputMessage } from "../../src/gen/settings_pb"
+import { getConfigMode } from "../lib/config"
+import { clearConnectionCache } from "../lib/connection-cache"
+import { clearSchemaCache } from "../lib/schema-cache"
+import { describeConnectionError, discoverDatabases } from "../lib/settings/discovery"
+import {
+  deleteServer,
+  getServerConnectionDetails,
+  listServers,
+  setServerDatabases,
+  upsertServer,
+  SettingsNotFoundError,
+  SettingsValidationError,
+  type ServerInput,
+  type ServerView,
+} from "../lib/settings/store"
+
+interface DiscoveryStatus {
+  lastRefreshedAt: string
+  lastError: string
+}
+
+interface RefreshResult {
+  ok: boolean
+  databases: string[]
+  error: string
+}
+
+// In memory only: each launch starts with no status, and no server is contacted until asked.
+const discoveryStatus = new Map<string, DiscoveryStatus>()
+
+function requireSettingsMode(): void {
+  if (getConfigMode() !== "settings") {
+    throw new ConnectError("Settings are managed by pgconsole.toml", Code.FailedPrecondition)
+  }
+}
+
+// Turn store errors into the codes the settings page handles; the field lets the form mark it.
+async function toConnectErrors<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call()
+  } catch (err) {
+    if (err instanceof SettingsValidationError) {
+      throw new ConnectError(err.message, Code.InvalidArgument, { "settings-field": err.field })
+    }
+    if (err instanceof SettingsNotFoundError) {
+      throw new ConnectError(err.message, Code.NotFound)
+    }
+    throw err
+  }
+}
+
+function findServerView(id: string): ServerView {
+  const server = listServers().find((s) => s.id === id)
+  if (!server) {
+    throw new ConnectError(`Server not found: ${id}`, Code.NotFound)
+  }
+  return server
+}
+
+// Empty proto fields mean "not given", so the store keeps or defaults them.
+function serverInputFrom(input = new ServerInputMessage()): ServerInput {
+  return {
+    id: input.id || undefined,
+    name: input.name.trim() || input.host,
+    host: input.host,
+    port: input.port,
+    username: input.username,
+    password: input.password,
+    maintenance_database: input.maintenanceDatabase || undefined,
+    ssl_mode: input.sslMode || undefined,
+    color: input.color || null,
+  }
+}
+
+function toServerMessage(server: ServerView) {
+  const status = discoveryStatus.get(server.id)
+  return {
+    id: server.id,
+    name: server.name,
+    host: server.host,
+    port: server.port,
+    username: server.username,
+    hasPassword: server.has_password,
+    passwordUnreadable: server.password_unreadable,
+    maintenanceDatabase: server.maintenance_database,
+    sslMode: server.ssl_mode,
+    color: server.color ?? "",
+    databases: server.databases,
+    lastRefreshedAt: status?.lastRefreshedAt ?? "",
+    lastError: status?.lastError ?? "",
+  }
+}
+
+function clearCaches(serverId: string, databases: string[]): void {
+  for (const database of databases) {
+    const connectionId = `${serverId}/${database}`
+    clearConnectionCache(connectionId)
+    clearSchemaCache(connectionId)
+  }
+}
+
+// Discover a server's databases and record the result. A failure keeps the last list:
+// an offline server is not an empty one.
+async function refreshDatabases(id: string): Promise<RefreshResult> {
+  const details = getServerConnectionDetails(id)
+  const before = findServerView(id).databases
+  let databases: string[]
+  try {
+    databases = await discoverDatabases(details)
+  } catch (err) {
+    const error = describeConnectionError(err, details)
+    discoveryStatus.set(id, { lastRefreshedAt: discoveryStatus.get(id)?.lastRefreshedAt ?? "", lastError: error })
+    return { ok: false, databases: before, error }
+  }
+  await setServerDatabases(id, databases)
+  discoveryStatus.set(id, { lastRefreshedAt: new Date().toISOString(), lastError: "" })
+  const after = findServerView(id).databases
+  // Same host and login, so only a dropped database's cached version and schema are stale.
+  clearCaches(id, before.filter((d) => !after.includes(d)))
+  return { ok: true, databases: after, error: "" }
+}
+
+export const settingsServiceHandlers: Partial<ServiceImpl<typeof SettingsService>> = {
+  async listServers() {
+    requireSettingsMode()
+    return { servers: listServers().map(toServerMessage) }
+  },
+
+  async saveServer(req) {
+    requireSettingsMode()
+    const saved = await toConnectErrors(() => upsertServer(serverInputFrom(req.server)))
+    // The host or login may have changed, so nothing cached for this server still holds.
+    clearCaches(saved.id, saved.databases)
+    const result = await refreshDatabases(saved.id)
+    return {
+      server: toServerMessage(findServerView(saved.id)),
+      discovery: { ok: result.ok, databaseCount: result.databases.length, error: result.error },
+    }
+  },
+
+  async deleteServer(req) {
+    requireSettingsMode()
+    const { databases } = findServerView(req.id)
+    await toConnectErrors(() => deleteServer(req.id))
+    clearCaches(req.id, databases)
+    discoveryStatus.delete(req.id)
+    return {}
+  },
+}
