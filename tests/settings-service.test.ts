@@ -1,4 +1,5 @@
 import { mkdtemp, rm } from 'fs/promises'
+import http from 'http'
 import net from 'net'
 import os from 'os'
 import path from 'path'
@@ -6,7 +7,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from
 import { createPromiseClient, createRouterTransport, ConnectError, Code } from '@connectrpc/connect'
 import { SettingsService } from '../src/gen/settings_connect'
 import { settingsServiceHandlers } from '../server/services/settings-service'
-import { initSettingsStore, listServers, resetSettingsStoreForTest, setServerDatabases } from '../server/lib/settings/store'
+import { initSettingsStore, listServers, resetSettingsStoreForTest, resolveAIProviderSource, setServerDatabases } from '../server/lib/settings/store'
 import { getAIProviderById, getAIProviders, getConnections, loadConfigFromString } from '../server/lib/config'
 import { startDemoDatabase, stopDemoDatabase } from '../server/lib/demo'
 import { setConnectionVersion, tryGetConnectionInfo } from '../server/lib/connection-cache'
@@ -99,6 +100,8 @@ lazy = true
       client.saveAIProvider({ provider: { vendor: 'openai', model: 'gpt-4o', apiKey: 'sk-x' } }),
       client.deleteAIProvider({ id: 'any' }),
       client.setDefaultAIProvider({ id: 'any' }),
+      client.listAIModels({ provider: { vendor: 'openai', apiKey: 'sk-x' } }),
+      client.testAIProvider({ provider: { vendor: 'openai', model: 'gpt-4o', apiKey: 'sk-x' } }),
     ]
 
     for (const call of calls) {
@@ -468,5 +471,121 @@ describe('AI providers in settings mode', () => {
       expect(res.toJsonString()).not.toContain(OPENAI_KEY)
       expect(res.toJsonString()).not.toContain('compat-key-789')
     }
+  })
+})
+
+describe('AI model lists and tests in settings mode', () => {
+  const SAVED_KEY = 'nvapi-saved-fake-key-123'
+  let fake: http.Server
+  let endpoint: string
+  let seen: Array<{ path: string; authorization?: string }>
+  let reply: (path: string, res: http.ServerResponse) => void
+
+  const send = (res: http.ServerResponse, body: unknown, status = 200) =>
+    res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body))
+  const completion = { id: 'c1', object: 'chat.completion', created: 1, model: 'm', choices: [{ index: 0, message: { role: 'assistant', content: 'OK' }, finish_reason: 'stop' }] }
+
+  beforeAll(async () => {
+    fake = http.createServer((req, res) => {
+      req.resume()
+      req.on('end', () => {
+        seen.push({ path: req.url ?? '', authorization: req.headers.authorization })
+        reply(req.url ?? '', res)
+      })
+    })
+    await new Promise<void>((resolve) => fake.listen(0, '127.0.0.1', resolve))
+    endpoint = `http://127.0.0.1:${(fake.address() as net.AddressInfo).port}/v1`
+  })
+
+  afterAll(async () => {
+    fake.closeAllConnections()
+    await new Promise((resolve) => fake.close(resolve))
+  })
+
+  beforeEach(async () => {
+    tmp = await mkdtemp(path.join(os.tmpdir(), 'pgconsole-ai-models-'))
+    resetSettingsStoreForTest()
+    await initSettingsStore(tmp)
+    seen = []
+    reply = (p, res) => (p.endsWith('/models') ? send(res, { data: [{ id: 'qwen/qwen4-35b-a3b' }, { id: 'z-ai/glm-5.3-flash' }] }) : send(res, completion))
+  })
+
+  afterEach(async () => {
+    await rm(tmp, { recursive: true, force: true })
+  })
+
+  const saveCompatible = async () =>
+    (await client.saveAIProvider({ provider: { vendor: 'openai-compatible', model: 'qwen/qwen4-35b-a3b', baseUrl: endpoint, apiKey: SAVED_KEY } })).provider!
+
+  it('lists models with the saved key when editing without retyping it, and with a typed key otherwise', async () => {
+    const saved = await saveCompatible()
+
+    const withSaved = await client.listAIModels({ provider: { id: saved.id, vendor: 'openai-compatible', baseUrl: endpoint } })
+    await client.listAIModels({ provider: { id: saved.id, vendor: 'openai-compatible', baseUrl: endpoint, apiKey: 'typed-key-456' } })
+
+    expect(withSaved).toMatchObject({ ok: true, noList: false, error: '' })
+    expect(withSaved.models.map((m) => [m.id, m.displayName])).toEqual([['qwen/qwen4-35b-a3b', 'qwen/qwen4-35b-a3b'], ['z-ai/glm-5.3-flash', 'z-ai/glm-5.3-flash']])
+    expect(seen.map((s) => s.authorization)).toEqual([`Bearer ${SAVED_KEY}`, 'Bearer typed-key-456'])
+  })
+
+  it('sends no key when the key field was cleared', async () => {
+    const saved = await saveCompatible()
+
+    await client.listAIModels({ provider: { id: saved.id, vendor: 'openai-compatible', baseUrl: endpoint, apiKey: '' } })
+
+    expect(seen[0].authorization).toBeUndefined()
+  })
+
+  it("never uses a saved key for a different vendor's request", async () => {
+    const saved = await saveCompatible()
+
+    const source = resolveAIProviderSource({ id: saved.id, vendor: 'anthropic', model: 'claude-x' })
+
+    expect(source).toEqual({ vendor: 'anthropic', baseUrl: undefined, apiKey: undefined })
+  })
+
+  it('reports an endpoint without a model list as no_list, so the user types the model', async () => {
+    reply = (_p, res) => res.writeHead(404).end('Not Found')
+
+    const res = await client.listAIModels({ provider: { vendor: 'openai-compatible', baseUrl: endpoint } })
+
+    expect(res).toMatchObject({ ok: false, noList: true, models: [], error: 'This endpoint has no model list. Type the model name.' })
+  })
+
+  it('tests the provider with the saved key and reports the latency', async () => {
+    const saved = await saveCompatible()
+
+    const res = await client.testAIProvider({ provider: { id: saved.id, vendor: 'openai-compatible', baseUrl: endpoint, model: 'z-ai/glm-5.3-flash' } })
+
+    expect(res.ok).toBe(true)
+    expect(res.latencyMs).toBeGreaterThanOrEqual(0)
+    expect(seen).toEqual([{ path: '/v1/chat/completions', authorization: `Bearer ${SAVED_KEY}` }])
+  })
+
+  it('reports a rejected key in plain words, without the key', async () => {
+    reply = (_p, res) => send(res, { status: 403, title: 'Forbidden', detail: 'Authorization failed' }, 403)
+
+    const res = await client.testAIProvider({ provider: { vendor: 'openai-compatible', baseUrl: endpoint, model: 'm', apiKey: SAVED_KEY } })
+
+    expect(res).toMatchObject({ ok: false, error: 'The API key was rejected (HTTP 403). Check the key.' })
+    expect(res.toJsonString()).not.toContain(SAVED_KEY)
+  })
+
+  it('returns InvalidArgument naming the field for a missing model or a bad endpoint', async () => {
+    const noModel = await rejection(client.testAIProvider({ provider: { vendor: 'openai-compatible', baseUrl: endpoint, model: ' ' } }))
+    const badEndpoint = await rejection(client.listAIModels({ provider: { vendor: 'openai-compatible', baseUrl: 'not a url' } }))
+
+    expect([noModel.code, noModel.metadata.get('settings-field')]).toEqual([Code.InvalidArgument, 'model'])
+    expect([badEndpoint.code, badEndpoint.metadata.get('settings-field')]).toEqual([Code.InvalidArgument, 'base_url'])
+  })
+
+  it('never puts a key in a response', async () => {
+    const saved = await saveCompatible()
+    const responses = [
+      await client.listAIModels({ provider: { id: saved.id, vendor: 'openai-compatible', baseUrl: endpoint } }),
+      await client.testAIProvider({ provider: { id: saved.id, vendor: 'openai-compatible', baseUrl: endpoint, model: 'm' } }),
+    ]
+
+    for (const res of responses) expect(res.toJsonString()).not.toContain(SAVED_KEY)
   })
 })

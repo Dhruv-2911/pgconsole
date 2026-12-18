@@ -1,4 +1,4 @@
-import type { Vendor } from '../../ai/vendors'
+import { isInvalidKeyResponse, type Vendor } from '../../ai/vendors'
 
 export interface ModelInfo {
   id: string
@@ -174,7 +174,9 @@ class Fetcher {
     }
     if (res.status >= 300 && res.status < 400) throw new ModelsError('redirect', host, res.status)
     const text = await this.read(res, host)
-    if (res.status === 401 || res.status === 403) throw new ModelsError('rejected', host, res.status)
+    if (res.status === 401 || res.status === 403 || (res.status === 400 && isInvalidKeyResponse(text))) {
+      throw new ModelsError('rejected', host, res.status)
+    }
     if (!res.ok) {
       if (compatible && res.status === 404) throw new ModelsError('no_list', host, 404)
       throw new ModelsError('http', host, res.status, shortMessage(text))

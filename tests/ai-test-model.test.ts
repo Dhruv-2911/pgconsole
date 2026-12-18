@@ -88,6 +88,12 @@ describe('describeAIError', () => {
     expect(requests).toHaveLength(1)
   })
 
+  it('says the key was rejected on a 400 whose reason is API_KEY_INVALID (Google)', async () => {
+    reply = (res) => json(res, { error: { code: 400, message: 'API key not valid.', status: 'INVALID_ARGUMENT', details: [{ reason: 'API_KEY_INVALID' }] } }, 400)
+
+    expect(await failure(target())).toBe('The API key was rejected (HTTP 400). Check the key.')
+  })
+
   it('says a keyless endpoint needs a key on 401', async () => {
     reply = (res) => json(res, { error: { message: 'Unauthorized' } }, 401)
 

@@ -200,6 +200,14 @@ describe('errors', () => {
     expect(forbidden).toBe('The API key was rejected (HTTP 403). Check the key.')
   })
 
+  it("says the key was rejected when Google answers 400 with reason API_KEY_INVALID", async () => {
+    handler = (_req, res) => json(res, {
+      error: { code: 400, message: 'API key not valid. Please pass a valid API key.', status: 'INVALID_ARGUMENT', details: [{ reason: 'API_KEY_INVALID' }] },
+    }, 400)
+
+    expect(await failure({ vendor: 'google', apiKey: KEY })).toBe('The API key was rejected (HTTP 400). Check the key.')
+  })
+
   it('says an OpenAI-compatible endpoint needs a key when none was given', async () => {
     handler = (_req, res) => json(res, { detail: 'Unauthorized' }, 401)
 

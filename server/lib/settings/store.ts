@@ -190,6 +190,27 @@ export async function setServerDatabases(id: string, databases: string[]): Promi
   })
 }
 
+export interface AIProviderSource {
+  vendor: Vendor
+  baseUrl?: string
+  apiKey?: string
+}
+
+// Where and how to reach the provider described by unsaved form input, checked like
+// upsertAIProvider. With an id and no key, it uses that provider's saved key, but only for
+// the same vendor, so a saved key never goes to another vendor.
+export function resolveAIProviderSource(input: AIProviderInput): AIProviderSource {
+  const { settings, cipher } = requireState()
+  const existing = input.id === undefined ? undefined : findProvider(settings, input.id)
+  const vendor = validVendor(input.vendor)
+  const sameVendor = existing?.vendor === vendor ? existing : undefined
+  const baseUrl = vendor === 'openai-compatible'
+    ? validBaseUrl(input.base_url === undefined ? sameVendor?.base_url ?? null : input.base_url)
+    : undefined
+  const apiKey = input.api_key === undefined ? tryDecrypt(cipher, sameVendor?.api_key ?? null) : input.api_key || undefined
+  return { vendor, baseUrl, apiKey }
+}
+
 // At most one provider per vendor, so the vendor dropdown maps to exactly one saved provider.
 export async function upsertAIProvider(input: AIProviderInput): Promise<AIProviderView> {
   const id = await mutateSettings((draft, cipher) => {

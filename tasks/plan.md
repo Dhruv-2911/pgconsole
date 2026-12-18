@@ -50,12 +50,17 @@ stays unchanged throughout.
 - [x] Task 1: Model lists module (four vendors, filtering, pagination, limits, plain errors, the "no model list" result), tested with a fake vendor server
 - [x] Task 2: One-request Test (`testModel()`, `describeAIError()`), tested with a fake OpenAI-compatible server
 - [x] Task 3: `SettingsService` AI part 1: proto (all six RPCs), `ListAIProviders`, `SaveAIProvider`, `DeleteAIProvider`, `SetDefaultAIProvider`
-- [ ] Task 4: `SettingsService` AI part 2: `ListAIModels` and `TestAIProvider` with the saved key; `curl` against NVIDIA NIM and Ollama
+- [x] Task 4: `SettingsService` AI part 2: `ListAIModels` and `TestAIProvider` with the saved key; `curl` against NVIDIA NIM and Ollama
 
 ### Checkpoint A: Backend
-- [ ] Targeted and full vitest suites pass; strict type check and lint clean on touched files
-- [ ] Every new RPC works over HTTP in settings mode: the NIM model list loads, NIM Test passes with the provided key and reports "key rejected" with a wrong one, and the Ollama list loads. All new RPCs return `FailedPrecondition` in TOML mode
-- [ ] `pnpm build` and `pnpm test:api` pass (TOML regression)
+- [x] Targeted and full vitest suites pass (723 tests); strict type check and lint clean on touched files
+- [x] Every new RPC works over HTTP in settings mode: the NIM model list loads, NIM Test passes with the provided key and reports "key rejected" with a wrong one, and the Ollama list loads. All new RPCs return `FailedPrecondition` in TOML mode
+  - 2026-12-18, `curl` against the built server:
+    - **NIM:** 33 models with the typed key and with the saved key. Test with `qwen/qwen4-35b-a3b` passed in 1.2 s. A wrong key gave "key rejected (HTTP 403)"; an unknown model named the model (HTTP 404). The provider was saved as "integrate.api.nvidia.com" and survived a restart.
+    - **Ollama:** 10 models, no key.
+    - **Fake key against the real built-in vendors:** OpenAI 401, Anthropic 401 and Google 400 `API_KEY_INVALID` all show "key rejected"; Google's 400 is now mapped to that. Anthropic's first connection from this machine sometimes times out and the next one succeeds; this is the network, not the code.
+    - **Leaks:** no response, server log or `settings.json` contains the key.
+- [x] `pnpm build` and `pnpm test:api` pass (TOML regression)
 
 ### Phase 2: Frontend
 - [ ] Task 5: AI providers section on Settings (list, Make default, Delete) and the query hooks

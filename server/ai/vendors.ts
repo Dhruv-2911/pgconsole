@@ -142,7 +142,7 @@ function describeAIFailure(err: unknown, target: ModelTarget): string {
   if (isTimeout(err)) return 'Timed out waiting for the provider.'
   if (APICallError.isInstance(err)) {
     const status = err.statusCode
-    if (status === 401 || status === 403) {
+    if (status === 401 || status === 403 || (status === 400 && isInvalidKeyResponse(err.responseBody))) {
       return target.vendor === 'openai-compatible' && !target.apiKey
         ? `This endpoint needs an API key (HTTP ${status}).`
         : `The API key was rejected (HTTP ${status}). Check the key.`
@@ -153,6 +153,16 @@ function describeAIFailure(err: unknown, target: ModelTarget): string {
     return `Can't reach ${new URL(err.url).host}. Check the address and your network connection.`
   }
   return err instanceof Error ? err.message : String(err)
+}
+
+// Google answers an invalid key with HTTP 400 and the reason API_KEY_INVALID, not 401.
+export function isInvalidKeyResponse(body: string | undefined): boolean {
+  try {
+    const details = JSON.parse(body ?? '')?.error?.details
+    return Array.isArray(details) && details.some((d) => d?.reason === 'API_KEY_INVALID')
+  } catch {
+    return false
+  }
 }
 
 function isTimeout(err: unknown): boolean {

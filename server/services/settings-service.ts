@@ -7,12 +7,15 @@ import { clearConnectionCache } from "../lib/connection-cache"
 import { clearSchemaCache } from "../lib/schema-cache"
 import { describeConnectionError, discoverDatabases, testServer as runServerTest } from "../lib/settings/discovery"
 import { importFromToml } from "../lib/settings/toml-import"
+import { describeModelsError, listModels, ModelsError } from "../lib/settings/models"
+import { describeAIError, testModel } from "../ai/vendors"
 import {
   deleteAIProvider,
   deleteServer,
   getServerConnectionDetails,
   listAIProviders,
   listServers,
+  resolveAIProviderSource,
   resolveConnectionDetails,
   setDefaultAIProvider,
   setServerDatabases,
@@ -173,8 +176,7 @@ async function refreshDatabases(id: string): Promise<RefreshResult> {
   return { ok: true, databases: after, error: "" }
 }
 
-// ListAIModels and TestAIProvider are added in the next task.
-export const settingsServiceHandlers: Partial<ServiceImpl<typeof SettingsService>> = {
+export const settingsServiceHandlers: ServiceImpl<typeof SettingsService> = {
   async listServers() {
     requireSettingsMode()
     return { servers: listServers().map(toServerMessage) }
@@ -240,6 +242,37 @@ export const settingsServiceHandlers: Partial<ServiceImpl<typeof SettingsService
   async listAIProviders() {
     requireSettingsMode()
     return { providers: listAIProviders().map(toProviderMessage) }
+  },
+
+  // Suggestions for the model field. An endpoint without a list is a note, not an error.
+  async listAIModels(req) {
+    requireSettingsMode()
+    const source = await toConnectErrors(async () => resolveAIProviderSource(providerInputFrom(req.provider)))
+    try {
+      const models = await listModels(source)
+      return { ok: true, models: models.map((m) => ({ id: m.id, displayName: m.display_name })), noList: false, error: "" }
+    } catch (err) {
+      const noList = err instanceof ModelsError && err.kind === "no_list"
+      return { ok: false, models: [], noList, error: describeModelsError(err, source) }
+    }
+  },
+
+  // One tiny request with the form's key, model and endpoint, without saving.
+  async testAIProvider(req) {
+    requireSettingsMode()
+    const input = providerInputFrom(req.provider)
+    const target = await toConnectErrors(async () => {
+      const source = resolveAIProviderSource(input)
+      const model = input.model.trim()
+      if (!model) throw new SettingsValidationError("model", "model is required")
+      return { ...source, model }
+    })
+    try {
+      const { latencyMs } = await testModel(target)
+      return { ok: true, latencyMs, error: "" }
+    } catch (err) {
+      return { ok: false, latencyMs: 0, error: describeAIError(err, target) }
+    }
   },
 
   async saveAIProvider(req) {

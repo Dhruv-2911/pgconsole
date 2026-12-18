@@ -108,9 +108,9 @@ Run `pnpm gen` after any `.proto` change. Tests and fixtures use fake keys only.
   - `TestAIProvider` returns `ok`, `latency_ms` and `error`.
 
 **Acceptance criteria:**
-- [ ] With `id` and no key, both RPCs send the saved key (the fake server records the header); with a key given, they send that one
-- [ ] No response contains a key; the "no model list" result arrives as `no_list: true`
-- [ ] `curl` against the built server in settings mode:
+- [x] With `id` and no key, both RPCs send the saved key (the fake server records the header); with a key given, they send that one
+- [x] No response contains a key; the "no model list" result arrives as `no_list: true`
+- [x] `curl` against the built server in settings mode:
   - the NIM model list loads;
   - NIM Test passes with the provided key (read from the file, never printed);
   - a wrong key gives "key rejected";
@@ -127,7 +127,7 @@ Run `pnpm gen` after any `.proto` change. Tests and fixtures use fake keys only.
 ---
 
 ## Checkpoint A: Backend
-- [ ] All Checkpoint A items in `plan.md`
+- [x] All Checkpoint A items in `plan.md`
 
 ---
 
