@@ -31,9 +31,9 @@ Run `pnpm gen` after any `.proto` change. Tests and fixtures use fake keys only.
   reference.
 
 **Acceptance criteria:**
-- [ ] For each vendor against the fake server: the right URL and auth header (none for keyless OpenAI-compatible), parsing, paging, filtering and order
-- [ ] 401/403 says "key rejected"; an OpenAI-compatible 404 or HTML reply gives the "no model list" result; an unused port says "can't reach"; a redirect isn't followed; no message contains the key
-- [ ] The response cap and timeout are covered (a slow or oversized fake reply)
+- [x] For each vendor against the fake server: the right URL and auth header (none for keyless OpenAI-compatible), parsing, paging, filtering and order
+- [x] 401/403 says "key rejected"; an OpenAI-compatible 404 or HTML reply gives the "no model list" result; an unused port says "can't reach"; a redirect isn't followed; no message contains the key
+- [x] The response cap and timeout are covered (a slow or oversized fake reply)
 
 **Verification:** `pnpm test --run tests/settings-models.test.ts`; standard checks
 

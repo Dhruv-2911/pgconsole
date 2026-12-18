@@ -103,8 +103,13 @@ providers with no restart, as they already do with TOML providers.
   401 or 403 says the key was rejected; a missing model says so (Test); network
   failures say the host can't be reached or timed out; anything else gives the HTTP
   status and the vendor's short message.
-- The endpoint URLs and headers are checked against each vendor's API reference
-  during implementation.
+- **Checked 2026-12-18** against each vendor's API reference and the AI SDK's own
+  requests:
+  - Anthropic's reference also shows Bearer auth with an optional version header. This
+    module sends `x-api-key` with `2023-06-01`, as the AI SDK does.
+  - Google's reference shows the key as a `?key=` query parameter. The
+    `x-goog-api-key` header the AI SDK sends keeps the key out of URLs.
+  - OpenAI's list has no paging.
 
 ### Frontend
 
