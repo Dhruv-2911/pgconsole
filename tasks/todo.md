@@ -7,7 +7,9 @@ Focused test command used below: `pnpm test --run <file>`. "Standard checks" mea
 1. `npx tsc -b` (covers `src/` and `vite.config.ts` only).
 2. A strict type check of server code and tests, which `tsc -b` does not cover:
    `npx tsc --noEmit --strict --target es2022 --module esnext --moduleResolution bundler --types node --skipLibCheck server/lib/settings/*.ts server/lib/config.ts server/index.ts tests/config-seam.test.ts tests/settings-*.test.ts`
-   (add `server/index.ts` once Task 5 touches it).
+   Including `server/index.ts` pulls in the whole server, so the output also shows 51
+   type errors that predate this work in files outside this module. The bar is no
+   errors in the files the task touched.
 3. No lint problems in the files the task touched: `pnpm exec eslint <touched files>`.
    Plain `pnpm lint` already fails before any change (77 problems in `src/` and
    `website/`; see the plan's Baseline section).
@@ -145,15 +147,15 @@ Also:
 - **`.gitignore`:** add `.pgconsole-data/`.
 
 **Acceptance criteria:**
-- [ ] `node dist/server.mjs --data-dir <tmp>` starts in settings mode with zero servers, listens on `127.0.0.1:9876` only, and `/api/setting` returns `"mode":"settings"`
-- [ ] `--demo` starts the demo; `--config tests/pgconsole.test.toml` behaves as before; `--config x --data-dir y` exits 1
-- [ ] The entrypoint passes `--demo` when no config file exists and `--config` when one does
+- [x] `node dist/server.mjs --data-dir <tmp>` starts in settings mode with zero servers, listens on `127.0.0.1:9876` only, and `/api/setting` returns `"mode":"settings"`
+- [x] `--demo` starts the demo; `--config tests/pgconsole.test.toml` behaves as before; `--config x --data-dir y` exits 1
+- [x] The entrypoint passes `--demo` when no config file exists and `--config` when one does
 
 **Verification:**
-- [ ] `pnpm build`, then run each invocation above. Check `ss -ltnp | grep 9876` and `curl -s localhost:9876/api/setting`
-- [ ] `pnpm test:api` passes (TOML regression)
-- [ ] Entrypoint: run it with a stub `node` on `PATH` that prints its arguments, with and without the config file
-- [ ] Standard checks
+- [x] `pnpm build`, then run each invocation above. Check `ss -ltnp | grep 9876` and `curl -s localhost:9876/api/setting`
+- [x] `pnpm test:api` passes (TOML regression)
+- [x] Entrypoint: run it with a stub `node` on `PATH` that prints its arguments, with and without the config file
+- [x] Standard checks
 
 **Dependencies:** Task 4
 

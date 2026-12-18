@@ -12,5 +12,5 @@ fi
 if [ -f "$CONFIG_PATH" ]; then
   exec node dist/server.mjs --config "$CONFIG_PATH"
 else
-  exec node dist/server.mjs
+  exec node dist/server.mjs --demo
 fi

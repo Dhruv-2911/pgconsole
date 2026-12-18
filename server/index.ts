@@ -4,9 +4,12 @@ import cookieParser from 'cookie-parser'
 import { authRouter } from './auth-routes'
 import { connectRouter } from './connect'
 import { mcpRouter, MCP_PATH } from './mcp'
-import { loadConfig, loadConfigFromString, loadDemoConfig, isDemoMode, getBanner, getBranding, getExternalUrl, getAgents, isAuthEnabled, getIAMRules } from './lib/config'
+import { loadConfig, loadConfigFromString, loadDemoConfig, isDemoMode, getBanner, getBranding, getExternalUrl, getAgents, isAuthEnabled, getIAMRules, getConfigMode } from './lib/config'
 import { startDemoDatabase, stopDemoDatabase } from './lib/demo'
 import { testAllConnections } from './lib/test-connections'
+import { parseArgs, selectStartupMode, type StartupArgs, type StartupPlan } from './lib/settings/startup'
+import { defaultDataDir, ensureDataDir } from './lib/settings/data-dir'
+import { initSettingsStore } from './lib/settings/store'
 
 // __dirname is provided by esbuild banner
 declare const __dirname: string
@@ -14,20 +17,6 @@ declare const __dirname: string
 declare const __APP_VERSION__: string
 declare const __DEV__: boolean
 const app = express()
-
-// Parse command line arguments
-function parseArgs(): { config?: string; port?: string } {
-  const args = process.argv.slice(2)
-  const result: { config?: string; port?: string } = {}
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === '--config' && args[i + 1]) {
-      result.config = args[i + 1]
-    } else if (args[i] === '--port' && args[i + 1]) {
-      result.port = args[i + 1]
-    }
-  }
-  return result
-}
 
 app.use(express.json())
 app.use(cookieParser())
@@ -42,6 +31,7 @@ app.get('/api/setting', (_req, res) => {
     banner: getBanner(),
     branding: getBranding(),
     demo: isDemoMode(),
+    mode: getConfigMode(),
   })
 })
 
@@ -69,13 +59,21 @@ app.use((req, res, next) => {
 })
 
 async function start() {
-  const args = parseArgs()
+  let args: StartupArgs
+  let plan: StartupPlan
+  try {
+    args = parseArgs(process.argv.slice(2))
+    plan = selectStartupMode(args, process.env, () => defaultDataDir())
+  } catch (error) {
+    console.error(`Error: ${error instanceof Error ? error.message : error}`)
+    process.exit(1)
+  }
   const port = args.port || process.env.PORT || 9876
-  if (args.config || process.env.PGCONSOLE_CONFIG) {
+  if (plan.mode === 'toml') {
     try {
-      if (args.config) {
-        await loadConfig(args.config)
-        console.log(`✓ Loaded config from: ${path.resolve(args.config)}`)
+      if (plan.source.kind === 'file') {
+        await loadConfig(plan.source.path)
+        console.log(`✓ Loaded config from: ${path.resolve(plan.source.path)}`)
       } else {
         await loadConfigFromString(process.env.PGCONSOLE_CONFIG!)
         console.log('✓ Loaded config from PGCONSOLE_CONFIG environment variable')
@@ -84,11 +82,21 @@ async function start() {
       console.error('Failed to load config:', error instanceof Error ? error.message : error)
       process.exit(1)
     }
-  } else {
-    console.log('No --config specified — starting in demo mode...')
+  } else if (plan.mode === 'demo') {
+    console.log('Starting in demo mode...')
     const demoPort = await startDemoDatabase()
     loadDemoConfig(demoPort)
     console.log(`✓ Demo database started on port ${demoPort}`)
+  } else {
+    try {
+      await ensureDataDir(plan.dataDir)
+      await initSettingsStore(plan.dataDir)
+      console.log(`✓ Settings mode: using ${path.resolve(plan.dataDir)}`)
+      console.log('  Run with --config <file> for TOML mode, or --demo for the demo database.')
+    } catch (error) {
+      console.error('Failed to load settings:', error instanceof Error ? error.message : error)
+      process.exit(1)
+    }
   }
 
   // IAM is opt-in: with no [[iam]] rules, every authenticated principal gets full
@@ -107,7 +115,9 @@ async function start() {
     process.exit(1)
   }
 
-  const server = app.listen(port, () => {
+  // Settings mode has no login, so it only accepts connections from this machine
+  const listenHost = plan.mode === 'settings' ? '127.0.0.1' : undefined
+  const onListening = () => {
     console.log(`
                                                       ___
                                                      /\\_ \\
@@ -121,8 +131,8 @@ async function start() {
 
     Version ${__APP_VERSION__}
 `)
-    console.log(`Server running on http://localhost:${port}`)
-    const browserUrl = __DEV__ ? `http://localhost:5173` : getExternalUrl() || `http://localhost:${port}`
+    console.log(`Server running on http://${listenHost ?? 'localhost'}:${port}`)
+    const browserUrl = __DEV__ ? `http://localhost:5173` : getExternalUrl() || `http://${listenHost ?? 'localhost'}:${port}`
     console.log(`Open in browser: ${browserUrl}`)
     // MCP endpoint is always mounted, but rejects every request without a bearer
     // token matching a configured agent — so it's only usable once [[agents]] exist.
@@ -132,7 +142,8 @@ async function start() {
       : 'no agents — add [[agents]] to connect'
     const mcpBaseUrl = getExternalUrl() || `http://localhost:${port}`
     console.log(`MCP server on ${mcpBaseUrl}${MCP_PATH} (${mcpStatus})`)
-  })
+  }
+  const server = listenHost ? app.listen(Number(port), listenHost, onListening) : app.listen(port, onListening)
   server.on('error', (err: NodeJS.ErrnoException) => {
     if (err.code === 'EADDRINUSE') {
       console.error(`Error: Port ${port} is already in use.`)

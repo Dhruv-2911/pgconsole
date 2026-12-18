@@ -47,6 +47,10 @@ agents in settings mode.
 | `--demo` | `demo` | Was the no-flag default; now explicit |
 | no flags, optional `--data-dir <path>` | `settings` | New default |
 | `--config` together with `--data-dir` | error | Exit 1: "choose one" |
+| `--demo` together with `--config` or `--data-dir` | error | Exit 1 |
+
+Explicit flags win over `PGCONSOLE_CONFIG`: `--data-dir` starts settings mode even when
+the variable is set, and `--config` wins over the variable as before.
 
 `docker-entrypoint.sh` passes `--demo` when no config file exists, so `docker run` with
 no config still starts the demo.

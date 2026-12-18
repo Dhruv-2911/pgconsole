@@ -23,6 +23,8 @@
     "dev": "pnpm gen && pnpm build:server -- --dev && concurrently \"pnpm dev:vite\" \"pnpm dev:server\"",
     "dev:vite": "node scripts/wait-for-port.mjs 9876 && vite",
     "dev:server": "concurrently \"pnpm build:server:watch\" \"node scripts/sleep.mjs 2 && node --watch dist/server.mjs --config pgconsole.toml\"",
+    "dev:settings": "pnpm gen && pnpm build:server -- --dev && concurrently \"pnpm dev:vite\" \"pnpm dev:settings:server\"",
+    "dev:settings:server": "concurrently \"pnpm build:server:watch\" \"node scripts/sleep.mjs 2 && node --watch dist/server.mjs --data-dir .pgconsole-data\"",
     "build": "pnpm gen && pnpm build:server && tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",

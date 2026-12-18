@@ -4,6 +4,9 @@
 # Config file (contains connection passwords)
 pgconsole.toml
 
+# Settings-mode data dir used by `pnpm dev:settings` (contains encrypted secrets and the key)
+.pgconsole-data/
+
 # Logs
 logs
 *.log
