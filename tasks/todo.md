@@ -157,9 +157,9 @@ it.
   pgconsole.toml" message.
 
 **Acceptance criteria:**
-- [ ] `/settings` lists saved servers with their status in settings mode
-- [ ] In TOML mode it shows the "managed by pgconsole.toml" message and makes no settings RPC calls
-- [ ] `npx tsc -b` passes
+- [x] `/settings` lists saved servers with their status in settings mode
+- [x] In TOML mode it shows the "managed by pgconsole.toml" message and makes no settings RPC calls
+- [x] `npx tsc -b` passes
 
 **Verification:** standard checks; headless-Chrome screenshot of `/settings` in both modes
 

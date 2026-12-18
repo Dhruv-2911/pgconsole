@@ -15,6 +15,7 @@ interface SettingResponse {
   branding?: BrandingConfig
   banner?: BannerConfig
   demo?: boolean
+  mode?: 'toml' | 'settings' | 'demo'
 }
 
 export function useSetting() {
@@ -31,6 +32,7 @@ export function useSetting() {
     branding: data?.branding,
     banner: data?.banner,
     demo: data?.demo ?? false,
+    mode: data?.mode,
     isLoading,
   }
 }

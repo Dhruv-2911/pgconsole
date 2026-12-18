@@ -53,7 +53,7 @@ look and behave exactly as today throughout.
 
 ### Phase 2: Frontend
 - [x] Task 5: Grouped connection picker (`groupConnectionsByServer`, `shouldAutoRefresh`)
-- [ ] Task 6: Settings plumbing and the `/settings` page with a read-only servers list
+- [x] Task 6: Settings plumbing and the `/settings` page with a read-only servers list
 - [ ] Task 7: Server dialog (add, edit, test, save), delete confirmation, refresh action, header Settings button
 - [ ] Task 8: TOML import dialog, first-run empty state, once-per-session auto-refresh
 

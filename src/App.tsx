@@ -6,6 +6,7 @@ import Header from './components/Header';
 import { useSession } from './lib/auth-client';
 import { SQLEditorLayout } from './components/sql-editor';
 import AuditLog from './pages/AuditLog';
+import Settings from './pages/Settings';
 import { useConnections } from './hooks/useQuery';
 import { ToastProvider, toastManager } from './components/ui/toast';
 import { useEditorTabs } from './components/sql-editor/hooks/useEditorTabs';
@@ -142,6 +143,9 @@ function AppLayout() {
               } />
             <Route path="/audit-log" element={
               <AuditLog connectionId={selectedConnectionId} />
+            } />
+            <Route path="/settings" element={
+              <Settings connectionId={selectedConnectionId} />
             } />
             <Route path="/signin" element={
               <div className="flex flex-1 items-center justify-center">
