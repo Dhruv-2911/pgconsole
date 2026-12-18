@@ -12,10 +12,13 @@ import {
   setServerDatabases,
   mutateSettings,
   SettingsValidationError,
+  upsertAIProvider,
+  deleteAIProvider,
   type ServerInput,
+  type AIProviderInput,
 } from '../server/lib/settings/store'
 import { loadKeyfileCipher } from '../server/lib/settings/secrets'
-import { getConfigMode, getConnections, getAIProviders, isAuthEnabled } from '../server/lib/config'
+import { getConfigMode, getConnections, getAIProviders, getAIConfig, isAuthEnabled } from '../server/lib/config'
 import { getUserPermissions } from '../server/lib/iam'
 
 let tmp: string
@@ -343,5 +346,96 @@ describe('mutateSettings', () => {
 
     expect(listServers()).toHaveLength(1)
     expect(await readFile(settingsPath(), 'utf8')).toBe(before)
+  })
+})
+
+const OPENAI: AIProviderInput = { vendor: 'openai', model: 'gpt-4o', api_key: 'sk-test' }
+const OLLAMA: AIProviderInput = { vendor: 'openai-compatible', name: 'Local Ollama', model: 'llama3.1', base_url: 'http://localhost:11434/v1' }
+
+describe('upsertAIProvider', () => {
+  it('saves a provider; the live config gets the key, the view and the file do not', async () => {
+    await initSettingsStore(tmp)
+
+    const view = await upsertAIProvider(OPENAI)
+
+    expect(getAIProviders()).toEqual([expect.objectContaining({ id: view.id, vendor: 'openai', model: 'gpt-4o', api_key: 'sk-test' })])
+    expect(view).toMatchObject({ vendor: 'openai', model: 'gpt-4o', has_api_key: true, api_key_unreadable: false })
+    expect(view).not.toHaveProperty('api_key')
+    expect(await readFile(settingsPath(), 'utf8')).not.toContain('sk-test')
+  })
+
+  it('accepts an OpenAI-compatible provider without a key', async () => {
+    await initSettingsStore(tmp)
+
+    const view = await upsertAIProvider(OLLAMA)
+
+    expect(view).toMatchObject({ vendor: 'openai-compatible', base_url: 'http://localhost:11434/v1', has_api_key: false })
+  })
+
+  it('ignores base_url for hosted vendors', async () => {
+    await initSettingsStore(tmp)
+
+    const view = await upsertAIProvider({ ...OPENAI, base_url: 'http://example.com' })
+
+    expect(view.base_url).toBeNull()
+  })
+
+  it('keeps the stored key when an update leaves it undefined', async () => {
+    await initSettingsStore(tmp)
+    const { id } = await upsertAIProvider(OPENAI)
+
+    await upsertAIProvider({ id, vendor: 'openai', model: 'gpt-4o-mini' })
+
+    expect(getAIProviders()[0]).toMatchObject({ model: 'gpt-4o-mini', api_key: 'sk-test' })
+  })
+
+  it.each([
+    ['a second provider for the same vendor', 'vendor', [OPENAI], { ...OPENAI, api_key: 'sk-other' }],
+    ['an unknown vendor', 'vendor', [], { ...OPENAI, vendor: 'mistral' as AIProviderInput['vendor'] }],
+    ['an empty model', 'model', [], { ...OPENAI, model: ' ' }],
+    ['OpenAI-compatible without base_url', 'base_url', [], { ...OLLAMA, base_url: undefined }],
+    ['OpenAI-compatible with a non-http base_url', 'base_url', [], { ...OLLAMA, base_url: 'ftp://models.example' }],
+    ['a hosted vendor without a key', 'api_key', [], { vendor: 'anthropic', model: 'claude-sonnet-4' }],
+  ] as const)('rejects %s and leaves the file unchanged', async (_label, field, existing, input) => {
+    await initSettingsStore(tmp)
+    for (const p of existing) await upsertAIProvider(p)
+    const before = await readFile(settingsPath(), 'utf8')
+
+    const attempt = upsertAIProvider(input)
+
+    await expect(attempt).rejects.toBeInstanceOf(SettingsValidationError)
+    await expect(attempt).rejects.toMatchObject({ field })
+    expect(await readFile(settingsPath(), 'utf8')).toBe(before)
+  })
+
+  it('rejects clearing the key of a hosted vendor', async () => {
+    await initSettingsStore(tmp)
+    const { id } = await upsertAIProvider(OPENAI)
+
+    await expect(upsertAIProvider({ ...OPENAI, id, api_key: null })).rejects.toMatchObject({ field: 'api_key' })
+  })
+
+  it('rejects an update for a provider that does not exist', async () => {
+    await initSettingsStore(tmp)
+
+    await expect(upsertAIProvider({ ...OPENAI, id: 'missing' })).rejects.toThrow('AI provider not found: missing')
+  })
+})
+
+describe('deleteAIProvider', () => {
+  it('removes the provider; deleting the last one turns AI off', async () => {
+    await initSettingsStore(tmp)
+    const { id } = await upsertAIProvider(OPENAI)
+
+    await deleteAIProvider(id)
+
+    expect(listAIProviders()).toEqual([])
+    expect(getAIConfig()).toBeUndefined()
+  })
+
+  it('rejects an unknown provider', async () => {
+    await initSettingsStore(tmp)
+
+    await expect(deleteAIProvider('missing')).rejects.toThrow('AI provider not found: missing')
   })
 })

@@ -231,13 +231,13 @@ persist, then apply) and, on top of it, `upsertServer`, `deleteServer` and
 - The same secret semantics as servers, and every success re-applies the config.
 
 **Acceptance criteria:**
-- [ ] After a successful upsert, `getAIProviders()` returns the provider with its decrypted key; views expose only `has_api_key`
-- [ ] A second `openai` provider, `openai-compatible` without `base_url`, and `anthropic` without a key are each rejected with field-named errors and leave the file unchanged
-- [ ] Deleting the last provider makes `getAIConfig()` undefined
+- [x] After a successful upsert, `getAIProviders()` returns the provider with its decrypted key; views expose only `has_api_key`
+- [x] A second `openai` provider, `openai-compatible` without `base_url`, and `anthropic` without a key are each rejected with field-named errors and leave the file unchanged
+- [x] Deleting the last provider makes `getAIConfig()` undefined
 
 **Verification:**
-- [ ] `pnpm test --run tests/settings-store.test.ts`
-- [ ] Standard checks
+- [x] `pnpm test --run tests/settings-store.test.ts`
+- [x] Standard checks
 
 **Dependencies:** Task 5 (independent of Task 7)
 

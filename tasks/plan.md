@@ -57,7 +57,7 @@ loopback-only networking in settings mode, and a one-time import of an existing
 
 ### Phase 3: Mutations and import
 - [x] Task 7: Server mutations (`upsertServer`, `deleteServer`, `setServerDatabases`)
-- [ ] Task 8: AI provider mutations (`upsertAIProvider`, `deleteAIProvider`)
+- [x] Task 8: AI provider mutations (`upsertAIProvider`, `deleteAIProvider`)
 - [ ] Task 9: `importFromToml`
 
 ### Checkpoint C: Complete

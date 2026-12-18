@@ -62,6 +62,16 @@ export interface ServerInput {
   color?: string | null
 }
 
+// What callers send to create (no id) or update (id) an AI provider.
+export interface AIProviderInput {
+  id?: string
+  vendor: Vendor
+  name?: string | null
+  model: string
+  base_url?: string | null  // required for openai-compatible; ignored for other vendors
+  api_key?: string | null   // undefined keeps the stored value; null or '' clears it
+}
+
 // Invalid input. `field` names the offending field so the UI can point at it.
 export class SettingsValidationError extends Error {
   readonly field: string
@@ -143,6 +153,31 @@ export async function setServerDatabases(id: string, databases: string[]): Promi
   })
 }
 
+// At most one provider per vendor, so the vendor dropdown maps to exactly one saved provider.
+export async function upsertAIProvider(input: AIProviderInput): Promise<AIProviderView> {
+  const id = await mutateSettings((draft, cipher) => {
+    const existing = input.id === undefined ? undefined : findProvider(draft, input.id)
+    const provider = buildProvider(input, existing, cipher)
+    if (draft.ai_providers.some((p) => p.vendor === provider.vendor && p.id !== provider.id)) {
+      throw new SettingsValidationError('vendor', `A ${provider.vendor} provider already exists`)
+    }
+    if (existing) {
+      Object.assign(existing, provider)
+    } else {
+      draft.ai_providers.push(provider)
+    }
+    return provider.id
+  })
+  return listAIProviders().find((p) => p.id === id)!
+}
+
+export async function deleteAIProvider(id: string): Promise<void> {
+  await mutateSettings((draft) => {
+    findProvider(draft, id)
+    draft.ai_providers = draft.ai_providers.filter((p) => p.id !== id)
+  })
+}
+
 // Apply `change` to a copy of the settings, persist it, then make it live. Changes run one
 // at a time, in call order; if `change` throws or the write fails, nothing changes.
 export function mutateSettings<T>(change: (draft: StoredSettings, cipher: SecretCipher) => T): Promise<T> {
@@ -188,6 +223,57 @@ function buildServer(input: ServerInput, existing: StoredServer | undefined, cip
     ssl_key: optionalText(input.ssl_key, existing?.ssl_key ?? null),
     color: validColor(input.color === undefined ? existing?.color ?? null : input.color),
     databases: existing ? existing.databases : [],
+  }
+}
+
+function findProvider(settings: StoredSettings, id: string): StoredAIProvider {
+  const provider = settings.ai_providers.find((p) => p.id === id)
+  if (!provider) {
+    throw new Error(`AI provider not found: ${id}`)
+  }
+  return provider
+}
+
+// Same rules as [[ai.providers]] in TOML: base_url only for openai-compatible, which is
+// also the only vendor that may have no API key (keyless local servers such as Ollama).
+function buildProvider(input: AIProviderInput, existing: StoredAIProvider | undefined, cipher: SecretCipher): StoredAIProvider {
+  const vendor = validVendor(input.vendor)
+  const compatible = vendor === 'openai-compatible'
+  const provider: StoredAIProvider = {
+    id: existing?.id ?? randomUUID(),
+    vendor,
+    name: optionalText(input.name, existing?.name ?? null),
+    model: requiredText(input.model, 'model'),
+    base_url: compatible ? validBaseUrl(input.base_url === undefined ? existing?.base_url ?? null : input.base_url) : null,
+    api_key: nextSecret(input.api_key, existing?.api_key ?? null, cipher),
+  }
+  if (!compatible && provider.api_key === null) {
+    throw new SettingsValidationError('api_key', `api_key is required for ${vendor}`)
+  }
+  return provider
+}
+
+function validVendor(value: unknown): Vendor {
+  if (!VALID_VENDORS.includes(value as Vendor)) {
+    throw new SettingsValidationError('vendor', `vendor must be one of: ${VALID_VENDORS.join(', ')}`)
+  }
+  return value as Vendor
+}
+
+function validBaseUrl(value: string | null): string {
+  const url = value?.trim()
+  if (!url || !isHttpUrl(url)) {
+    throw new SettingsValidationError('base_url', 'base_url must be an http(s) URL for openai-compatible providers')
+  }
+  return url
+}
+
+function isHttpUrl(value: string): boolean {
+  try {
+    const { protocol } = new URL(value)
+    return protocol === 'http:' || protocol === 'https:'
+  } catch {
+    return false
   }
 }
 
