@@ -60,6 +60,8 @@ describe('buildSettingsConfig', () => {
       ssl_key: undefined,
       color: '#2f63f0',
       lazy: true,
+      server_id: 'srv-1',
+      server_name: 'Prod',
     })
   })
 

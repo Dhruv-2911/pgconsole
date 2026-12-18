@@ -45,3 +45,5 @@ jsonpath "$.connection.name" == "Test Connection"
 jsonpath "$.connection.host" == "localhost"
 jsonpath "$.connection.port" == 5432
 jsonpath "$.connection.database" == "postgres"
+jsonpath "$.connection.serverId" not exists
+jsonpath "$.connection.serverName" not exists

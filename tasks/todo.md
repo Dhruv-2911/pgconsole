@@ -101,8 +101,8 @@ Run `pnpm gen` after any `.proto` change.
   `server_name = 15`; `connection-service.ts` maps them.
 
 **Acceptance criteria:**
-- [ ] In settings mode, `ListConnections` returns `server_id` and `server_name` for every database
-- [ ] In TOML mode both are empty; existing suites and `pnpm test:api` pass
+- [x] In settings mode, `ListConnections` returns `server_id` and `server_name` for every database
+- [x] In TOML mode both are empty; existing suites and `pnpm test:api` pass
 
 **Verification:** `pnpm gen`; `pnpm test --run tests/settings-build-config.test.ts`; full suite; `pnpm build && pnpm test:api`; standard checks
 

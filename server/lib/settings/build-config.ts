@@ -23,6 +23,8 @@ export function buildSettingsConfig(settings: StoredSettings, decrypt: Decrypt):
       ssl_key: server.ssl_key ?? undefined,
       color: server.color ?? undefined,
       lazy: true,
+      server_id: server.id,
+      server_name: server.name,
     }))
   )
 

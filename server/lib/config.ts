@@ -25,6 +25,8 @@ export interface ConnectionConfig {
   lock_timeout?: string
   statement_timeout?: string
   lazy?: boolean
+  server_id?: string    // settings mode: the saved server this database was discovered on
+  server_name?: string
 }
 
 export interface UserConfig {

@@ -44,7 +44,7 @@ look and behave exactly as today throughout.
 - [x] Task 1: Discovery module (`discoverDatabases`, `testServer`, plain error messages), tested against PGlite
 - [x] Task 2: `SettingsService` part 1: proto, settings-mode guard, `ListServers`, `SaveServer` (with discovery), `DeleteServer`, cache clearing
 - [x] Task 3: `SettingsService` part 2: `TestServer`, `RefreshServerDatabases`, `ImportToml`; routing (proxy, SPA fallback)
-- [ ] Task 4: `server_id` / `server_name` on connections, for grouping
+- [x] Task 4: `server_id` / `server_name` on connections, for grouping
 
 ### Checkpoint A: Backend
 - [ ] Targeted and full vitest suites pass; strict type check and lint clean on touched files

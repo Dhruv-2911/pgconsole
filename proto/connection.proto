@@ -28,6 +28,8 @@ message Connection {
   string version = 11; // PostgreSQL version (e.g., "16")
   repeated string permissions = 12;
   string color = 13; // Optional per-connection environment tint (hex)
+  string server_id = 14; // Settings mode: the saved server this database belongs to
+  string server_name = 15;
 }
 
 message ListConnectionsRequest {}

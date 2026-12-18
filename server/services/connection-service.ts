@@ -31,6 +31,8 @@ function toConnectionResponse(conn: ConnectionConfig, userPermissions: Set<Permi
     version: info.version || '',
     permissions: Array.from(userPermissions),
     color: conn.color || '',
+    serverId: conn.server_id || '',
+    serverName: conn.server_name || '',
   }
 }
 
