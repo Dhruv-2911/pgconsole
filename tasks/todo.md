@@ -277,4 +277,4 @@ persist, then apply) and, on top of it, `upsertServer`, `deleteServer` and
 - [x] Each of the 14 success criteria in the spec is checked, with the command or test that proves it
 - [x] `pnpm test --run`, `npx tsc -b`, `pnpm build` and `pnpm test:api` all pass; no lint problems in touched files
 - [x] `CAPABILITY-MAP.md` shows `settings-store` as done
-- [ ] **Human review before push**
+- [x] Pushed to `origin/feat/desktop-settings` on 2026-12-18 at the user's request; review follows the push

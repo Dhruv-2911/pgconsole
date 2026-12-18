@@ -64,7 +64,7 @@ loopback-only networking in settings mode, and a one-time import of an existing
 - [x] All 14 spec success criteria checked off with evidence (see Verification Evidence)
 - [x] Full vitest suite, `npx tsc -b`, `pnpm build`, `pnpm test:api` pass; no lint problems in touched files
 - [x] `CAPABILITY-MAP.md` status updated
-- [ ] **Human review before push**
+- [x] Pushed to `origin/feat/desktop-settings` on 2026-12-18 at the user's request; review follows the push
 
 ## Parallelization
 
