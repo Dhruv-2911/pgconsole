@@ -41,7 +41,7 @@ look and behave exactly as today throughout.
 ## Task List
 
 ### Phase 1: Backend
-- [ ] Task 1: Discovery module (`discoverDatabases`, `testServer`, plain error messages), tested against PGlite
+- [x] Task 1: Discovery module (`discoverDatabases`, `testServer`, plain error messages), tested against PGlite
 - [ ] Task 2: `SettingsService` part 1: proto, settings-mode guard, `ListServers`, `SaveServer` (with discovery), `DeleteServer`, cache clearing
 - [ ] Task 3: `SettingsService` part 2: `TestServer`, `RefreshServerDatabases`, `ImportToml`; routing (proxy, SPA fallback)
 - [ ] Task 4: `server_id` / `server_name` on connections, for grouping
@@ -76,7 +76,7 @@ only Task 4. Tasks 6–8 build on each other. With a single agent, run them in o
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| PGlite may not behave like Postgres for `pg_database` / `has_database_privilege`, so the automated discovery test may not be meaningful | Medium | Task 1 goes first. If PGlite falls short, the integration test runs against Postgres 17 in Docker instead (skipped when Docker isn't available), and the PGlite test is reduced to connection and error paths. |
+| PGlite may not behave like Postgres for `pg_database` / `has_database_privilege`, so the automated discovery test may not be meaningful | **Closed (Task 1):** PGlite runs the query faithfully. Task 1 goes first. If PGlite falls short, the integration test runs against Postgres 17 in Docker instead (skipped when Docker isn't available), and the PGlite test is reduced to connection and error paths. |
 | One server with many databases floods the picker | Low | Grouping keeps each server's databases together. A filter box is out of scope; add it later if needed. |
 | The existing "Ping" item in the picker tests every connection, which in settings mode means every database of every server | Low | It only runs when clicked, so it doesn't break the no-mass-ping rule. Left unchanged; flagged to the user. |
 | A host change leaves a stale server version or AI schema | Medium | `SaveServer`, `RefreshServerDatabases` and `DeleteServer` clear both caches for the server's connection IDs; covered by a service test. |

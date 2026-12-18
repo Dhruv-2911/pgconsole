@@ -24,9 +24,9 @@ Run `pnpm gen` after any `.proto` change.
   `listen_addresses` / `pg_hba.conf` / firewall hint.
 
 **Acceptance criteria:**
-- [ ] Against PGlite (`startDemoDatabase()`), discovery returns `['postgres']` with no templates, and `testServer` returns a version
-- [ ] An unused port gives the "can't reach" message with the hint; a wrong database name gives a "database doesn't exist" message; no message contains the password
-- [ ] If PGlite can't run the query faithfully, the plan's fallback (a Docker Postgres test that's skipped when Docker isn't available) is applied and noted
+- [x] Against PGlite (`startDemoDatabase()`), discovery returns `['postgres']` with no templates, and `testServer` returns a version
+- [x] An unused port gives the "can't reach" message with the hint; a wrong database name gives a "database doesn't exist" message; no message contains the password
+- [x] PGlite runs the discovery query faithfully, so the Docker fallback wasn't needed
 
 **Verification:** `pnpm test --run tests/settings-discovery.test.ts`; standard checks
 
