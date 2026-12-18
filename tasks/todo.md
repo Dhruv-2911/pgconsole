@@ -2,10 +2,15 @@
 
 Spec: [SPEC-settings-store.md](../SPEC-settings-store.md) · Plan: [plan.md](plan.md)
 
-Focused test command used below: `pnpm test --run <file>`. "Standard checks" means
-`npx tsc -b`, plus no lint problems in the files the task touched:
-`pnpm exec eslint <touched files>`. Plain `pnpm lint` already fails before any change
-(77 problems in `src/` and `website/`, see the plan's Baseline section).
+Focused test command used below: `pnpm test --run <file>`. "Standard checks" means:
+
+1. `npx tsc -b` (covers `src/` and `vite.config.ts` only).
+2. A strict type check of server code and tests, which `tsc -b` does not cover:
+   `npx tsc --noEmit --strict --target es2022 --module esnext --moduleResolution bundler --types node --skipLibCheck server/lib/settings/*.ts server/lib/config.ts server/index.ts tests/config-seam.test.ts tests/settings-*.test.ts`
+   (add `server/index.ts` once Task 5 touches it).
+3. No lint problems in the files the task touched: `pnpm exec eslint <touched files>`.
+   Plain `pnpm lint` already fails before any change (77 problems in `src/` and
+   `website/`; see the plan's Baseline section).
 
 ---
 
@@ -71,13 +76,13 @@ Also:
   `base64(iv).base64(tag).base64(ciphertext)`.
 
 **Acceptance criteria:**
-- [ ] Encrypt → decrypt round-trips; tampered ciphertext and a different key both make `decrypt` throw
-- [ ] The key file is created once, with mode `0600`, and reused on the next init
-- [ ] `defaultDataDir` returns the spec paths for `win32`, `darwin` and `linux`, including the `XDG_CONFIG_HOME` override
+- [x] Encrypt → decrypt round-trips; tampered ciphertext and a different key both make `decrypt` throw
+- [x] The key file is created once, with mode `0600`, and reused on the next init
+- [x] `defaultDataDir` returns the spec paths for `win32`, `darwin` and `linux`, including the `XDG_CONFIG_HOME` override
 
 **Verification:**
-- [ ] `pnpm test --run tests/settings-secrets.test.ts`
-- [ ] Standard checks
+- [x] `pnpm test --run tests/settings-secrets.test.ts`
+- [x] Standard checks
 
 **Dependencies:** Task 1 (independent of Task 2)
 

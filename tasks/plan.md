@@ -38,7 +38,7 @@ loopback-only networking in settings mode, and a one-time import of an existing
 ### Phase 1: Foundation
 - [x] Task 1: Baseline: install deps and record the current test, lint, type and build results
 - [x] Task 2: Config seam in `config.ts` (`parseConfig`, `setLoadedConfig`, `getConfigMode`)
-- [ ] Task 3: Data directory and secret cipher
+- [x] Task 3: Data directory and secret cipher
 - [ ] Task 4: Store core: load, validate, persist, and settings → `Config`
 
 ### Checkpoint A: Foundation
@@ -91,7 +91,7 @@ Recorded 2026-12-18 on `805eb12` (Node 22.24.0, pnpm 10.34.5, hurl 5.0.1):
 | `pnpm gen` | OK |
 | `pnpm test --run` | **Pass**: 17 files, 499 tests |
 | `pnpm lint` | **Fails before any change**: 77 problems (42 errors, 35 warnings), all in `src/` (40 errors, 35 warnings) and `website/` (2 errors). `server/` and `tests/` are clean. |
-| `npx tsc -b` | **Pass** |
+| `npx tsc -b` | **Pass**, but it only covers `src/` and `vite.config.ts`. Nothing type-checks `server/` or `tests/` (esbuild and vitest strip types without checking), so the task list adds a strict `tsc --noEmit` over the files this module touches. |
 | `pnpm build` | **Pass** (warnings: direct `eval` in a dependency, chunks over 500 kB) |
 | `pnpm test:api` | **Pass**: 1 file, 3 requests. The client connected over IPv6 `::1`, so the loopback-bind risk in Task 6 is real. |
 
