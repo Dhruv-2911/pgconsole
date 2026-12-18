@@ -1,7 +1,8 @@
 import { useNavigate } from 'react-router-dom';
-import { LogOut } from 'lucide-react';
+import { LogOut, Settings } from 'lucide-react';
 import { ConnectionSwitcher } from './ConnectionSwitcher';
 import { Menu, MenuTrigger, MenuPopup, MenuItem } from './ui/menu';
+import { Button } from './ui/button';
 import { useSession, signOut } from '@/lib/auth-client';
 import { useOwner } from '@/hooks/useOwner';
 import { useSetting } from '@/hooks/useSetting';
@@ -26,7 +27,7 @@ export default function Header({ selectedConnectionId }: HeaderProps) {
   const navigate = useNavigate();
   const { user, authEnabled } = useSession();
   const isOwner = useOwner();
-  const { branding } = useSetting();
+  const { branding, mode } = useSetting();
   const { data: connections } = useConnections();
 
   const isGuest = user?.email === 'guest';
@@ -52,6 +53,12 @@ export default function Header({ selectedConnectionId }: HeaderProps) {
       <ConnectionSwitcher selectedConnectionId={selectedConnectionId} />
 
       <div className="flex items-center gap-1.5">
+        {mode === 'settings' && (
+          <Button variant="ghost" size="sm" onClick={() => navigate('/settings')}>
+            <Settings />
+            Settings
+          </Button>
+        )}
         {branding?.logo ? (
           <a
             href={branding.logo_link || '/'}

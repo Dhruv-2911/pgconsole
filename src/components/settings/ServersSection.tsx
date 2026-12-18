@@ -1,6 +1,20 @@
+import { useState } from 'react'
+import { Loader2, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '@/components/ui/table'
-import { useServers } from '@/hooks/useSettings'
+import {
+  AlertDialog,
+  AlertDialogPopup,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogClose,
+} from '@/components/ui/alert-dialog'
+import { Button } from '@/components/ui/button'
+import { toastManager } from '@/components/ui/toast'
+import { useDeleteServer, useRefreshServerDatabases, useServers } from '@/hooks/useSettings'
 import type { Server } from '@/gen/settings_pb'
+import { ServerDialog } from './ServerDialog'
 
 function timeAgo(iso: string): string {
   const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60_000)
@@ -9,6 +23,8 @@ function timeAgo(iso: string): string {
   const hours = Math.round(minutes / 60)
   return hours < 24 ? `${hours} h ago` : new Date(iso).toLocaleString()
 }
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 function DiscoveryStatus({ server }: { server: Server }) {
   if (server.lastError) {
@@ -20,16 +36,39 @@ function DiscoveryStatus({ server }: { server: Server }) {
   return <span className="text-gray-400">Not refreshed since launch</span>
 }
 
+// `null` means closed; `undefined` server means adding a new one.
+type DialogState = { server?: Server } | null
+
 export function ServersSection() {
   const { data: servers, isLoading, error } = useServers()
+  const refresh = useRefreshServerDatabases()
+  const deleteServer = useDeleteServer()
+  const [dialog, setDialog] = useState<DialogState>(null)
+  const [deleting, setDeleting] = useState<Server | null>(null)
+
+  const handleDelete = async () => {
+    if (!deleting) return
+    try {
+      await deleteServer.mutateAsync(deleting.id)
+      setDeleting(null)
+    } catch (err) {
+      toastManager.add({ type: 'error', title: `Couldn't delete ${deleting.name}`, description: err instanceof Error ? err.message : String(err) })
+    }
+  }
 
   return (
     <section className="space-y-4">
-      <div>
-        <h2 className="text-xl font-semibold">Servers</h2>
-        <p className="text-sm text-gray-600">
-          Each server's databases appear in the connection picker. Only databases this login can connect to are listed.
-        </p>
+      <div className="flex items-end justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-semibold">Servers</h2>
+          <p className="text-sm text-gray-600">
+            Each server's databases appear in the connection picker. Only databases this login can connect to are listed.
+          </p>
+        </div>
+        <Button onClick={() => setDialog({})}>
+          <Plus />
+          Add server
+        </Button>
       </div>
 
       {isLoading ? (
@@ -47,30 +86,71 @@ export function ServersSection() {
               <TableHead>User</TableHead>
               <TableHead>Databases</TableHead>
               <TableHead>Status</TableHead>
+              <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {[...servers].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })).map((server) => (
-              <TableRow key={server.id}>
-                <TableCell>
-                  <div className="flex items-center gap-2">
-                    {server.color && (
-                      <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: server.color }} />
-                    )}
-                    <span className="font-medium">{server.name}</span>
-                  </div>
-                </TableCell>
-                <TableCell>{server.host}:{server.port}</TableCell>
-                <TableCell>{server.username}</TableCell>
-                <TableCell>{server.databases.length}</TableCell>
-                <TableCell className="max-w-md truncate">
-                  <DiscoveryStatus server={server} />
-                </TableCell>
-              </TableRow>
-            ))}
+            {[...servers].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })).map((server) => {
+              const refreshing = refresh.isPending && refresh.variables === server.id
+              return (
+                <TableRow key={server.id}>
+                  <TableCell>
+                    <div className="flex items-center gap-2">
+                      {server.color && (
+                        <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: server.color }} />
+                      )}
+                      <span className="font-medium">{server.name}</span>
+                    </div>
+                  </TableCell>
+                  <TableCell>{server.host}:{server.port}</TableCell>
+                  <TableCell>{server.username}</TableCell>
+                  <TableCell>{server.databases.length}</TableCell>
+                  <TableCell className="max-w-md truncate">
+                    <DiscoveryStatus server={server} />
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex justify-end gap-1">
+                      <Button variant="ghost" size="sm" onClick={() => setDialog({ server })}>
+                        <Pencil />
+                        Edit
+                      </Button>
+                      <Button variant="ghost" size="sm" disabled={refreshing} onClick={() => refresh.mutate(server.id)}>
+                        {refreshing ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+                        Refresh databases
+                      </Button>
+                      <Button variant="ghost" size="sm" onClick={() => setDeleting(server)}>
+                        <Trash2 />
+                        Delete
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              )
+            })}
           </TableBody>
         </Table>
       )}
+
+      {dialog && <ServerDialog server={dialog.server} onClose={() => setDialog(null)} />}
+
+      <AlertDialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
+        <AlertDialogPopup>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {deleting?.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Its {plural(deleting?.databases.length ?? 0, 'database')} will be removed from the connection picker. Nothing
+              changes on the server itself.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogClose render={<Button variant="outline" />}>Cancel</AlertDialogClose>
+            <Button variant="destructive" onClick={handleDelete} disabled={deleteServer.isPending}>
+              {deleteServer.isPending && <Loader2 className="animate-spin" />}
+              Delete server
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogPopup>
+      </AlertDialog>
     </section>
   )
 }

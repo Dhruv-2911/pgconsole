@@ -183,9 +183,9 @@ it.
 - **Header:** a Settings button, settings mode only.
 
 **Acceptance criteria:**
-- [ ] Adding a server against Docker Postgres puts its databases into the grouped picker without a reload; editing, refreshing and deleting do the same
-- [ ] A wrong password or a stopped server shows a plain error in Test and on Save, and Save still keeps the server
-- [ ] The Settings button appears only in settings mode
+- [x] Adding a server against Docker Postgres puts its databases into the grouped picker without a reload; editing, refreshing and deleting do the same
+- [x] A wrong password or a stopped server shows a plain error in Test and on Save, and Save still keeps the server
+- [x] The Settings button appears only in settings mode
 
 **Verification:** standard checks; headless-Chrome flow against Docker Postgres with screenshots
 
