@@ -1,0 +1,54 @@
+# Capability Map: pgconsole Desktop
+
+Fork: https://github.com/Dhruv-2911/pgconsole (upstream: pgplex/pgconsole)
+
+Goal: a pgAdmin-style desktop application. Servers and AI providers are configured in
+a settings UI instead of `pgconsole.toml`, and it ships as an installable Windows
+`.exe` (later a Linux `.deb`) attached to GitHub Releases.
+
+| Module id | Responsibility | Depends on |
+|---|---|---|
+| `settings-store` | Local, file-backed store for servers and AI providers with encrypted secrets; "settings mode" in which the app runs with no TOML, auth/IAM off, and config derived from the store | — |
+| `server-connections` | Settings UI + RPCs to add/edit/test/delete a server (host, port, username, password, SSL); discover the databases the login can connect to; server → databases tree in the UI | `settings-store` |
+| `ai-provider-settings` | Settings UI + RPCs for AI providers: vendor dropdown, API key, one OpenAI-compatible slot with endpoint; live model list per provider, typeable for OpenAI-compatible | `settings-store` |
+| `desktop-shell` | Native Electron application like NexQ: own window, taskbar/Start-menu icon, native menus, single instance, data under the OS app-data dir, secrets via `safeStorage`. The backend runs inside the app and is never exposed as a browser URL. | `settings-store` (injects the secret cipher and data dir) |
+| `release-windows` | Tag push (`v*`) builds a Windows NSIS installer `.exe` with electron-builder and attaches it to the GitHub Release | `desktop-shell` |
+| `release-linux` (phase 2) | Same workflow also builds and attaches a `.deb` | `release-windows` |
+| `release-autoupdate` (phase 3) | In-app update from GitHub Releases (electron-updater) | `release-windows` |
+| `connection-transfer` | Export servers to a file and import them back, Navicat-style; passwords optional and protected by a passphrase chosen at export (OS encryption is machine-bound) | `server-connections` |
+| `data-export` | Right-click a table to export all of it (read server-side, not limited to the loaded grid rows); add Excel (`.xlsx`) and SQL `INSERT` to the existing CSV / TSV / JSON / Markdown formats | — |
+| `data-import` | Import wizard: CSV, Excel or JSON into a new or existing table; column mapping; append, replace, or update-existing-rows modes; loads with Postgres `COPY` | `data-export` (shared file-format layer) |
+| `sql-files` | Open, save and run `.sql` files from the editor; dump a schema or database as SQL (structure and data) | `desktop-shell` (native file dialogs; may bundle `pg_dump`) |
+
+Build order (proposed):
+- **Phase 1:** `settings-store` → `server-connections`, `ai-provider-settings`, `desktop-shell` (spike early) → `release-windows`
+- **Phase 2:** `release-linux`; `connection-transfer`, `data-export` → `data-import` → `sql-files`
+- **Phase 3:** `release-autoupdate`
+
+## Decisions (approved 2026-12-18)
+
+1. **Dual mode.** The settings store is the source in desktop/settings mode; `--config pgconsole.toml` keeps working unchanged for shared-server deployments.
+2. **Electron** for the desktop app, electron-builder for installers.
+3. **Secrets encrypted by the OS** via Electron `safeStorage` (DPAPI on Windows, libsecret on Linux). No master password.
+4. **No login or IAM in settings mode** for now. Auth code stays in the codebase for TOML mode.
+5. **Unsigned installer in v1** (SmartScreen warning, as NexQ). Auto-update comes in phase 3.
+6. **App name stays `pgconsole`** (installer name, `%APPDATA%\pgconsole`).
+7. **One-time import of an existing `pgconsole.toml`** into settings is in scope (`settings-store`).
+
+## Specs
+
+Each module gets a `SPEC-<module-id>.md` next to this file. This table is the index.
+
+| Module id | Spec | Status |
+|---|---|---|
+| `settings-store` | [SPEC-settings-store.md](SPEC-settings-store.md) | Approved 2026-12-18 |
+| `server-connections` | — | Not started |
+| `ai-provider-settings` | — | Not started |
+| `desktop-shell` | — | Not started |
+| `release-windows` | — | Not started |
+| `release-linux` | — | Not started |
+| `release-autoupdate` | — | Not started |
+| `connection-transfer` | — | Not started |
+| `data-export` | — | Not started |
+| `data-import` | — | Not started |
+| `sql-files` | — | Not started |
