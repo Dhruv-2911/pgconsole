@@ -8,6 +8,7 @@ import { Badge } from './ui/badge'
 import { useConnections, useConnectionHealth } from '../hooks/useQuery'
 import { connectionClient } from '../lib/connect-client'
 import { useSession } from '../lib/auth-client'
+import { useSetting } from '../hooks/useSetting'
 import { groupConnectionsByServer } from '../lib/server-grouping'
 import type { Connection } from '../gen/connection_pb'
 
@@ -36,6 +37,7 @@ export function ConnectionSwitcher({ selectedConnectionId }: ConnectionSwitcherP
   const navigate = useNavigate()
   const { data: connections, isLoading } = useConnections()
   const { authEnabled } = useSession()
+  const { mode } = useSetting()
 
   // Test current connection health
   const { data: healthCheck } = useConnectionHealth(selectedConnectionId, !!selectedConnectionId)
@@ -90,7 +92,7 @@ export function ConnectionSwitcher({ selectedConnectionId }: ConnectionSwitcherP
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
         <Database size={14} />
         <span>No connections</span>
-        <span className="text-xs">
+        {mode !== 'settings' && <span className="text-xs">
           (Check{' '}
           <a
             href="https://docs.pgconsole.com/configuration/iam-permissions"
@@ -101,7 +103,7 @@ export function ConnectionSwitcher({ selectedConnectionId }: ConnectionSwitcherP
             IAM permissions
           </a>
           )
-        </span>
+        </span>}
       </div>
     )
   }

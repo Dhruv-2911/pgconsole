@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Loader2, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { FileUp, Loader2, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '@/components/ui/table'
 import {
   AlertDialog,
@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { toastManager } from '@/components/ui/toast'
 import { useDeleteServer, useRefreshServerDatabases, useServers } from '@/hooks/useSettings'
 import type { Server } from '@/gen/settings_pb'
+import { ImportTomlDialog } from './ImportTomlDialog'
 import { ServerDialog } from './ServerDialog'
 
 function timeAgo(iso: string): string {
@@ -45,6 +46,7 @@ export function ServersSection() {
   const deleteServer = useDeleteServer()
   const [dialog, setDialog] = useState<DialogState>(null)
   const [deleting, setDeleting] = useState<Server | null>(null)
+  const [importing, setImporting] = useState(false)
 
   const handleDelete = async () => {
     if (!deleting) return
@@ -65,10 +67,16 @@ export function ServersSection() {
             Each server's databases appear in the connection picker. Only databases this login can connect to are listed.
           </p>
         </div>
-        <Button onClick={() => setDialog({})}>
-          <Plus />
-          Add server
-        </Button>
+        <div className="flex shrink-0 gap-2">
+          <Button variant="outline" onClick={() => setImporting(true)}>
+            <FileUp />
+            Import pgconsole.toml
+          </Button>
+          <Button onClick={() => setDialog({})}>
+            <Plus />
+            Add server
+          </Button>
+        </div>
       </div>
 
       {isLoading ? (
@@ -132,6 +140,7 @@ export function ServersSection() {
       )}
 
       {dialog && <ServerDialog server={dialog.server} onClose={() => setDialog(null)} />}
+      {importing && <ImportTomlDialog onClose={() => setImporting(false)} />}
 
       <AlertDialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
         <AlertDialogPopup>

@@ -15,11 +15,13 @@ import { Button } from './components/ui/button';
 import { Banner } from './components/Banner';
 import { useSetting } from './hooks/useSetting';
 import { DemoBanner } from './components/DemoBanner';
+import { EmptyState } from './components/settings/EmptyState';
+import { useServerAutoRefresh } from './hooks/useServerAutoRefresh';
 
 function AppLayout() {
   const { user, isPending: sessionPending, serverError, authEnabled } = useSession();
   const { data: connections } = useConnections();
-  const { banner, demo } = useSetting();
+  const { banner, demo, mode } = useSetting();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -46,6 +48,10 @@ function AppLayout() {
   const navigation = useEditorNavigation(selectedConnectionId, isEditorRoute);
 
   const editorTabs = useEditorTabs(selectedConnectionId);
+
+  // Settings mode: refresh the open database's server once per session, never all at once.
+  useServerAutoRefresh(isConnectionScopedRoute ? selectedConnectionId : '');
+  const showFirstRun = mode === 'settings' && connections?.length === 0;
 
   // Validate connection ID and redirect if invalid
   useEffect(() => {
@@ -123,7 +129,7 @@ function AppLayout() {
         {!isSignInRoute && <Header selectedConnectionId={selectedConnectionId} />}
         <div className="flex flex-1 overflow-hidden">
           <Routes>
-            <Route path="/" element={
+            <Route path="/" element={showFirstRun ? <EmptyState /> :
                 <SQLEditorLayout
                   connectionId={selectedConnectionId}
                   editorTabs={editorTabs}

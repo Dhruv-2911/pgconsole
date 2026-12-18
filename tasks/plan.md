@@ -55,7 +55,7 @@ look and behave exactly as today throughout.
 - [x] Task 5: Grouped connection picker (`groupConnectionsByServer`, `shouldAutoRefresh`)
 - [x] Task 6: Settings plumbing and the `/settings` page with a read-only servers list
 - [x] Task 7: Server dialog (add, edit, test, save), delete confirmation, refresh action, header Settings button
-- [ ] Task 8: TOML import dialog, first-run empty state, once-per-session auto-refresh
+- [x] Task 8: TOML import dialog, first-run empty state, once-per-session auto-refresh
 
 ### Checkpoint B: End to end
 - [ ] The spec's manual checks pass against Postgres 17 in Docker: discovery lists exactly the databases the login can `CONNECT` to; wrong password and stopped server give plain errors; add, edit, refresh and delete show up in the picker without a reload; TOML import; empty state; auto-refresh fires once for the selected server only

@@ -9,10 +9,11 @@ export const settingsKeys = {
 }
 
 // Saved servers with their discovery status. Settings mode only.
-export function useServers() {
+export function useServers(enabled = true) {
   return useQuery({
     queryKey: settingsKeys.servers,
     queryFn: async () => (await settingsClient.listServers({})).servers,
+    enabled,
   })
 }
 

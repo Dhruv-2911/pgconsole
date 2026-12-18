@@ -208,9 +208,9 @@ it.
   server when `shouldAutoRefresh` says so, at most once per server per session.
 
 **Acceptance criteria:**
-- [ ] Importing `tests/pgconsole.test.toml` shows the report and the imported server appears
-- [ ] A fresh data dir shows the first-run screen, and Add server works from it
-- [ ] With three servers, app load refreshes only the selected server; switching to a database on another server refreshes that one once; switching back refreshes nothing (counted from network requests in headless Chrome)
+- [x] Importing `tests/pgconsole.test.toml` shows the report and the imported server appears
+- [x] A fresh data dir shows the first-run screen, and Add server works from it
+- [x] With three servers, app load refreshes only the selected server; switching to a database on another server refreshes that one once; switching back refreshes nothing (counted from network requests in headless Chrome)
 
 **Verification:** standard checks; headless-Chrome flow with request counting and screenshots
 
