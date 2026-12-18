@@ -2,7 +2,7 @@
 
 ## Overview
 
-pgconsole is a PostgreSQL management console with a React frontend and Express backend using ConnectRPC for API communication.
+pgconsole is a PostgreSQL management console with a React frontend and Express backend using ConnectRPC for API communication. It also exposes a remote MCP server (`server/mcp.ts`) so external AI agents get the same IAM-gated, audited database access as human users.
 
 ## Working Guidelines
 
@@ -78,7 +78,7 @@ const isSelect = sql.trim().toUpperCase().startsWith('SELECT')
 const hasFunction = /pg_terminate_backend/i.test(sql)
 
 // ✅ CORRECT - Use the parser
-import { parseSql } from 'src/lib/sql/core'
+import { parseSql } from '@/lib/sql/core'  // server code: '../../src/lib/sql/core'
 const parsed = await parseSql(sql)
 const stmt = parsed.statements[0]
 if (stmt.kind === 'select') { /* ... */ }
@@ -94,22 +94,27 @@ The parser handles:
 
 ```
 /server              - Express backend with ConnectRPC services
-  /lib               - Config, auth utilities
+  /ai                - AI prompts and vendor adapters
+  /lib               - Config, auth, IAM, audit, SQL execution utilities
+    /oauth           - OAuth providers (google, keycloak, okta, oidc)
   /services          - RPC service implementations
+  mcp.ts             - Remote MCP server (mounted at /mcp)
 /src                 - React frontend application
   /components        - React components
-    /ui              - Reusable UI primitives (95+ components)
+    /ui              - Reusable UI primitives (~50 components)
     /sql-editor      - SQL editor feature components
   /hooks             - Custom React hooks
   /lib               - Shared utilities
     /sql             - SQL parsing, formatting, autocomplete
       /autocomplete  - Autocomplete pipeline (8 modules)
-  /gen               - Generated protobuf code
+  /gen               - Generated protobuf code (gitignored; `pnpm gen`, never hand-edit)
   /pages             - Page components
 /proto               - Protocol buffer definitions
 /scripts             - Build scripts
-/tests               - Test suite (SQL parser, autocomplete, API)
-/docs                - Documentation and design plans
+/tests               - Test suite (SQL parser/format/autocomplete, IAM, audit, MCP, API)
+/docs                - Mintlify documentation (.mdx)
+/website             - Marketing site (Next.js, separate package; not in CI)
+/worker/demo         - Cloudflare Worker for the demo (separate package; not in CI)
 /dist/client         - Built frontend (Vite output)
 /dist/server.mjs     - Built server (esbuild output)
 ```
@@ -123,7 +128,7 @@ All configuration is done via `pgconsole.toml` (no environment variables require
 Both auth and AI providers use `[[array]]` of tables with a type/vendor discriminator:
 
 ```toml pgconsole.toml
-# Auth providers — type discriminator, issuer_url required for keycloak/okta
+# Auth providers — type discriminator, issuer_url required for keycloak/okta/oidc
 [[auth.providers]]
 type = "google"
 client_id = "..."
@@ -269,6 +274,7 @@ const isExplainResult = sql?.trim().toUpperCase().startsWith('EXPLAIN')
 |----------|---------------------|
 | `ExecuteSQL` | Parsed from SQL (statement + functions) |
 | `TerminateSession` | `admin` |
+| MCP tools (`server/mcp.ts`) | Per-agent IAM (`getAgentPermissions`) + parsed SQL, re-checked per connection |
 
 **Frontend (UI gating):**
 
@@ -330,11 +336,14 @@ When adding features that modify data:
   - `staged-changes.ts` - DML change tracking for inline editing
 
 - `src/lib/sql/` - SQL tooling
+  - `core.ts` - `parseSql()` (libpg-query AST)
   - `autocomplete/` - 8-module autocomplete pipeline
+  - `format.ts` - SQL formatting
+
+- `src/components/sql-editor/` - CodeMirror extensions
   - `pg-highlight.ts` - Syntax highlighting
   - `pg-lint.ts` - Error detection
   - `pg-signature-help.ts` - Function signature tooltips
-  - `format.ts` - SQL formatting
 
 ### State Management
 
@@ -410,7 +419,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@
 - `GET /api/auth/session` - Current session
 - `POST /api/auth/logout` - Logout
 - `GET /api/auth/providers` - List providers
-- OAuth: `/api/auth/google`, `/api/auth/keycloak` + callbacks
+- OAuth: `/api/auth/{google,keycloak,okta,oidc}` + `/callback` (one router per provider in `server/lib/oauth/`)
 
 ### ConnectRPC Services
 
@@ -430,6 +439,9 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@
 - `GetPolicies`, `GetGrants` - Security info
 - `GetMaterializedViews`, `GetFunctions`, `GetProcedures` - Object lists
 - `GetFunctionInfo` - Function/procedure details with definition
+- `GetFunctionDependencies` - Objects a function depends on
+- `GetActiveSessions`, `TerminateSession` - Process list / kill (`admin`)
+- `GetAuditLogEntries`, `GetSystemAuditLogEntries`, `AuditExport` - Audit log (per-connection, instance-level, export)
 
 **AIService** (`/server/services/ai-service.ts`)
 - `ListAIProviders` - List configured AI providers
@@ -438,6 +450,9 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@
 - `FixSQL` - Fix SQL syntax errors
 - `RewriteSQL` - Rewrite and optimize SQL
 - `RefreshSchemaCache` - Refresh cached schema info
+- `AssessChangeRisk` - AI risk assessment of a pending change
+
+Prompts live in `server/ai/prompts.ts` (server) and `src/lib/ai/prompts.ts` (frontend); see `docs/AI_PROMPTS.md` for the map. Vendors (`server/ai/vendors.ts`): `openai`, `anthropic`, `google`, `openai-compatible`.
 
 **Schema Caching for AI** (`/server/lib/schema-cache.ts`)
 
@@ -457,8 +472,21 @@ Cache behavior:
 - `loadConfig(path?)` - Load and validate TOML
 - `getConnections()`, `getConnectionById(id)`
 - `getAuthConfig()`, `isAuthEnabled()`
-- `getAuthProvider(type)` - Find auth provider by type (`'google'`, `'keycloak'`, `'okta'`)
+- `getAuthProvider(type)` - Find auth provider by type (`'google'`, `'keycloak'`, `'okta'`, `'oidc'`)
+- `getAgentByToken(token)` - Resolve an MCP agent (`[[agents]]` in config)
 - `getExternalUrl()`
+
+### MCP Server (`/server/mcp.ts`)
+- Streamable HTTP at `/mcp`, stateless; `Authorization: Bearer <token>` identifies an agent
+- Agents are service accounts (`agent:<id>` IAM rules) or delegated on behalf of a user (inherit that user's grant, narrowed by optional caps)
+- Tools: `list_connections`, `list_objects`, `describe_table`, `explain_query`, `query`, `write_data`, `run_ddl` — tool list is filtered per agent
+- Must reuse the shared IAM → `detectRequiredPermissions` → `server/lib/execute-sql.ts` → `auditSQL` path; never add an execution path that skips any step
+- Results capped at `MCP_MAX_RESULT_ROWS` (`src/lib/constants.ts`)
+- User docs: `docs/features/mcp-server.mdx`
+
+### Audit Log (`/server/lib/audit.ts`)
+- `auditLogin`, `auditLogout`, `auditSQL`, `auditExport` record events; every SQL execution path (RPC and MCP) must call `auditSQL`
+- `listAuditEvents(connectionId)` / `listSystemAuditEvents()` back the audit RPCs
 
 ## SQL Autocomplete Pipeline
 
@@ -476,20 +504,27 @@ Located in `src/lib/sql/autocomplete/`. Eight modular components:
 ## Development
 
 ```bash
+cp pgconsole.example.toml pgconsole.toml  # One-time: dev server reads ./pgconsole.toml (gitignored)
 pnpm dev              # Full dev (gen + server + vite)
-pnpm build            # Production build
+pnpm gen              # Regenerate src/gen/ from proto/ (run after any .proto change)
+pnpm build            # Production build (gen + server + tsc -b + vite)
 pnpm build:server     # Server only
-pnpm test             # All tests
+pnpm lint             # ESLint
+npx tsc -b            # Type check (requires src/gen/ — run pnpm gen first)
+pnpm test --run       # All vitest suites, single run (plain `pnpm test` may start watch mode)
 pnpm test:parser      # SQL parser tests
 pnpm test:format      # SQL formatter tests
 pnpm test:autocomplete # Autocomplete pipeline tests
-pnpm test:api         # API tests with Hurl
+pnpm test:fixture     # Regenerate parser test fixtures
+pnpm test:api         # API tests with Hurl (needs `pnpm build` + hurl installed)
 ```
+
+**CI (`.github/workflows/ci.yml`) only runs `pnpm build` and `pnpm test:api`.** Vitest suites and lint are not run in CI, so run `pnpm test --run` and `pnpm lint` locally before opening a PR.
 
 ### Dev Mode
 - Frontend: Vite dev server (port 5173) with proxy to backend
 - Backend: esbuild watch + Node.js watch (port 9876)
-- Proxy routes: `/api/*`, `/connection.v1.*`, `/query.v1.*` → `:9876`
+- Proxy routes: `/api/*`, `/connection.v1.*`, `/query.v1.*`, `/ai.v1.*` → `:9876`
 
 ### Production
 - Server serves frontend from `dist/client`
@@ -521,6 +556,9 @@ pnpm test:api         # API tests with Hurl
 - `server/services/query-service.ts` - Core query execution
 - `server/services/connection-service.ts` - Connection management
 - `server/services/ai-service.ts` - AI-powered SQL features
+- `server/mcp.ts` - Remote MCP server for external agents
+- `server/lib/audit.ts` - Audit event recording
+- `server/lib/execute-sql.ts` - Shared SQL execution (transaction wrapping, error formatting) for RPC and MCP
 
 ### Frontend
 - `src/App.tsx` - Route setup and auth redirect
@@ -532,5 +570,5 @@ pnpm test:api         # API tests with Hurl
 
 ### Protocol Buffers
 - `proto/connection.proto` - Connection service definition
-- `proto/query.proto` - Query service definition (13 RPCs)
-- `proto/ai.proto` - AI service definition (6 RPCs)
+- `proto/query.proto` - Query service definition (source of truth for the RPC list)
+- `proto/ai.proto` - AI service definition
