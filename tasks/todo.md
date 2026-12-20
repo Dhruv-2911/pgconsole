@@ -177,8 +177,9 @@ Run `pnpm gen` after any `.proto` change. Tests and fixtures use fake keys only.
 
 **Acceptance criteria:**
 - [ ] Adding NIM: the list loads, a typed model is accepted, Test passes, and Save lists the provider; editing keeps the key and loads the list without retyping
-- [ ] A wrong key makes Test show "key rejected"; an endpoint without a list shows the note and still allows typing and saving
-- [ ] Validation errors (duplicate vendor, missing key, bad endpoint) mark the field
+  - Passed with Ollama and with a keyed fake endpoint (2026-12-20). The NIM run waits for the key: the reboot cleared it from the scratchpad. Done at Checkpoint B.
+- [x] A wrong key makes Test show "key rejected"; an endpoint without a list shows the note and still allows typing and saving
+- [x] Validation errors (duplicate vendor, missing key, bad endpoint) mark the field
 
 **Verification:** standard checks; headless-Chrome flow with NIM and Ollama, with screenshots
 

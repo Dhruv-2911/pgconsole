@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Loader2, Plus, Star, Trash2 } from 'lucide-react'
+import { Loader2, Pencil, Plus, Star, Trash2 } from 'lucide-react'
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '@/components/ui/table'
 import {
   AlertDialog,
@@ -15,7 +15,8 @@ import { Button } from '@/components/ui/button'
 import { toastManager } from '@/components/ui/toast'
 import { useDeleteAIProvider, useSavedAIProviders, useSetDefaultAIProvider } from '@/hooks/useSettings'
 import type { AIProvider } from '@/gen/settings_pb'
-import { AI_VENDOR_LABELS } from './ai-vendors'
+import { AI_VENDORS, AI_VENDOR_LABELS } from './ai-vendors'
+import { AIProviderDialog } from './AIProviderDialog'
 
 function KeyStatus({ provider }: { provider: AIProvider }) {
   if (provider.apiKeyUnreadable) return <span className="text-amber-600">Can't be read on this computer</span>
@@ -30,6 +31,8 @@ export function AIProvidersSection() {
   const setDefault = useSetDefaultAIProvider()
   const deleteProvider = useDeleteAIProvider()
   const [deleting, setDeleting] = useState<AIProvider | null>(null)
+  // null: closed; {}: adding; { provider }: editing it.
+  const [dialog, setDialog] = useState<{ provider?: AIProvider } | null>(null)
 
   const handleDelete = async () => {
     if (!deleting) return
@@ -46,6 +49,8 @@ export function AIProvidersSection() {
       onError: (err) => toastManager.add({ type: 'error', title: `Couldn't make ${provider.name} the default`, description: errorMessage(err) }),
     })
 
+  // One provider per vendor, so Add offers only the vendors not saved yet.
+  const missingVendors = AI_VENDORS.filter((vendor) => !providers?.some((p) => p.vendor === vendor))
   const nextDefault = deleting && providers?.[0]?.id === deleting.id ? providers[1] : undefined
   const deleteNote = [
     deleting?.hasApiKey && 'Its saved key is deleted too.',
@@ -61,8 +66,7 @@ export function AIProvidersSection() {
             The AI assistant, rewrite, explain, fix and risk assessment use these. Features without a provider picker use the default.
           </p>
         </div>
-        {/* Disabled until the provider dialog exists (next task). */}
-        <Button className="shrink-0" disabled>
+        <Button className="shrink-0" disabled={isLoading || !!error || missingVendors.length === 0} onClick={() => setDialog({})}>
           <Plus />
           Add provider
         </Button>
@@ -109,6 +113,10 @@ export function AIProvidersSection() {
                           Make default
                         </Button>
                       )}
+                      <Button variant="ghost" size="sm" onClick={() => setDialog({ provider })}>
+                        <Pencil />
+                        Edit
+                      </Button>
                       <Button variant="ghost" size="sm" onClick={() => setDeleting(provider)}>
                         <Trash2 />
                         Delete
@@ -121,6 +129,8 @@ export function AIProvidersSection() {
           </TableBody>
         </Table>
       )}
+
+      {dialog && <AIProviderDialog provider={dialog.provider} vendors={missingVendors} onClose={() => setDialog(null)} />}
 
       <AlertDialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
         <AlertDialogPopup>

@@ -69,7 +69,14 @@ stays unchanged throughout.
     - **Delete confirmation:** names the provider; mentions the saved key only when there is one, and the next default only when deleting the default.
     - **TOML import:** an imported AI provider appears without a reload. This needed `useImportToml` to refresh the AI lists too; without that change the list stayed stale.
     - **TOML mode:** `/settings` shows only the TOML message and makes no settings calls.
-- [ ] Task 6: Provider dialog (vendor, endpoint, key, live typeable model field, name, Test, Save)
+- [x] Task 6: Provider dialog (vendor, endpoint, key, live typeable model field, name, Test, Save)
+  - 2026-12-20, headless Chrome against the built server, with Ollama and a local fake OpenAI-compatible endpoint:
+    - **Ollama:** the list loads on leaving the endpoint field (10 models). Clicking the model field shows them; typing "qwen3" narrows to 2. Picking `qwen3:4b` and pressing Test gives "Works · answered in 2.4 s". Save shows the "Saved localhost:11434" toast and lists the provider. Edit reloads the list, with the vendor fixed.
+    - **Saved key:** Edit loads the list with the saved key ("Unchanged" placeholder) and Test passes. Saving a new model keeps the key; Test by id afterwards still passes.
+    - **Errors:** a wrong key gives "The API key was rejected (HTTP 401). Check the key." for both the list and Test. An endpoint without `/models` shows the no-list note, a typed model tests fine.
+    - **Field errors:** missing model, missing key, a bad endpoint (on leaving the field and on Save) and a duplicate vendor (saved from another tab) each mark their field.
+    - **Leaks:** no key in the server log or the data dir.
+    - **NIM:** pending; the key needs to be provided again.
 - [ ] Task 7: Chat follows settings: `pickProvider()` fallback, default provider, settings-mode hints
 
 ### Checkpoint B: End to end
