@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ServersSection } from '@/components/settings/ServersSection'
+import { AIProvidersSection } from '@/components/settings/AIProvidersSection'
 import { useSetting } from '@/hooks/useSetting'
 
 interface SettingsProps {
@@ -26,7 +27,10 @@ export default function Settings({ connectionId }: SettingsProps) {
         <h1 className="text-3xl font-bold mb-8">Settings</h1>
 
         {isLoading ? null : mode === 'settings' ? (
-          <ServersSection />
+          <div className="space-y-12">
+            <ServersSection />
+            <AIProvidersSection />
+          </div>
         ) : (
           <p className="text-gray-600">
             Settings are managed by pgconsole.toml. See the{' '}

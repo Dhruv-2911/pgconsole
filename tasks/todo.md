@@ -144,9 +144,9 @@ Run `pnpm gen` after any `.proto` change. Tests and fixtures use fake keys only.
     until then the button is disabled).
 
 **Acceptance criteria:**
-- [ ] The section lists providers saved through the RPCs (or imported from TOML) with their key status
-- [ ] Make default and Delete take effect without a reload, and the chat's provider list follows
-- [ ] TOML mode shows no AI section and makes no settings calls
+- [x] The section lists providers saved through the RPCs (or imported from TOML) with their key status
+- [x] Make default and Delete take effect without a reload, and the chat's provider list follows
+- [x] TOML mode shows no AI section and makes no settings calls
 
 **Verification:** standard checks; headless-Chrome screenshot in both modes
 

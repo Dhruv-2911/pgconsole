@@ -63,7 +63,12 @@ stays unchanged throughout.
 - [x] `pnpm build` and `pnpm test:api` pass (TOML regression)
 
 ### Phase 2: Frontend
-- [ ] Task 5: AI providers section on Settings (list, Make default, Delete) and the query hooks
+- [x] Task 5: AI providers section on Settings (list, Make default, Delete) and the query hooks
+  - 2026-12-20, headless Chrome against the built server, fake keys:
+    - **Settings mode:** saved providers listed with their key status, the default first with its badge. Make default and Delete update the table without a reload, and `ai.v1 ListAIProviders` returns the new order.
+    - **Delete confirmation:** names the provider; mentions the saved key only when there is one, and the next default only when deleting the default.
+    - **TOML import:** an imported AI provider appears without a reload. This needed `useImportToml` to refresh the AI lists too; without that change the list stayed stale.
+    - **TOML mode:** `/settings` shows only the TOML message and makes no settings calls.
 - [ ] Task 6: Provider dialog (vendor, endpoint, key, live typeable model field, name, Test, Save)
 - [ ] Task 7: Chat follows settings: `pickProvider()` fallback, default provider, settings-mode hints
 
