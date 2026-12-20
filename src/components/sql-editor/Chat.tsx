@@ -9,6 +9,9 @@ import { RadioGroup, RadioGroupItem } from '../ui/radio-group'
 import { Checkbox } from '../ui/checkbox'
 import { Tooltip, TooltipTrigger, TooltipPopup } from '../ui/tooltip'
 import { aiClient, queryClient } from '@/lib/connect-client'
+import { pickProvider } from '@/lib/ai-provider-pick'
+import { useSetting } from '@/hooks/useSetting'
+import { Link } from 'react-router-dom'
 import { tokenize, parseSql } from '@/lib/sql'
 import { SYNTAX_CORRECTION } from '@/lib/ai/prompts'
 import ReactMarkdown from 'react-markdown'
@@ -137,15 +140,17 @@ export function Chat({ connectionId, onInsertSQL, onRunSQL, selectedSchema, init
     queryFn: () => queryClient.getSchemas({ connectionId }),
   })
 
+  const { mode } = useSetting()
+
   const providers = providersData?.providers ?? []
   const availableSchemas = schemasData?.schemas ?? []
 
-  // Auto-select first provider if none selected
+  // Select the default provider when none is chosen or the chosen one was deleted.
   useEffect(() => {
-    if (!selectedProvider && providers.length > 0) {
-      setSelectedProvider(providers[0].id)
-    }
-  }, [providers, selectedProvider])
+    if (!providersData) return
+    const picked = pickProvider(selectedProvider, providersData.providers)
+    if (picked !== selectedProvider) setSelectedProvider(picked)
+  }, [providersData, selectedProvider])
 
   // Persist AI settings to storage
   useEffect(() => {
@@ -435,17 +440,24 @@ export function Chat({ connectionId, onInsertSQL, onRunSQL, selectedSchema, init
       <div className="flex flex-col items-center justify-center h-full p-6 text-center">
         <Sparkles className="size-8 text-gray-300 mb-3" />
         <p className="text-sm text-gray-600 mb-2">AI features not configured</p>
-        <p className="text-xs text-gray-400">
-          <a
-            href="https://docs.pgconsole.com/configuration/config#%5B%5Bai.providers%5D%5D"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-blue-500 hover:underline"
-          >
-            Add an AI provider
-          </a>
-          {' '}to pgconsole.toml to enable Text-to-SQL generation.
-        </p>
+        {mode === 'settings' ? (
+          <p className="text-xs text-gray-400">
+            <Link to="/settings" className="text-blue-500 hover:underline">Add an AI provider</Link>
+            {' '}in Settings to enable Text-to-SQL generation.
+          </p>
+        ) : (
+          <p className="text-xs text-gray-400">
+            <a
+              href="https://docs.pgconsole.com/configuration/config#%5B%5Bai.providers%5D%5D"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-blue-500 hover:underline"
+            >
+              Add an AI provider
+            </a>
+            {' '}to pgconsole.toml to enable Text-to-SQL generation.
+          </p>
+        )}
       </div>
     )
   }

@@ -77,7 +77,12 @@ stays unchanged throughout.
     - **Field errors:** missing model, missing key, a bad endpoint (on leaving the field and on Save) and a duplicate vendor (saved from another tab) each mark their field.
     - **Leaks:** no key in the server log or the data dir.
     - **NIM:** pending; the key needs to be provided again.
-- [ ] Task 7: Chat follows settings: `pickProvider()` fallback, default provider, settings-mode hints
+- [x] Task 7: Chat follows settings: `pickProvider()` fallback, default provider, settings-mode hints
+  - 2026-12-20: `tests/ai-provider-pick.test.ts` (4 tests) failed before the helper existed and passes now. Checked in headless Chrome against the built server and the `pgc-test` container:
+    - **Fallback:** chose `gpt-5.2` in the chat, deleted that provider in Settings, went back. The chat switched to the default (Ollama) and saved that choice. With the old effect it showed "Select model" and kept the deleted id.
+    - **No providers:** the chat shows "Add an AI provider in Settings to enable Text-to-SQL generation."; the link opens `/settings`.
+    - **TOML mode:** the chat hint and its docs link are unchanged.
+    - **Function panel:** the Explain tooltip text now depends on the mode. The tooltip never appears on the disabled Explain button, in either mode, and it didn't before this change either. Left as is and flagged.
 
 ### Checkpoint B: End to end
 - [ ] The spec's manual checks pass in headless Chrome with `pnpm dev:settings`:

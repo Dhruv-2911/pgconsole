@@ -203,9 +203,9 @@ Run `pnpm gen` after any `.proto` change. Tests and fixtures use fake keys only.
   unchanged.
 
 **Acceptance criteria:**
-- [ ] Unit tests cover a valid choice, a stale choice, and no providers
-- [ ] After deleting the chat's provider, the chat switches to the default; with none left it shows the hint pointing to Settings
-- [ ] TOML mode hints are unchanged
+- [x] Unit tests cover a valid choice, a stale choice, and no providers
+- [x] After deleting the chat's provider, the chat switches to the default; with none left it shows the hint pointing to Settings
+- [x] TOML mode hints are unchanged
 
 **Verification:** `pnpm test --run tests/ai-provider-pick.test.ts`; standard checks; headless-Chrome check
 

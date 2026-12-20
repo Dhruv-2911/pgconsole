@@ -12,6 +12,7 @@ import { EditDefinitionModal } from '../EditDefinitionModal'
 import { parseFunctionArguments } from '@/lib/sql/parse-function-args'
 import { InfoItem, getKindLabel, SQLDefinition } from './shared'
 import { aiClient } from '@/lib/connect-client'
+import { useSetting } from '@/hooks/useSetting'
 import type { ObjectType } from '../ObjectTree'
 
 interface FunctionSchemaContentProps {
@@ -47,6 +48,7 @@ export function FunctionSchemaContent({
     queryFn: () => aiClient.listAIProviders({}),
   })
   const hasAIProvider = (providersData?.providers?.length ?? 0) > 0
+  const { mode } = useSetting()
 
   const handleCopyDefinition = async () => {
     if (!functionInfo?.definition) return
@@ -168,7 +170,9 @@ export function FunctionSchemaContent({
                   </TooltipTrigger>
                   {!hasAIProvider && (
                     <TooltipPopup side="bottom">
-                      Configure an AI provider in pgconsole.toml to enable this feature
+                      {mode === 'settings'
+                        ? 'Add an AI provider in Settings to enable this feature'
+                        : 'Configure an AI provider in pgconsole.toml to enable this feature'}
                     </TooltipPopup>
                   )}
                 </Tooltip>
