@@ -1,0 +1,114 @@
+# Implementation Plan: desktop-shell
+
+Active module: `desktop-shell` ([SPEC-desktop-shell.md](../SPEC-desktop-shell.md),
+approved 2026-12-21). Index: [CAPABILITY-MAP.md](../CAPABILITY-MAP.md). Previous module:
+[done/ai-provider-settings-plan.md](done/ai-provider-settings-plan.md).
+Detailed tasks: [todo.md](todo.md). Archive both files to `tasks/done/` when the module is done.
+
+Status: **Approved 2026-12-21** (open question 1: the AppArmor profile). One commit per task on `feat/desktop-settings`; push
+at Checkpoint C.
+
+## Overview
+
+1. **Backend first:** teach `dist/server.mjs` the `--desktop` handshake and the token
+   gate. These are testable without Electron.
+2. **Spike:** add Electron and get the first real window: the backend in a utility
+   process, the token on every request, the app loading. This is the riskiest step, so
+   it comes early.
+3. **Desktop behavior, one slice at a time:**
+   - the OS-protected key;
+   - window rules (single instance, saved size, navigation, permissions);
+   - menus with the Settings shortcut;
+   - backend lifecycle (clean quit, crash dialog).
+4. **Packaging:** an unpacked Linux build.
+
+Every task leaves the browser version, TOML mode and demo mode unchanged.
+
+## Architecture Decisions
+
+- **The desktop code is plain modules with Electron injected.** `data-key.ts`,
+  navigation rules and window-state logic take interfaces, so vitest covers them without
+  launching Electron. Only `main.ts`, `backend.ts`, `menu.ts` and `preload.ts` touch
+  Electron directly; those are covered end to end.
+- **The server never imports Electron.** `server/lib/settings/desktop.ts` types the
+  message port it needs (`on('message')`, `postMessage`) itself and takes the port as a
+  parameter, so tests pass a fake.
+- **The data key keeps today's format:** the same 32-byte key and AES-256-GCM
+  `keyfile` cipher. Only where the key is stored changes (`secret.key.os` wrapped by
+  `safeStorage`), so `settings.json` and its `"cipher"` field are untouched.
+- **Type checking:** a new `tsconfig.desktop.json`, referenced from `tsconfig.json`,
+  brings `desktop/` into `tsc -b`, and so into `pnpm build` and CI. The two new server
+  files and the tests join the strict check script.
+- **Build:** `scripts/build-desktop.mjs` bundles `desktop/main.ts` and
+  `desktop/preload.ts` with the existing esbuild to `dist/desktop/*.cjs`, with
+  `electron` external.
+- **Dependencies:** `electron` 45.8.2 and `electron-builder` 26.18.0 as dev dependencies,
+  as approved in the spec. pnpm 10 must be told to run Electron's install script
+  (`pnpm.onlyBuiltDependencies`).
+- **End-to-end checks:** throwaway Playwright scripts in the scratchpad
+  (`playwright-core`, `_electron.launch`) under `xvfb-run`, as in earlier modules. No
+  window appears on your screen.
+
+## Task List
+
+### Phase 1: Backend and the first window
+- [ ] Task 1: Backend desktop mode: `--desktop` flag, init/ready handshake, token gate, port 0
+- [ ] Task 2: First window: Electron runs the backend in a utility process and shows the app, with the token on every request
+
+### Checkpoint A: First window
+- [ ] Under `xvfb-run`, `pnpm desktop` shows the first-run screen; the `pgc-test` server can be added and queried
+- [ ] `curl` without the token gets 403; closing the window leaves no backend process
+- [ ] Full vitest suite, `npx tsc -b`, strict check, touched-file lint, `pnpm build` and `pnpm test:api` pass
+
+### Phase 2: Desktop behavior
+- [ ] Task 3: OS-protected settings key: wrap, migrate, rewrap, unreadable, no-keyring fallback
+- [ ] Task 4: Window rules: single instance, saved size and position, navigation, permissions, downloads
+- [ ] Task 5: Menus, the Settings shortcut (preload + frontend listener), About, logs folder
+- [ ] Task 6: Backend lifecycle: clean quit, crash dialog with Restart
+
+### Checkpoint B: Desktop behavior
+- [ ] Spec criteria 1–9 pass end to end on the run from source, with screenshots
+- [ ] Full checks as in Checkpoint A
+
+### Phase 3: Packaging
+- [ ] Task 7: Unpacked Linux package (`pnpm desktop:pack`), app icon, `CLAUDE.md` update
+
+### Checkpoint C: Complete
+- [ ] **Human review before Checkpoint C**
+- [ ] All 11 spec success criteria checked, with evidence
+- [ ] Full checks; `CAPABILITY-MAP.md` updated; push to `origin/feat/desktop-settings`
+
+## Parallelization
+
+Done in order in one session. Task 1 can't usefully overlap Task 2, since the spike
+needs the handshake. Tasks 3–6 all edit `desktop/main.ts`, so they run in sequence.
+
+## Risks and Mitigations
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| The utility process can't load the ESM bundle or find its external packages (`pg`, `postgres`, `express`, `@libpg-query/parser`, PGlite), from `dist/` or later from `app.asar` | High | Task 2 proves the run from source first; Task 7 proves the packaged path. Fallback: a desktop-only server bundle with those packages bundled in, and the parser's `.wasm` copied next to it. |
+| **Ubuntu 24.04 blocks Chromium's sandbox** for programs without an AppArmor rule (`apparmor_restrict_unprivileged_userns = 1` here). VS Code, Chrome and Slack have one; a development Electron doesn't. | High | See open question 1. The app itself never disables the sandbox. |
+| electron-builder and pnpm's symlinked `node_modules` | Medium | Checked first in Task 7. Fallback: package from a staging folder holding only the server's runtime packages. I'll ask before changing the repo's pnpm layout. |
+| `safeStorage` can't reach the keyring under `xvfb-run` | Low | Expected: that run exercises the fallback. The keyring path runs once under `xvfb-run` with this desktop session's D-Bus, so no window shows on your screen. If that doesn't reach the keyring, I'll ask before running on your display. |
+| Electron's binary download (~100 MB) is blocked or slow | Low | One-time download during `pnpm install`; nothing else leaves the machine. |
+| The package size is large, because electron-builder packs every runtime dependency, including frontend-only ones | Low | Measured in Task 7 and left for `release-windows` to trim. The app's behavior is unaffected. |
+
+## Decisions (2026-12-21)
+
+1. **Electron's sandbox on this Ubuntu 24.04 machine: option A,** an AppArmor profile
+   for this repo's Electron binary and the packaged build, installed by the user with
+   `sudo`. Tests run with the sandbox on.
+
+## Open Questions (resolved)
+
+1. **Electron's sandbox on this Ubuntu 24.04 machine.** Chromium needs an AppArmor rule to
+   use its sandbox here, and the development copy of Electron in `node_modules` doesn't
+   have one. Two ways to run it for development and tests:
+   - **A (recommended):** you run one `sudo` command that adds an AppArmor profile
+     allowing exactly this repo's Electron binary and the packaged build, the same kind
+     of profile VS Code has in `/etc/apparmor.d/code`. Tests then run with the sandbox
+     on, like the real app. I'd show you the exact file before you run it.
+   - **B:** test runs only pass `--no-sandbox` on the command line. The app code never
+     does, and installed builds keep the sandbox (`release-linux` ships the profile).
+     Tests would then run without the OS sandbox.
