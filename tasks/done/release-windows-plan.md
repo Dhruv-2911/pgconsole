@@ -87,14 +87,14 @@ The browser version, TOML mode, demo mode and upstream's workflows stay unchange
 - [x] A dry run on `windows-2025` is green: vitest, installer, silent install, smoke test, uninstall check
 - [x] Screenshots from the Windows run reviewed; installer size recorded
   - 2026-12-21, run 50747853583 (`abf36c5`): vitest 37 files, 803 passed + 2 skipped (POSIX modes); installer `pgconsole-Setup-0.1.0.exe` 125.8 MB, SHA-256 `f983074a…805338` (checked after download); smoke 17/17 on the installed app, including DPAPI key storage, loopback only, crash → Restart, Quit; uninstall removed the program folder and kept `%APPDATA%\pgconsole`. The release job was skipped. Screenshots of first run, query, Settings, AI chat and relaunch look right at the runner's 1024×768. Two earlier runs failed on things now fixed: `src/gen` not generated before the tests, and the restore check's window wider than that screen.
-- [ ] **Human review before the release tag**
+- [x] **Human review before the release tag** (2026-12-21: "yes, push the v0.1.0 tag")
 
 ### Phase 3: Release
 - [x] Task 5: Release job (draft release with the installer, SHA-256 and notes); the draft itself is checked at Checkpoint C
 
 ### Checkpoint C: Complete
-- [ ] With your approval, tag `v0.1.0` pushed; the draft release has the installer, SHA-256 and notes; you publish it
-  - 2026-12-21: tag pushed with approval (annotated, on `4a7f755`). Run 50769267622: tag check passed, vitest 803 + 2 skipped, smoke 17/17, uninstall kept `%APPDATA%\pgconsole`, then a draft "pgconsole 0.1.0" with `pgconsole-Setup-0.1.0.exe` (125.8 MB) and its `.sha256`; GitHub's asset digest equals the SHA-256 in the notes (`23598471…f6b878`). Publishing is yours.
+- [x] With your approval, tag `v0.1.0` pushed; the draft release has the installer, SHA-256 and notes; you publish it
+  - 2026-12-21: tag pushed with approval (annotated, on `4a7f755`). Run 50769267622: tag check passed, vitest 803 + 2 skipped, smoke 17/17, uninstall kept `%APPDATA%\pgconsole`, then a draft "pgconsole 0.1.0" with `pgconsole-Setup-0.1.0.exe` (125.8 MB) and its `.sha256`; GitHub's asset digest equals the SHA-256 in the notes (`23598471…f6b878`). Publishing is yours: per `release-linux` decision 1, the draft is published as Windows-only.
 - [x] All 6 spec success criteria checked, with evidence; `CAPABILITY-MAP.md` and `.claude/CLAUDE.md` updated; branch pushed
   - 1 Windows run green (Checkpoint B); 2 asar contents and sizes (Task 1; installer 125.8 MB); 3 Linux smoke 17/17 (Tasks 2–4); 4 wrong tags fail the unit test, and the workflow runs that check before building, with `release` needing the build (not tried with a real bad tag); 5 the draft above; 6 on Linux `pnpm build`, `pnpm test:api`, vitest 37 files / 805 tests, the strict check and touched-file lint pass, and only `release-windows.yml` is added under `.github/workflows/`.
 

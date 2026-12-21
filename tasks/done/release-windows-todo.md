@@ -159,8 +159,8 @@ database passwords only.
 ---
 
 ## Checkpoint B: Windows
-- [ ] All Checkpoint B items in `plan.md`
-- [ ] **Human review before the release tag**
+- [x] All Checkpoint B items in `plan.md`
+- [x] **Human review before the release tag** (2026-12-21)
 
 ---
 
@@ -190,4 +190,4 @@ database passwords only.
 ---
 
 ## Checkpoint C: Complete
-- [ ] All Checkpoint C items in `plan.md`
+- [x] All Checkpoint C items in `plan.md` (publishing the draft is yours)

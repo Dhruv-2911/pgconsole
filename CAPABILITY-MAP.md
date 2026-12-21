@@ -46,7 +46,7 @@ Each module gets a `SPEC-<module-id>.md` next to this file. This table is the in
 | `ai-provider-settings` | [SPEC-ai-provider-settings.md](SPEC-ai-provider-settings.md) | Implemented 2026-12-21 on `feat/desktop-settings` (727 tests pass); pushed |
 | `desktop-shell` | [SPEC-desktop-shell.md](SPEC-desktop-shell.md) | Implemented 2026-12-21 on `feat/desktop-settings` (795 tests pass); pushed |
 | `release-windows` | [SPEC-release-windows.md](SPEC-release-windows.md) | Implemented 2026-12-21 on `feat/desktop-settings` (805 tests pass on Linux and on Windows); tag `v0.1.0` made a draft release; publishing pending |
-| `release-linux` | — | Not started |
+| `release-linux` | [SPEC-release-linux.md](SPEC-release-linux.md) | Approved 2026-12-21 |
 | `release-autoupdate` | — | Not started |
 | `connection-transfer` | — | Not started |
 | `data-export` | — | Not started |
