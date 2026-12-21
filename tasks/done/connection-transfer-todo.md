@@ -1,6 +1,6 @@
 # Tasks: connection-transfer
 
-Plan: [plan.md](plan.md). Spec: [SPEC-connection-transfer.md](../SPEC-connection-transfer.md).
+Plan: [connection-transfer-plan.md](connection-transfer-plan.md). Spec: [SPEC-connection-transfer.md](../../SPEC-connection-transfer.md).
 Status: **Approved 2026-12-21.**
 
 ---

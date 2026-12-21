@@ -1,9 +1,9 @@
 # Implementation Plan: connection-transfer
 
-Active module: `connection-transfer` ([SPEC-connection-transfer.md](../SPEC-connection-transfer.md),
-approved 2026-12-21). Index: [CAPABILITY-MAP.md](../CAPABILITY-MAP.md). Previous module:
-[done/release-linux-plan.md](done/release-linux-plan.md).
-Detailed tasks: [todo.md](todo.md). Archive both files to `tasks/done/` when the module is done.
+Active module: `connection-transfer` ([SPEC-connection-transfer.md](../../SPEC-connection-transfer.md),
+approved 2026-12-21). Index: [CAPABILITY-MAP.md](../../CAPABILITY-MAP.md). Previous module:
+[release-linux-plan.md](release-linux-plan.md).
+Detailed tasks: [connection-transfer-todo.md](connection-transfer-todo.md). Archive both files to `tasks/done/` when the module is done.
 
 Status: **Approved 2026-12-21.** One commit per task on
 `feat/desktop-settings`. The branch is pushed for a CI dry run in Task 4 (the release
