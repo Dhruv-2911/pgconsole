@@ -139,7 +139,7 @@ blocking "pgconsole couldn't start" box, so the app never exited.
 
 - [x] Smoke check "quitting during startup exits without an error box": it quits from inside the app while the page is still loading (and fails if the page had already loaded). Red on the unfixed app: "did not exit within 10 s"
 - [x] Fix in `desktop/main.ts`: `before-quit` sets `quitting`, and `fail()` shows no box once quitting. Smoke 18/18; SIGTERM 0.5, 1 and 2 s after launch exits 0 in about 1 s with no process left; a real startup failure (a file where `logs/` goes) still shows the box
-- [ ] Green in both CI jobs
+- [x] Green in both CI jobs: run 50779637902 (`886c74e`), Linux and Windows smoke 18/18 with the new check passing on both
 
 ---
 
