@@ -1,0 +1,104 @@
+# Implementation Plan: release-windows
+
+Active module: `release-windows` ([SPEC-release-windows.md](../SPEC-release-windows.md),
+approved 2026-12-21). Index: [CAPABILITY-MAP.md](../CAPABILITY-MAP.md). Previous module:
+[done/desktop-shell-plan.md](done/desktop-shell-plan.md).
+Detailed tasks: [todo.md](todo.md). Archive both files to `tasks/done/` when the module is done.
+
+Status: **Approved 2026-12-21.** One commit per task on
+`feat/desktop-settings`. The branch is pushed for Windows dry runs from Task 4 on (spec
+decision 4); the release tag is pushed only after your approval at Checkpoint C.
+
+## Overview
+
+1. **Smaller package first, on Linux:** package only the server's runtime packages, and
+   prove the trimmed Linux app still works. This is testable here, and it shrinks the
+   Windows installer before the first Windows build.
+2. **A smoke test in the repo:** the scratchpad end-to-end scripts become one script,
+   `tests/desktop-smoke/smoke.mjs`, that passes or fails. It runs against the Linux
+   package here and the installed app on Windows.
+3. **Windows:** the NSIS settings, version `0.1.0`, and the workflow's build-and-test
+   job. Dry runs on the Windows runner until it's green; each Windows fix is its own
+   commit.
+4. **Release:** the draft-release job, then the first tag `v0.1.0` after your approval.
+
+The browser version, TOML mode, demo mode and upstream's workflows stay unchanged.
+
+## Architecture Decisions
+
+- **The file list is computed, not hand-kept.** `scripts/runtime-packages.cjs` walks
+  `node_modules` from the six packages the server loads, following pnpm's symlinks, and
+  returns their dependency closure. `electron-builder.config.cjs` excludes
+  `node_modules/**` and adds back `node_modules/<name>/**` for each package in the
+  closure. A dependency change needs no edit.
+- **One smoke test for both systems.** The script takes the executable and a database
+  login. Where Linux and Windows differ, it branches inside:
+  - listening ports: `ss` on Linux, `netstat -ano` on Windows;
+  - processes: `ps` or `tasklist`;
+  - the key file: plain `secret.key` with `--password-store=basic` on Linux,
+    `secret.key.os` from DPAPI on Windows.
+
+  It exits non-zero and lists the failed checks, so CI can rely on it.
+- **The smoke test opens a named database.** It finds the connection for the seeded
+  database through `ListConnections` instead of relying on picker order. Picker order
+  differs between `pgc-test` and the runner's PostgreSQL.
+- **The tag check is a script, not inline YAML.** `scripts/check-release-tag.mjs`
+  compares the tag with `package.json` and is unit-tested. A wrong tag therefore never
+  has to be pushed to prove it fails (success criterion 4).
+- **Two jobs, least privilege.** `build-and-test` runs on `windows-2025` with read-only
+  access. `release` runs only for tags, on `ubuntu-latest`, with `contents: write`, and
+  only after `build-and-test` passes. It creates a draft release with `gh`.
+- **No electron-builder publishing.** `--publish never`. The release job attaches the
+  installer itself, so no updater files (`latest.yml`, blockmap) are made before
+  `release-autoupdate`.
+
+## Task List
+
+### Phase 1: Smaller package and the smoke test (Linux, local)
+- [ ] Task 1: Package only the server's runtime packages (`runtime-packages.cjs`, `electron-builder.config.cjs`)
+- [ ] Task 2: Smoke test in the repo (`playwright-core`, `tests/desktop-smoke/`, `pnpm desktop:smoke`)
+
+### Checkpoint A: Linux
+- [ ] The trimmed Linux package passes the smoke test under `xvfb-run`, against `pgc-test` and against a fresh PostgreSQL 17 container loaded from `seed.sql`
+- [ ] Sizes recorded; full checks (vitest, `pnpm build`, `pnpm test:api`, `tsc -b`, strict check, touched-file lint)
+
+### Phase 2: Windows
+- [ ] Task 3: Windows settings and version `0.1.0` (NSIS config, `desktop:pack:win`, release notes, `check-release-tag.mjs`)
+- [ ] Task 4: Workflow build-and-test job; Windows dry runs until green
+
+### Checkpoint B: Windows
+- [ ] A dry run on `windows-2025` is green: vitest, installer, silent install, smoke test, uninstall check
+- [ ] Screenshots from the Windows run reviewed; installer size recorded
+- [ ] **Human review before the release tag**
+
+### Phase 3: Release
+- [ ] Task 5: Release job (draft release with the installer, SHA-256 and notes)
+
+### Checkpoint C: Complete
+- [ ] With your approval, tag `v0.1.0` pushed; the draft release has the installer, SHA-256 and notes; you publish it
+- [ ] All 6 spec success criteria checked, with evidence; `CAPABILITY-MAP.md` and `.claude/CLAUDE.md` updated; branch pushed
+
+## Parallelization
+
+Done in order in one session. Tasks 1 and 2 both need a built Linux package. Tasks 3–5
+all edit the workflow or its build config, so they run in sequence.
+
+## Risks and Mitigations
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| electron-builder ignores `files` patterns under `node_modules`, or its pnpm collector puts packages where the patterns don't match | High | Checked first in Task 1, by listing `app.asar`. Fallback: a staging folder holding `dist/`, a minimal `package.json` and a copy of only the closure, built with `directories.app`. |
+| Windows-only failures: path separators, the atomic rename (`EPERM`), `safeStorage` on DPAPI, `kill()` semantics | Medium | The dry runs find them. Every run uploads logs and screenshots. Fixes are small separate commits, each with a test where one fits. |
+| Tests that assert POSIX file modes fail on Windows (`settings-secrets`, `settings-toml-import`, `settings-service`, `desktop-data-key`) | Low | Those assertions are skipped on `win32`, the rest of each test still runs, and the skip says why. |
+| Playwright's Electron driver doesn't attach to the installed app | Medium | Try the unpacked `release/win-unpacked/pgconsole.exe` first in the same run. If only that works, the smoke test uses it, and the install is checked separately (files, shortcuts, uninstall). |
+| PostgreSQL on the runner won't start, or `pg_hba` rejects password logins over TCP | Low | The image docs list the service and password. Fallback: `pg_ctl start` with the image's `PGDATA`, and a `pg_hba` line for `127.0.0.1` in the seed step. |
+| Long `node_modules` paths on Windows | Low | The runner has long paths enabled. If the install fails, set pnpm's `virtual-store-dir-max-length` in the workflow only. |
+| SmartScreen can't be checked on the runner; it only applies to downloaded files | Low | Documented in the release notes; you see it on the first download. |
+
+## Decisions (2026-12-21)
+
+From the spec:
+1. version `0.1.0`;
+2. assisted NSIS installer, per-user by default;
+3. `playwright-core` 1.66.1 as a dev dependency;
+4. dry-run pushes of the feature branch while this module is built.
