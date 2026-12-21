@@ -55,7 +55,13 @@ The browser version, TOML mode, demo mode and upstream's workflows stay unchange
 ## Task List
 
 ### Phase 1: Smaller package and the smoke test (Linux, local)
-- [ ] Task 1: Package only the server's runtime packages (`runtime-packages.cjs`, `electron-builder.config.cjs`)
+- [x] Task 1: Package only the server's runtime packages (`runtime-packages.cjs`, `electron-builder.config.cjs`)
+  - 2026-12-21: `tests/desktop-runtime-packages.test.ts` (5 tests) failed first, then passed. The fake pnpm layout uses directory junctions with absolute targets, so it also runs on Windows without admin rights.
+  - **List source:** `scripts/build-server.mjs` keeps the one list. Upstream's `check-docker-deps.mjs` and `gen-runtime-package.mjs` parse its literal `external: [...]` array with a regex, so the list can't move. `runtime-packages.cjs` reads it the same way.
+  - **Exclusion by name:** the config excludes the 211 production packages the backend doesn't need (`!node_modules/<name>{,/**}`), which works whatever order electron-builder applies patterns in. A package both sides use stays. The config is `electron-builder.config.cjs`, passed with `--config`.
+  - **Result:** `app.asar` holds exactly the 98-package runtime closure plus `dist/`. No `react`, `@codemirror/view`, `shiki`, `tailwindcss`, `lightningcss` or `@ai-sdk/*` (the server bundles those), and no `app.asar.unpacked`.
+  - **Sizes:** `app.asar` 156 MB → 53.7 MB; `app.asar.unpacked` 24 MB → none; Linux unpacked 455 MB → 329 MB, of which Electron is 275 MB.
+  - **Packaged run** (scratchpad `pack7.mjs`, `xvfb-run`): first run, a server and a query (3 rows), the AI chat, loopback with 403 without the token, crash → Restart, File → Quit with nothing left, a new port on relaunch, and no secrets in the logs. The SQL parser's WASM and PGlite load from the trimmed `app.asar`.
 - [ ] Task 2: Smoke test in the repo (`playwright-core`, `tests/desktop-smoke/`, `pnpm desktop:smoke`)
 
 ### Checkpoint A: Linux

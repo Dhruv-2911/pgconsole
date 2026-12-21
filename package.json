@@ -30,7 +30,7 @@
     "build": "pnpm gen && pnpm build:server && tsc -b && vite build",
     "build:desktop": "pnpm build && node scripts/build-desktop.mjs",
     "desktop": "pnpm build:desktop && electron .",
-    "desktop:pack": "pnpm build:desktop && electron-builder --linux dir",
+    "desktop:pack": "pnpm build:desktop && electron-builder --config electron-builder.config.cjs --linux dir",
     "lint": "eslint .",
     "preview": "vite preview",
     "start": "node dist/server.mjs",

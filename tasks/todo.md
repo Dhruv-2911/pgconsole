@@ -35,9 +35,9 @@ database passwords only.
   comment in both files ties them together.
 
 **Acceptance criteria:**
-- [ ] Unit test on a fake pnpm layout in a temp folder: the closure follows symlinks and nested dependencies, includes installed optional dependencies, skips missing ones, and leaves out unrelated packages
-- [ ] `pnpm desktop:pack`: `app.asar` holds `dist/` and the closure (about 98 packages), with no `react`, `@codemirror/*`, `shiki`, `tailwindcss` or `lightningcss`, and no `app.asar.unpacked`
-- [ ] The trimmed `release/linux-unpacked/pgconsole` passes the Task 7 packaged checks from desktop-shell (scratchpad `pack7.mjs`); sizes before and after recorded
+- [x] Unit test on a fake pnpm layout in a temp folder: the closure follows symlinks and nested dependencies, includes installed optional dependencies, skips missing ones, and leaves out unrelated packages
+- [x] `pnpm desktop:pack`: `app.asar` holds `dist/` and the closure (about 98 packages), with no `react`, `@codemirror/*`, `shiki`, `tailwindcss` or `lightningcss`, and no `app.asar.unpacked`
+- [x] The trimmed `release/linux-unpacked/pgconsole` passes the Task 7 packaged checks from desktop-shell (scratchpad `pack7.mjs`); sizes before and after recorded
 
 **Verification:** `pnpm test --run tests/desktop-runtime-packages.test.ts`; `pnpm desktop:pack`; listing of `app.asar`; `xvfb-run` packaged run; standard checks
 
