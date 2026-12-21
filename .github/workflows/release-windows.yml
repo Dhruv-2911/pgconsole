@@ -59,6 +59,10 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         run: node scripts/check-release-tag.mjs $env:GITHUB_REF_NAME
 
+      # src/gen/ isn't in git; some tests import the generated RPC code.
+      - name: Generate the RPC code
+        run: pnpm gen
+
       - name: Unit tests
         run: pnpm test --run
 
