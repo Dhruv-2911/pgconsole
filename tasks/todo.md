@@ -15,15 +15,18 @@ Status: **Approved 2026-12-21.**
 - `readServersFile(content, passphrase?)` → the entries, whether the file has passwords,
   and the passwords when the passphrase is given. It refuses, with a clear message:
   not JSON; another format or version (a `pgconsole.toml` gets a pointer to its import);
-  more than 1 MB or 1,000 servers; scrypt parameters above N 2^20, r 16, p 4; a malformed
+  more than 1 MB or 1,000 servers; scrypt parameters needing more than 256 MiB (128·N·r)
+  or with p above 2; a malformed
   entry; a wrong passphrase or any changed server, IV, tag or ciphertext ("The passphrase
   is wrong, or the file was changed").
 
 **Acceptance criteria:**
-- [ ] Tests written first fail, then pass
-- [ ] Round trip with and without passwords; entries (SSL paths, databases, color) come back as written
-- [ ] A file without passwords has no `passwords` key
-- [ ] Every refusal above has a test, and the limits are checked before any key derivation
+- [x] Tests written first fail, then pass (21 tests; red: module missing)
+- [x] Round trip with and without passwords; entries (SSL paths, databases, color) come back as written
+- [x] A file without passwords has no `passwords` key
+- [x] Every refusal above has a test, and the limits are checked before any key derivation (each limit read refused in under 100 ms)
+
+**Found while writing the tests:** the spec's first limits (N 2^20, r 16, p 4) allowed 2 GiB of scrypt memory, against its own aim; now at most 256 MiB and p ≤ 2. Node needs `maxmem` raised for N 2^17 (its default is 32 MiB).
 
 **Verification:** `pnpm vitest run tests/settings-transfer.test.ts`
 

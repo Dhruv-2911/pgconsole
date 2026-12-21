@@ -86,7 +86,9 @@ servers only.
   its host) makes the passwords fail to decrypt. A tampered file can't send a password to
   another host.
 - **Import limits:** the file must be at most 1 MB with at most 1,000 servers; scrypt
-  parameters above N 2^20, r 16 or p 4 are refused, so a crafted file can't exhaust memory.
+  parameters needing more than 256 MiB (128·N·r, twice what pgconsole writes) or with p
+  above 2 are refused before any key derivation, so a crafted file can't exhaust memory.
+  (The first draft allowed N 2^20 with r 16, which is 2 GiB; tightened in Task 1.)
 - Any other `format` or `version` is refused with a message that names it; a
   `pgconsole.toml` gets a pointer to **Import pgconsole.toml**.
 
