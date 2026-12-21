@@ -81,10 +81,10 @@ is pushed only after your approval at Checkpoint C.
   4. With the feed on a closed port, startup shows nothing, `updater.log` notes the failed check and the app answers.
   5. Both jobs upload `latest.yml` / `latest-linux.yml` next to the packages and the Windows `.blockmap`; their SHA-512s and sizes match the packages; the release job attaches them after the same check. A draft is never offered: electron-updater reads only published GitHub releases; Task 6 checks that the public releases feed doesn't list the `v0.3.0` draft.
   6. The CI update test passes on both systems; vitest 857 (CI, both), `pnpm build` (both jobs), smoke 19/19 on both, `check-deb.sh` on all three images; `pnpm test:api` ran at `c177dde` (no app code changed since); `tsc -b`, the strict check and touched-file lint pass on `HEAD`.
-- [ ] **Human review before the release tag**
+- [x] **Human review before the release tag** (you approved the tag on 2026-12-21)
 
 ### Phase 4: Release
-- [ ] Task 6: Tag `v0.3.0` (with your approval); after you publish, an installed `0.3.0` says it is the latest version
+- [x] Task 6: Tag `v0.3.0` (with your approval); after you publish, an installed `0.3.0` says it is the latest version
 
 ## Parallelization
 
