@@ -99,7 +99,7 @@ mean writing a throwaway window)
 ---
 
 ## Checkpoint A: First window
-- [ ] All Checkpoint A items in `plan.md`
+- [x] All Checkpoint A items in `plan.md`
 
 ---
 
@@ -123,9 +123,9 @@ mean writing a throwaway window)
   `unknown`. The warning goes to `backend.log`.
 
 **Acceptance criteria:**
-- [ ] Unit tests for every table row with a fake `OsEncryption` and a temp folder; a secret saved before migration is still readable after it
-- [ ] Under `xvfb-run` (no keyring): the plain key and one warning line in the log
-- [ ] With this desktop session's keyring: only `secret.key.os` exists afterwards, and the `pgc-test` password saved earlier still works
+- [x] Unit tests for every table row with a fake `OsEncryption` and a temp folder; a secret saved before migration is still readable after it
+- [x] Under `xvfb-run` (no keyring): the plain key and one warning line in the log
+- [x] With this desktop session's keyring: only `secret.key.os` exists afterwards, and the `pgc-test` password saved earlier still works
 
 **Verification:** `pnpm test --run tests/desktop-data-key.test.ts`; standard checks; both runs above
 

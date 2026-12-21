@@ -69,12 +69,25 @@ Every task leaves the browser version, TOML mode and demo mode unchanged.
   - **Sandbox finding:** the utility-process spike worked first time. Electron runs with its sandbox inside this session (the renderer has seccomp mode 2 and its own user and PID namespaces), because processes started from VS Code inherit its `vscode` AppArmor profile, which allows user namespaces. Started outside VS Code (via `systemd-run --user`), Electron aborts: "SUID sandbox helper … not configured correctly". So the AppArmor profile (decision 1) is needed to run the app normally on this machine. The profile is ready for the user to install; it parses with `apparmor_parser -Q -K -T`.
 
 ### Checkpoint A: First window
-- [ ] Under `xvfb-run`, `pnpm desktop` shows the first-run screen; the `pgc-test` server can be added and queried
-- [ ] `curl` without the token gets 403; closing the window leaves no backend process
-- [ ] Full vitest suite, `npx tsc -b`, strict check, touched-file lint, `pnpm build` and `pnpm test:api` pass
+- [x] Under `xvfb-run`, `pnpm desktop` shows the first-run screen; the `pgc-test` server can be added and queried
+- [x] `curl` without the token gets 403; closing the window leaves no backend process
+- [x] Full vitest suite, `npx tsc -b`, strict check, touched-file lint, `pnpm build` and `pnpm test:api` pass. Vitest (746) and `test:api` ran after Task 1; Task 2 changed no server or test code. `pnpm build` ran inside `pnpm build:desktop`.
 
 ### Phase 2: Desktop behavior
-- [ ] Task 3: OS-protected settings key: wrap, migrate, rewrap, unreadable, no-keyring fallback
+- [x] Task 3: OS-protected settings key: wrap, migrate, rewrap, unreadable, no-keyring fallback
+  - 2026-12-21: `tests/desktop-data-key.test.ts` (11 tests) failed first, then passed. They cover:
+    - every row of the spec's table;
+    - an interrupted migration;
+    - a different plain key, which is left alone;
+    - a corrupt plain key, which is refused, not replaced.
+  - End to end under `xvfb-run`, one data folder:
+    - **No keyring** (`--password-store=basic`, backend `basic_text`): `secret.key` only, with one `[desktop]` warning at the top of `backend.log`. The `pgc-test` server was saved here.
+    - **Session keyring** (`gnome_libsecret`): migrated to `secret.key.os` alone. The password saved before migration still connects (query returned 3 rows), and `settings.json` keeps `"cipher": "keyfile"`.
+    - **Undecryptable wrapped key:** it was moved to `secret.key.os.unreadable-<time>` with a logged warning, and the server's Edit dialog says "The saved password can't be read on this computer. Enter it again."
+    - **Keyring side effect:** one "pgconsole Safe Storage" item now exists in the user's login keyring. Electron creates it, and the real app uses the same one.
+  - **Two details beyond the spec text:**
+    1. `available()` is async, because Electron 45 deprecates the sync `isEncryptionAvailable()` in favour of `isAsyncEncryptionAvailable()`.
+    2. If `secret.key.os` exists but the keyring is unavailable (for example, not started), the app refuses to start with a message to start or unlock the keyring, and leaves the key untouched. Falling back to a fresh plain key would hide every saved secret and mix two keys. This is unit-tested; a native error box can't be driven under Playwright.
 - [ ] Task 4: Window rules: single instance, saved size and position, navigation, permissions, downloads
 - [ ] Task 5: Menus, the Settings shortcut (preload + frontend listener), About, logs folder
 - [ ] Task 6: Backend lifecycle: clean quit, crash dialog with Restart

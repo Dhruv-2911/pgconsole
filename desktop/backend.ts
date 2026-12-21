@@ -14,14 +14,16 @@ interface StartOptions {
   dataKey: Buffer
   token: string
   logFile: string
+  notes: string[] // written at the top of the log
 }
 
 const READY_TIMEOUT_MS = 20_000
 
 // Runs dist/server.mjs in an Electron utility process. The key and token go over the
 // process's message port, never argv or the environment; the backend answers with its port.
-export async function startBackend({ serverPath, dataDir, dataKey, token, logFile }: StartOptions): Promise<Backend> {
+export async function startBackend({ serverPath, dataDir, dataKey, token, logFile, notes }: StartOptions): Promise<Backend> {
   const log = await openLog(logFile)
+  for (const note of notes) log.write(`[desktop] ${note}\n`)
   const child = utilityProcess.fork(serverPath, ['--desktop', '--data-dir', dataDir], {
     stdio: 'pipe',
     serviceName: 'pgconsole backend',
