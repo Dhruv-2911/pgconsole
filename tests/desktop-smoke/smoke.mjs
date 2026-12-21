@@ -43,7 +43,9 @@ const AI_KEY = 'sk-smoke-test-fake-key-0123456789'
 const QUERY = 'select name, country from customers order by id'
 const AI_SQL = "SELECT name, country FROM customers WHERE country = 'IN';"
 const TAB_TEXT = 'select 42 as kept_tab'
-const BOUNDS = { x: 120, y: 90, width: 1100, height: 700 }
+// Fits the Windows runner's 1024×768 screen (Windows shrinks a window to the screen), stays
+// above the 960×600 minimum, and differs from the 1280×800 default.
+const BOUNDS = { x: 20, y: 30, width: 980, height: 640 }
 
 await mkdir(args.out, { recursive: true })
 const dataDir = await mkdtemp(path.join(os.tmpdir(), 'pgc-smoke-'))
