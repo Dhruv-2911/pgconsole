@@ -139,8 +139,10 @@ its own output folder). The script:
 - `build/release-notes.md`: "0.3.0 is the last version you install by hand".
 
 **Acceptance criteria:**
-- [ ] A dry run is green on both systems with the real update step
-- [ ] The workflow's artifacts hold `latest.yml`, `latest-linux.yml` and the `.blockmap` for `0.3.0`
+- [x] A dry run is green on both systems with the real update step: run 50802182324 (`7264fda`). Windows 7 of 7: the installer put 0.3.1 in place and started `pgconsole.exe --updated`, which reads 0.3.1 with the saved server. Linux 7 of 7: `pkexec` ran one `apt install -y … pgconsole_0.3.1_amd64.deb` (the journal shows it), dpkg reads 0.3.1, the server is kept. Smoke 19/19 on both; vitest 857 (Windows 855 + 2 skipped); `check-deb.sh` passes on all three images
+  - Fixes on the way. Windows: Playwright starts the app through `cmd.exe` and reports it closed only when the output pipes close; the installer inherits them, so "closed" came after the restart and the restarted app's pids counted as the old app's. The restarted app is now the main process Playwright didn't start; `taskkill /T` takes helpers with it, so gone pids are skipped. Linux: the runner had no `pkexec`, so the updater used the runner's password-free `sudo`; the job now installs `pkexec` (with the runner-only polkit rule) and requires the journal entry
+  - Two checks added for success criteria 3 and 4: offline (the feed on a closed port), startup shows nothing and the app answers; with Check for Updates at Startup turned off from the Help menu, a relaunch makes no request. Locally 6 of 6 (stand-ins); in CI 7 of 7 on both
+- [x] The workflow's artifacts hold `latest.yml`, `latest-linux.yml` and the `.blockmap` for `0.3.0` (run 50802182324: `windows-installer` has the installer, its `.blockmap`, `.sha256` and `latest.yml`; `linux-deb` has the `.deb`, `.sha256` and `latest-linux.yml`; each update file's SHA-512 and size match its package, checked with `openssl dgst -sha512 -binary | base64`)
 
 **Verification:** the Actions run (job logs through `gh api`)
 

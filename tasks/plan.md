@@ -54,27 +54,33 @@ is pushed only after your approval at Checkpoint C.
 ## Task List
 
 ### Phase 1: Foundation
-- [ ] Task 1: Update policy and its unit tests
-- [ ] Task 2: Release files (`publish: github`) and version `0.3.0`
+- [x] Task 1: Update policy and its unit tests
+- [x] Task 2: Release files (`publish: github`) and version `0.3.0`
 
 ### Checkpoint A: Foundation
 - [x] vitest, `pnpm build`, `pnpm test:api`, `tsc -b`, the strict check, touched-file lint (vitest 855)
 - [x] The local `.deb` carries `app-update.yml` (github, `Dhruv-2911/pgconsole`) and `package-type` = `deb`; `release/latest-linux.yml` names the `.deb` with its SHA-512 and size; smoke 19/19
 
 ### Phase 2: The updater, locally
-- [ ] Task 3: Update test, red on today's app
-- [ ] Task 4: The updater: startup check, prompt, download, install, Help items
+- [x] Task 3: Update test, red on today's app
+- [x] Task 4: The updater: startup check, prompt, download, install, Help items
 
 ### Checkpoint B: Local
 - [x] The update test passes on the `.deb` build's folder: prompt at startup, nothing downloaded before **Install**, **Remind me later** holds across a relaunch, **Check for Updates…** offers it again, the download matches its SHA-512, and the stand-in `pkexec` gives the "wasn't installed" message with the old version still running
 - [x] Smoke 19/19; screenshots of the real prompt from Xvfb reviewed (vitest 857)
 
 ### Phase 3: Both systems
-- [ ] Task 5: Workflow: the next version, the update test with a real install, the release files; dry runs
+- [x] Task 5: Workflow: the next version, the update test with a real install, the release files; dry runs
 
 ### Checkpoint C: Complete
-- [ ] A dry run is green on both systems: Windows and Linux each update the installed app to the next patch version, servers kept
-- [ ] All 6 spec success criteria checked, with evidence; `CAPABILITY-MAP.md` and `.claude/CLAUDE.md` updated; branch pushed
+- [x] A dry run is green on both systems: Windows and Linux each update the installed app to the next patch version, servers kept (run 50802182324, `7264fda`: 7 of 7 on each)
+- [x] All 6 spec success criteria checked, with evidence; `CAPABILITY-MAP.md` and `.claude/CLAUDE.md` updated; branch pushed
+  1. `update.mjs` on both systems in CI: the startup prompt names 0.3.1 with **Install** and **Remind me later**; only `latest.yml` / `latest-linux.yml` is requested before **Install**.
+  2. Windows: the installer runs silently, puts 0.3.1 in place and starts `pgconsole.exe --updated`; Linux: `pkexec` (the desktop's password prompt; a polkit rule answers it on the runner only) runs one `apt install` of the `.deb` and the app comes back. Both read 0.3.1 with the server saved before the update (same data folder, so settings too). A cancelled prompt: the local run with stand-ins asks once, shows "pgconsole wasn't updated" and stays on 0.3.0.
+  3. **Remind me later** writes `remindAfter` 7 days ahead (unit tests: suppressed until then, and no longer) and a relaunch neither asks nor checks; **Check for Updates…** then checks and offers it; with **Check for Updates at Startup** turned off from the Help menu, a relaunch makes no request.
+  4. With the feed on a closed port, startup shows nothing, `updater.log` notes the failed check and the app answers.
+  5. Both jobs upload `latest.yml` / `latest-linux.yml` next to the packages and the Windows `.blockmap`; their SHA-512s and sizes match the packages; the release job attaches them after the same check. A draft is never offered: electron-updater reads only published GitHub releases; Task 6 checks that the public releases feed doesn't list the `v0.3.0` draft.
+  6. The CI update test passes on both systems; vitest 857 (CI, both), `pnpm build` (both jobs), smoke 19/19 on both, `check-deb.sh` on all three images; `pnpm test:api` ran at `c177dde` (no app code changed since); `tsc -b`, the strict check and touched-file lint pass on `HEAD`.
 - [ ] **Human review before the release tag**
 
 ### Phase 4: Release
