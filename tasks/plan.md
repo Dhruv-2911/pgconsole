@@ -46,8 +46,8 @@ workflow runs the smoke test on both systems); no tag or release in this module.
 - [ ] Task 2: `ExportServers` and `ImportServers` RPCs on the store
 
 ### Checkpoint A: Backend
-- [ ] Unit and RPC tests pass, red first; success criteria 1–4 shown at the RPC level
-- [ ] vitest, `pnpm build`, `pnpm test:api`, `tsc -b`, the strict check (with the new files), touched-file lint
+- [x] Unit and RPC tests pass, red first; success criteria 1–4 shown at the RPC level
+- [x] vitest (834), `pnpm build`, `pnpm test:api`, `tsc -b`, the strict check (with the new files), touched-file lint; the full `pnpm lint` still fails only on upstream files this module doesn't touch (54 files in `src/` and `website/`)
 
 ### Phase 2: UI and the packaged app
 - [ ] Task 3: Smoke-test round trip, red on today's app

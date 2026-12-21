@@ -72,7 +72,7 @@ Status: **Approved 2026-12-21.**
 ---
 
 ## Checkpoint A: Backend
-- [ ] All Checkpoint A items in `plan.md`
+- [x] All Checkpoint A items in `plan.md`
 
 ---
 
@@ -86,7 +86,7 @@ delete the server, import the file with the passphrase, read the new `connection
 run the query on it.
 
 **Acceptance criteria:**
-- [ ] On today's packaged app the check fails (no Export button), and only that check
+- [x] On today's packaged app the check fails (no Export button), and only that check (18 of 19 passed; the new check timed out on its first click, **Export**; local runs use `--pg-port 55432 --pg-database app_one` against the `pgc-test` container)
 
 **Verification:** `pnpm desktop:pack`; the smoke test under `xvfb-run`
 

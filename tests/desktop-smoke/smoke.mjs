@@ -43,6 +43,7 @@ const AI_KEY = 'sk-smoke-test-fake-key-0123456789'
 const QUERY = 'select name, country from customers order by id'
 const AI_SQL = "SELECT name, country FROM customers WHERE country = 'IN';"
 const TAB_TEXT = 'select 42 as kept_tab'
+const PASSPHRASE = 'smoke-test-passphrase'
 // Fits the Windows runner's 1024×768 screen (Windows shrinks a window to the screen), stays
 // above the 960×600 minimum, and differs from the 1280×800 default.
 const BOUNDS = { x: 20, y: 30, width: 980, height: 640 }
@@ -139,6 +140,10 @@ async function runQuery(app, page, sql) {
   await page.keyboard.press('Escape')
   await press(app, 'Enter', ['control'])
 }
+
+const listConnections = (page) => page.evaluate(() => fetch('/connection.v1.ConnectionService/ListConnections', {
+  method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+}).then((r) => r.json()).then((r) => r.connections ?? []))
 
 const screenshot = (page, name) => page.screenshot({ path: path.join(args.out, `${name}.png`) }).catch(() => {})
 
@@ -289,6 +294,71 @@ await check('the AI chat answers with SQL that runs', async () => {
   await screenshot(page, '4-ai-chat')
 })
 
+// The server comes back under a new id, so later checks use the new connectionId. On a
+// failure the editor is reopened, so the checks after this one still run.
+await check('servers export with an encrypted password and import back, and the query runs', async () => {
+  const exportPath = path.join(dataDir, 'smoke-servers-export.json')
+  try {
+    await app.evaluate(({ session }, file) => {
+      globalThis.smokeDownload = undefined
+      session.defaultSession.once('will-download', (_event, item) => {
+        item.setSavePath(file)
+        item.once('done', (_e, state) => { globalThis.smokeDownload = { state, filename: item.getFilename() } })
+      })
+    }, exportPath)
+    await clickMenu(app, 'File', 'Settings…')
+    await until('/settings', () => page.evaluate(() => location.pathname === '/settings'), 5000)
+
+    await page.getByRole('button', { name: 'Export', exact: true }).click()
+    const exporting = page.locator('[role=dialog]').filter({ hasText: 'Export servers' })
+    await exporting.getByText('Include passwords').click()
+    await exporting.getByLabel('Passphrase', { exact: true }).fill(PASSPHRASE)
+    await exporting.getByLabel('Confirm passphrase').fill(PASSPHRASE)
+    await screenshot(page, '5-export')
+    await exporting.getByRole('button', { name: 'Export', exact: true }).click()
+    await until('the export file', () => app.evaluate(() => globalThis.smokeDownload))
+    const download = await app.evaluate(() => globalThis.smokeDownload)
+    expect(download.state === 'completed', `the download ended ${download.state}`)
+    expect(/^pgconsole-servers-\d{4}-\d{2}-\d{2}\.json$/.test(download.filename), `file name ${download.filename}`)
+    const content = await readFile(exportPath, 'utf8')
+    const file = JSON.parse(content)
+    expect(file.format === 'pgconsole-servers' && file.servers.some((s) => s.host === args['pg-host']), 'the file has no smoke server')
+    expect(file.passwords, 'the file has no passwords block')
+    expect(!content.includes(args['pg-password']), 'the file has the password in plain text')
+    await page.keyboard.press('Escape')
+
+    await page.getByRole('button', { name: 'Delete', exact: true }).first().click()
+    await page.getByRole('button', { name: 'Delete server' }).click()
+    await until('the server to be deleted', async () => !(await listConnections(page)).some((c) => c.id === connectionId))
+
+    await page.getByRole('button', { name: 'Import', exact: true }).click()
+    const importing = page.locator('[role=dialog]').filter({ hasText: 'Import servers' })
+    await importing.locator('input[type=file]').setInputFiles(exportPath)
+    await importing.getByLabel('Passphrase', { exact: true }).fill(PASSPHRASE)
+    await importing.getByRole('button', { name: 'Import', exact: true }).click()
+    let imported
+    await until('the imported server', async () => {
+      imported = (await listConnections(page)).find((c) => c.id.endsWith(`/${args['pg-database']}`))
+      return imported
+    })
+    await screenshot(page, '6-import')
+    expect(imported.id !== connectionId, 'the imported server kept the old id')
+    connectionId = imported.id
+    await page.keyboard.press('Escape')
+
+    await page.goto(`app://pgconsole/?connectionId=${encodeURIComponent(connectionId)}`)
+    await page.waitForLoadState('networkidle')
+    await runQuery(app, page, QUERY)
+    await page.getByText('3 rows').first().waitFor()
+    return `${download.filename}; ${connectionId}`
+  } catch (err) {
+    await page.keyboard.press('Escape').catch(() => {})
+    await page.goto(`app://pgconsole/?connectionId=${encodeURIComponent(connectionId)}`).catch(() => {})
+    await page.waitForLoadState('networkidle').catch(() => {})
+    throw err
+  }
+})
+
 await check('settings.json keeps the password and API key encrypted', async () => {
   const settings = await readFile(path.join(dataDir, 'settings.json'), 'utf8')
   expect(!settings.includes(args['pg-password']), 'the server password is in plain text')
@@ -324,7 +394,7 @@ await check('a crashed backend shows the dialog, and Restart brings the app back
   await page.locator('.cm-content').first().click()
   await press(app, 'Enter', ['control'])
   await page.getByText('1 row').first().waitFor()
-  await screenshot(page, '5-after-restart')
+  await screenshot(page, '7-after-restart')
   return `backend ${before.pid} → ${after.pid}`
 })
 
@@ -374,13 +444,14 @@ await check('quitting during startup exits without an error box', async () => {
   return 'quit while app://pgconsole was loading'
 })
 
-await check('the backend logs hold no key, password, API key or token', async () => {
+await check('the backend logs hold no key, password, API key, passphrase or token', async () => {
   const logs = (await readdir(path.join(dataDir, 'logs'))).filter((f) => f.endsWith('.log'))
   const plainKey = existsSync(path.join(dataDir, 'secret.key')) ? (await readFile(path.join(dataDir, 'secret.key'), 'utf8')).trim() : undefined
   for (const file of logs) {
     const text = await readFile(path.join(dataDir, 'logs', file), 'utf8')
     expect(!text.includes(args['pg-password']), `${file} has the server password`)
     expect(!text.includes(AI_KEY), `${file} has the API key`)
+    expect(!text.includes(PASSPHRASE), `${file} has the export passphrase`)
     expect(!plainKey || !text.includes(plainKey), `${file} has the data key`)
     expect(!/[A-Za-z0-9_-]{43}/.test(text), `${file} has a token-shaped string`)
     await copyFile(path.join(dataDir, 'logs', file), path.join(args.out, file))
