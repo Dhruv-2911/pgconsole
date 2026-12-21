@@ -19,11 +19,16 @@ Status: **Approved 2026-12-21.**
   hardcoding `0.1.0`.
 
 **Acceptance criteria:**
-- [ ] `pnpm desktop:pack:deb` builds `release/pgconsole_0.2.0_amd64.deb`
-- [ ] `dpkg-deb --info`: Package `pgconsole`, Version `0.2.0`, Architecture `amd64`, the maintainer, Homepage the fork
-- [ ] `dpkg-deb --contents`: `/opt/pgconsole/pgconsole`, `/opt/pgconsole/resources/apparmor-profile`, `/usr/share/applications/pgconsole.desktop`, hicolor icons
-- [ ] The `.desktop` entry: Name pgconsole, `Exec=/opt/pgconsole/pgconsole %U`, Icon `pgconsole`, `StartupWMClass=pgconsole`, Category Development
-- [ ] The release-tag test passes with `v0.2.0` and still refuses wrong tags; `pnpm desktop:pack` still makes the unpacked app
+- [x] `pnpm desktop:pack:deb` builds `release/pgconsole_0.2.0_amd64.deb` (111.7 MB; electron-builder downloads `fpm` 1.17.0 itself)
+- [x] `dpkg-deb --info`: Package `pgconsole`, Version `0.2.0`, Architecture `amd64`, the maintainer, Homepage the fork
+- [x] `dpkg-deb --contents`: `/opt/pgconsole/pgconsole`, `/opt/pgconsole/resources/apparmor-profile`, `/usr/share/applications/pgconsole.desktop`, hicolor icons (512×512 only, from `build/icon.png`)
+- [x] The `.desktop` entry: Name pgconsole, `Exec=/opt/pgconsole/pgconsole %U`, Icon `pgconsole`, `StartupWMClass=pgconsole`, Category Development
+- [ ] The release-tag test passes with `v0.2.0` and still refuses wrong tags; `pnpm desktop:pack` still makes the unpacked app (tag test: done, red first; `desktop:pack`: at Checkpoint A)
+
+**Found while checking (2026-12-21):**
+- The first build had an empty short description, `License: unknown` and `Section: default`; now `Desktop app for PostgreSQL`, `Apache-2.0` (the repository's `LICENSE`) and `database`.
+- electron-builder warns that `desktopName` isn't set. Not needed: under Xvfb the running window's `WM_CLASS` is `"pgconsole", "pgconsole"`, matching `StartupWMClass`.
+- SIGTERM to a fully started app quits cleanly (exit 0 in about 1 s, backend "Shutting down...", no process left), so logout works. SIGTERM in the first second, while `app://pgconsole/` is loading, leaves a blocking "pgconsole couldn't start: ERR_FAILED (-2)" box: `start().catch(fail)` treats the aborted load as a failed start. A `desktop-shell` fix, raised with the user, not done here.
 
 **Verification:** `pnpm desktop:pack:deb`; `dpkg-deb --info/--contents`; the `.desktop` file extracted with `dpkg-deb -x` into the scratchpad; vitest for the tag test
 

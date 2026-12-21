@@ -1,6 +1,7 @@
-// Desktop packages: an unpacked Linux app in release/linux-unpacked/ (pnpm desktop:pack)
-// and the Windows installer release/pgconsole-Setup-<version>.exe (pnpm desktop:pack:win,
-// built by .github/workflows/release-windows.yml). Not signed yet.
+// Desktop packages: an unpacked Linux app in release/linux-unpacked/ (pnpm desktop:pack),
+// the Debian/Ubuntu package release/pgconsole_<version>_amd64.deb (pnpm desktop:pack:deb)
+// and the Windows installer release/pgconsole-Setup-<version>.exe (pnpm desktop:pack:win).
+// The release workflow builds the last two. Not signed yet.
 const { dependencyClosure, serverExternals } = require('./scripts/runtime-packages.cjs')
 const { dependencies } = require('./package.json')
 
@@ -18,6 +19,9 @@ module.exports = {
   // The backend, the frontend it serves, and the Electron main process and preload.
   files: ['dist/**', '!dist/**/*.map', 'package.json', ...frontendOnly.map((name) => `!node_modules/${name}{,/**}`)],
   asar: true,
+  // The .deb's Homepage (and the Windows uninstall entry's link) is the fork, and its
+  // License is the repository's; package.json keeps upstream's fields for npm.
+  extraMetadata: { homepage: 'https://github.com/Dhruv-2911/pgconsole', license: 'Apache-2.0' },
   // No auto-update yet (release-autoupdate). Without this, electron-builder writes an
   // app-update.yml pointing at the upstream repository named in package.json.
   publish: null,
@@ -26,6 +30,14 @@ module.exports = {
     executableName: 'pgconsole',
     icon: 'build/icon.png',
     category: 'Development',
+  },
+  // Installs to /opt/pgconsole with /usr/bin/pgconsole, a menu entry, and electron-builder's
+  // AppArmor profile, which lets the sandbox start on Ubuntu 24.04.
+  deb: {
+    artifactName: 'pgconsole_${version}_amd64.${ext}',
+    maintainer: 'Dhruv Patel <107118562+Dhruv-2911@users.noreply.github.com>',
+    synopsis: 'Desktop app for PostgreSQL',
+    packageCategory: 'database',
   },
   win: {
     target: [{ target: 'nsis', arch: ['x64'] }],
