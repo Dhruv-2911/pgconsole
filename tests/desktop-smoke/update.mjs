@@ -168,6 +168,28 @@ function updatedAppPids() {
   }
 }
 
+// The installed version: the uninstall entry the installer writes when it is done, or dpkg's.
+function installedVersion() {
+  try {
+    if (isWindows) {
+      return execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command',
+        "(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' | Where-Object DisplayName -like 'pgconsole*').DisplayVersion",
+      ], { encoding: 'utf8' }).trim()
+    }
+    return execFileSync('dpkg-query', ['-W', '-f=${Version}', 'pgconsole'], { encoding: 'utf8' }).trim()
+  } catch {
+    return ''
+  }
+}
+
+// When the restarted app doesn't appear: the app's and the desktop shell's processes, with
+// their sessions, next to this test's own.
+function processReport() {
+  if (!isWindows) return execFileSync('ps', ['-eo', 'pid,ppid,args'], { encoding: 'utf8' }).split('\n').filter((l) => /pgconsole/.test(l)).join('\n')
+  return execFileSync('tasklist', ['/FO', 'CSV', '/NH'], { encoding: 'utf8' }).split(/\r?\n/)
+    .filter((l) => /pgconsole|explorer|setup|installer/i.test(l) || l.includes(`"${process.pid}"`)).join('\n')
+}
+
 let app
 let page
 const currentVersion = JSON.parse(await readFile(path.join(import.meta.dirname, '../../package.json'), 'utf8')).version
@@ -215,12 +237,22 @@ if (!args.install) {
     return `${message.message}; ${calls[0].split(' ')[0]}`
   })
 } else {
-  await check(`Install restarts the app as ${nextVersion}, with its servers`, async () => {
+  let old = new Set()
+  await check(`Install puts ${nextVersion} in place`, async () => {
     await Promise.race([app.waitForEvent('close'), sleep(180_000).then(() => { throw new Error('the app did not quit to install') })])
     app = undefined
-    // The old app's helper processes may still be exiting: wait for one that is new.
-    const old = new Set(updatedAppPids())
-    await until('the updated app to start', () => updatedAppPids().some((pid) => !old.has(pid)), 180_000)
+    // The old app's helper processes may still be exiting: the restarted app is a new pid.
+    old = new Set(updatedAppPids())
+    await until(`the installed version to be ${nextVersion}`, () => installedVersion() === nextVersion, 180_000)
+  })
+
+  await check(`Install restarts the app as ${nextVersion}, with its servers`, async () => {
+    try {
+      await until('the updated app to start', () => updatedAppPids().some((pid) => !old.has(pid)), 60_000)
+    } catch (err) {
+      console.log(`installed version: ${installedVersion() || 'none'}\n${processReport()}`)
+      throw err
+    }
     await sleep(5000)
     // It runs outside Playwright: stop it, then start it here to look inside.
     for (const pid of updatedAppPids()) {
