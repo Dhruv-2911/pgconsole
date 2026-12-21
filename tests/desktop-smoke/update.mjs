@@ -298,8 +298,12 @@ if (!args.install) {
     await sleep(5000)
     // It runs outside Playwright: stop it, then start it here to look inside.
     for (const pid of updatedAppPids()) {
-      if (isWindows) execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' })
-      else process.kill(pid, 'SIGTERM')
+      try {
+        if (isWindows) execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' })
+        else process.kill(pid, 'SIGTERM')
+      } catch {
+        // already gone: stopping the main process takes its helpers with it
+      }
     }
     await until('the updated app to stop', () => updatedAppPids().length === 0, 30_000)
     ;({ app, page } = await launch([]))
