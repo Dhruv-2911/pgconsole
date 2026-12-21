@@ -78,7 +78,7 @@ its own output folder). The script:
   next version with its servers.
 
 **Acceptance criteria:**
-- [ ] On today's app (Task 2 build) the script fails at the first check: no prompt at startup
+- [x] On today's app (Task 2 build) the script fails at the first check: no prompt at startup (1 of 4: only "a relaunch neither asks nor checks" passes, trivially; the next version `0.3.1` built into `release/next/` with the wrapper config; `app-update.yml` restored after the run)
 
 **Verification:** `pnpm desktop:pack:deb`; pack the next version with the wrapper config;
 `xvfb-run -a node tests/desktop-smoke/update.mjs --exe release/linux-unpacked/pgconsole --next <dir> --out <dir>`
