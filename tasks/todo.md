@@ -1,0 +1,130 @@
+# Tasks: connection-transfer
+
+Plan: [plan.md](plan.md). Spec: [SPEC-connection-transfer.md](../SPEC-connection-transfer.md).
+Status: **Approved 2026-12-21.**
+
+---
+
+## Task 1: The file format and passphrase encryption
+
+**Description:** `server/lib/settings/transfer.ts`, no I/O:
+- `writeServersFile(entries, { passwords?, passphrase? })` → the file text (spec "The
+  file"): format `pgconsole-servers`, version 1, `exported_at`, the entries with `ref`s,
+  and `passwords` only when given, encrypted with scrypt (N 2^17, r 8, p 1, 16-byte salt)
+  and AES-256-GCM (12-byte IV), the `servers` array as additional authenticated data.
+- `readServersFile(content, passphrase?)` → the entries, whether the file has passwords,
+  and the passwords when the passphrase is given. It refuses, with a clear message:
+  not JSON; another format or version (a `pgconsole.toml` gets a pointer to its import);
+  more than 1 MB or 1,000 servers; scrypt parameters above N 2^20, r 16, p 4; a malformed
+  entry; a wrong passphrase or any changed server, IV, tag or ciphertext ("The passphrase
+  is wrong, or the file was changed").
+
+**Acceptance criteria:**
+- [ ] Tests written first fail, then pass
+- [ ] Round trip with and without passwords; entries (SSL paths, databases, color) come back as written
+- [ ] A file without passwords has no `passwords` key
+- [ ] Every refusal above has a test, and the limits are checked before any key derivation
+
+**Verification:** `pnpm vitest run tests/settings-transfer.test.ts`
+
+**Dependencies:** None
+
+**Files:** `server/lib/settings/transfer.ts`, `tests/settings-transfer.test.ts`
+
+**Scope:** S
+
+---
+
+## Task 2: `ExportServers` and `ImportServers` RPCs
+
+**Description:**
+- **`proto/settings.proto`:** `ExportServers(server_ids, optional passphrase)` →
+  `content`, `filename`, `passwords_left_out` (server names);
+  `ImportServers(content, optional passphrase, dry_run)` → per server `name`, `host`,
+  `username`, `already_saved`; `has_passwords`; and the counts `servers_added`,
+  `servers_skipped`, `passwords_imported`. Then `pnpm gen`.
+- **`store.ts`:** `exportServerEntries(ids)` (entries plus decrypted passwords, unreadable
+  ones listed) and `addImportedServers(entries, passwords)` (one write; each new server
+  through `buildServer`; saved ones skipped).
+- **`settings-service.ts`:** the two handlers, with settings mode required and errors
+  mapped as the other RPCs do.
+
+**Acceptance criteria:**
+- [ ] Tests written first fail, then pass
+- [ ] Export of chosen servers; without a passphrase the file holds no password and no ciphertext from `settings.json` (criterion 1)
+- [ ] With a passphrase, the file imports into a second data folder with a different key, and the password decrypts there (criterion 2)
+- [ ] A wrong passphrase, a changed server, or an invalid entry imports nothing (criterion 3)
+- [ ] A dry run saves nothing; a saved server is unchanged by an import, and new ones arrive with their databases (criterion 4)
+- [ ] An unreadable stored password is left out and named
+
+**Verification:** `pnpm vitest run tests/settings-service.test.ts tests/settings-transfer.test.ts`; `pnpm gen`; `npx tsc -b`
+
+**Dependencies:** Task 1
+
+**Files:** `proto/settings.proto`, `server/lib/settings/store.ts`, `server/services/settings-service.ts`, `tests/settings-service.test.ts`
+
+**Scope:** M
+
+---
+
+## Checkpoint A: Backend
+- [ ] All Checkpoint A items in `plan.md`
+
+---
+
+## Task 3: Smoke-test round trip (red)
+
+**Description:** a check in `tests/desktop-smoke/smoke.mjs`, written against the spec's
+labels (**Export**, **Include passwords**, **Import**, the passphrase fields): export the
+smoke server with its password and a passphrase through the dialog (the save dialog
+replaced by a fixed path via `will-download`), check the file holds no plain password,
+delete the server, import the file with the passphrase, read the new `connectionId`, and
+run the query on it.
+
+**Acceptance criteria:**
+- [ ] On today's packaged app the check fails (no Export button), and only that check
+
+**Verification:** `pnpm desktop:pack`; the smoke test under `xvfb-run`
+
+**Dependencies:** Task 2
+
+**Files:** `tests/desktop-smoke/smoke.mjs`
+
+**Scope:** S
+
+---
+
+## Task 4: Export and Import dialogs; CI dry run
+
+**Description:**
+- **`src/hooks/useSettings.ts`:** `useExportServers`, `useImportServers` (refreshes the
+  server list and connections after an import).
+- **`ExportServersDialog.tsx`:** the servers with checkboxes (all ticked); **Include
+  passwords** off by default; when on, passphrase and confirmation (at least 8 characters,
+  equal) and the note that a lost passphrase can't be recovered; **Export** downloads
+  `pgconsole-servers-<date>.json` and names any server whose password was left out.
+- **`ImportServersDialog.tsx`:** choose a file → dry run → the servers listed, saved ones
+  marked → the passphrase field when the file has passwords, with **Import without
+  passwords** → the summary.
+- **`ServersSection.tsx`:** **Export** (with servers) and **Import**; **`EmptyState.tsx`:**
+  **Import servers**.
+
+**Acceptance criteria:**
+- [ ] Task 3's smoke check passes here on `release/linux-unpacked`, with all other checks
+- [ ] In the packaged app, Export shows Electron's save dialog (no stub) and the saved file is the export
+- [ ] Both dialogs work end to end in the packaged app; screenshots look right
+- [ ] Wrong passphrase, mismatched confirmation and a non-pgconsole file each show a clear message
+- [ ] The CI dry run is green on Linux and Windows with the new check
+
+**Verification:** `pnpm desktop:pack`; the smoke test and a Playwright probe under `xvfb-run` with screenshots; `npx tsc -b`; lint; the Actions run
+
+**Dependencies:** Task 3
+
+**Files:** `src/hooks/useSettings.ts`, `src/components/settings/ExportServersDialog.tsx`, `src/components/settings/ImportServersDialog.tsx`, `src/components/settings/ServersSection.tsx`, `src/components/settings/EmptyState.tsx`
+
+**Scope:** M
+
+---
+
+## Checkpoint B: Complete
+- [ ] All Checkpoint B items in `plan.md`
