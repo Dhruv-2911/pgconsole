@@ -170,6 +170,16 @@ function updatedAppPids() {
   }
 }
 
+// Windows: the command line of the app's main process that Playwright didn't start (it adds
+// --remote-debugging-port), i.e. the one the installer started. A new pid proves nothing there:
+// the installer inherits the app's output pipes, so Playwright reports the old app closed only
+// when the installer exits, after the restart.
+function startedByInstaller() {
+  return execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command',
+    `Get-CimInstance Win32_Process -Filter "Name='${path.basename(args.exe)}'" | ForEach-Object { $_.CommandLine }`,
+  ], { encoding: 'utf8' }).split(/\r?\n/).find((line) => line.trim() && !line.includes('--type=') && !line.includes('--remote-debugging-port'))
+}
+
 // The installed version: the uninstall entry the installer writes when it is done, or dpkg's.
 function installedVersion() {
   try {
@@ -270,14 +280,17 @@ if (!args.install) {
   await check(`Install puts ${nextVersion} in place`, async () => {
     await Promise.race([app.waitForEvent('close'), sleep(180_000).then(() => { throw new Error('the app did not quit to install') })])
     app = undefined
-    // The old app's helper processes may still be exiting: the restarted app is a new pid.
+    // Linux: the old app's helper processes may still be exiting; the restarted app is a new pid.
     old = new Set(updatedAppPids())
     await until(`the installed version to be ${nextVersion}`, () => installedVersion() === nextVersion, 180_000)
   })
 
   await check(`Install restarts the app as ${nextVersion}, with its servers`, async () => {
+    let started = ''
     try {
-      await until('the updated app to start', () => updatedAppPids().some((pid) => !old.has(pid)), 60_000)
+      const restarted = isWindows ? startedByInstaller : () => updatedAppPids().some((pid) => !old.has(pid))
+      await until('the updated app to start', restarted, 60_000)
+      if (isWindows) started = startedByInstaller()?.trim() ?? ''
     } catch (err) {
       console.log(`installed version: ${installedVersion() || 'none'}\n${processReport()}`)
       throw err
@@ -294,7 +307,7 @@ if (!args.install) {
     expect(version === nextVersion, `the app is ${version}`)
     const { servers } = await rpc(page, 'ListServers', {})
     expect(servers.some((s) => s.name === 'kept through the update'), 'the saved server is gone')
-    return `${currentVersion} → ${version}`
+    return `${currentVersion} → ${version}${started ? `; the installer started ${started}` : ''}`
   })
 }
 
