@@ -231,7 +231,7 @@ mean writing a throwaway window)
 ---
 
 ## Checkpoint B: Desktop behavior
-- [ ] All Checkpoint B items in `plan.md`
+- [x] All Checkpoint B items in `plan.md`
 - [ ] **Human review before Checkpoint C**
 
 ---

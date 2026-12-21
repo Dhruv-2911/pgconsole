@@ -131,8 +131,15 @@ Every task leaves the browser version, TOML mode and demo mode unchanged.
   - Full vitest 35 files / 795 tests, `tsc -b`, strict check and eslint on `desktop/` and the desktop tests pass.
 
 ### Checkpoint B: Desktop behavior
-- [ ] Spec criteria 1–9 pass end to end on the run from source, with screenshots
-- [ ] Full checks as in Checkpoint A
+- [x] Spec criteria 1–9 pass end to end on the run from source, with screenshots
+  - 2026-12-21, on the Task 6 build, under `xvfb-run`:
+    - **1:** one window, titled pgconsole, at `app://pgconsole/`, showing the first-run screen. A server was added and queried (3 rows). The AI chat used an OpenAI-compatible provider: a local stand-in endpoint with a fake key, so nothing left the machine. Its model list came from the endpoint, the chat answered with SQL, and the SQL ran. Screenshots: first run, AI provider dialog, Settings, query, chat.
+    - **2:** the backend listens only on `127.0.0.1`. `/`, `/index.html`, `/api/setting` and an RPC all return 403 without the token, and the port changed on relaunch.
+    - **3:** rerun of the Task 3 check. Without a keyring: `secret.key` plus the warning. With GNOME Keyring: migrated to `secret.key.os` only, and the old password still works. An unreadable wrapped key is moved aside and the server dialog asks for the password again.
+    - **4–8:** Task 4, 5 and 6 checks, rerun on `app://pgconsole`. The packaged-app part of 7 (no developer tools) is unit-tested here and checked on the package in Task 7.
+    - **9:** `backend.log` and `backend.old.log` contain no data key, saved password, API key or token-shaped string, and `settings.json` keeps both secrets encrypted.
+- [x] Full checks as in Checkpoint A
+  - Vitest 35 files / 795 tests, `pnpm build` (via `build:desktop`), `pnpm test:api`, `tsc -b`, strict check, and eslint on the touched files all pass.
 
 ### Phase 3: Packaging
 - [ ] Task 7: Unpacked Linux package (`pnpm desktop:pack`), app icon, `CLAUDE.md` update
