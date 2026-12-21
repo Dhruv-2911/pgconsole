@@ -83,9 +83,9 @@ throwaway `pgc-test` passwords only.
   for test runs only).
 
 **Acceptance criteria:**
-- [ ] Under `xvfb-run`, `pnpm desktop` with an empty data folder shows the first-run screen in an Electron window; the `pgc-test` server can be added, its databases appear, and a query runs
-- [ ] The backend listens only on `127.0.0.1` at a port that differs between launches; `curl` without the token gets 403; the app's own requests work
-- [ ] Closing the window leaves no backend process; `backend.log` exists and contains no token, key or password
+- [x] Under `xvfb-run`, `pnpm desktop` with an empty data folder shows the first-run screen in an Electron window; the `pgc-test` server can be added, its databases appear, and a query runs
+- [x] The backend listens only on `127.0.0.1` at a port that differs between launches; `curl` without the token gets 403; the app's own requests work
+- [x] Closing the window leaves no backend process; `backend.log` exists and contains no token, key or password
 
 **Verification:** standard checks; `pnpm build:desktop`; the `xvfb-run` Playwright flow; `ss -ltnp` and `ps` checks after quit
 

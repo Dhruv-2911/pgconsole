@@ -59,7 +59,14 @@ Every task leaves the browser version, TOML mode and demo mode unchanged.
     - **Secrets:** a saved password decrypts with the key the app sent; `settings.json` keeps `"cipher": "keyfile"`, and no `secret.key` is created.
     - **Output and shutdown:** the output holds no token, key or password. SIGTERM exits 0.
     - **Regression:** full suite 31 files / 746 tests, `pnpm build` and `pnpm test:api` pass. Strict check and lint are clean.
-- [ ] Task 2: First window: Electron runs the backend in a utility process and shows the app, with the token on every request
+- [x] Task 2: First window: Electron runs the backend in a utility process and shows the app, with the token on every request
+  - 2026-12-21, Playwright `_electron` under `xvfb-run` with a temp data folder and `pgc-test`:
+    - **First run:** the window is titled "pgconsole" and shows "No servers yet". The server was added from that screen ("3 databases found"), and a query on `app_one` returned the 3 rows.
+    - **Network:** the only listener is `127.0.0.1:<port>`, and the port differs between launches. Requests without the token get 403 for both `/api/setting` and `/`.
+    - **Close and restart:** after closing, no backend process is left and the port is closed. The second launch still has the server.
+    - **Logs:** `backend.log` (20 lines) contains no password, key or token header.
+    - **Checks:** `tsc -b` now covers `desktop/` (shown with a planted error); `pnpm build:desktop` and lint pass.
+  - **Sandbox finding:** the utility-process spike worked first time. Electron runs with its sandbox inside this session (the renderer has seccomp mode 2 and its own user and PID namespaces), because processes started from VS Code inherit its `vscode` AppArmor profile, which allows user namespaces. Started outside VS Code (via `systemd-run --user`), Electron aborts: "SUID sandbox helper … not configured correctly". So the AppArmor profile (decision 1) is needed to run the app normally on this machine. The profile is ready for the user to install; it parses with `apparmor_parser -Q -K -T`.
 
 ### Checkpoint A: First window
 - [ ] Under `xvfb-run`, `pnpm desktop` shows the first-run screen; the `pgc-test` server can be added and queried
