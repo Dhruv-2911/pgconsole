@@ -267,4 +267,4 @@ mean writing a throwaway window)
 ---
 
 ## Checkpoint C: Complete
-- [ ] All Checkpoint C items in `plan.md`
+- [x] All Checkpoint C items in `plan.md`

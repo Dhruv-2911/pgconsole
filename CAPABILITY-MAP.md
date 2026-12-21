@@ -44,7 +44,7 @@ Each module gets a `SPEC-<module-id>.md` next to this file. This table is the in
 | `settings-store` | [SPEC-settings-store.md](SPEC-settings-store.md) | Implemented 2026-12-18 on `feat/desktop-settings` (624 tests pass); pushed, review pending |
 | `server-connections` | [SPEC-server-connections.md](SPEC-server-connections.md) | Implemented 2026-12-18 on `feat/desktop-settings` (675 tests pass); pushed |
 | `ai-provider-settings` | [SPEC-ai-provider-settings.md](SPEC-ai-provider-settings.md) | Implemented 2026-12-21 on `feat/desktop-settings` (727 tests pass); pushed |
-| `desktop-shell` | [SPEC-desktop-shell.md](SPEC-desktop-shell.md) | Implemented 2026-12-21 on `feat/desktop-settings` (795 tests pass) |
+| `desktop-shell` | [SPEC-desktop-shell.md](SPEC-desktop-shell.md) | Implemented 2026-12-21 on `feat/desktop-settings` (795 tests pass); pushed |
 | `release-windows` | — | Not started |
 | `release-linux` | — | Not started |
 | `release-autoupdate` | — | Not started |

@@ -165,8 +165,8 @@ Every task leaves the browser version, TOML mode and demo mode unchanged.
   - 1–9: Checkpoint B, on the run from source. 1, 2, 7 (no developer tools), 8 and 9 again on the package (Task 7).
   - 10: `pnpm desktop:pack` → `release/linux-unpacked/pgconsole` meets 1, 2 and 8 (Task 7), and starts outside VS Code under the AppArmor profile with the renderer sandboxed.
   - 11: TOML mode through `pnpm test:api`. Demo mode in Chrome: banner, a query, and Settings showing "managed by pgconsole.toml". Browser settings mode in Chrome: first run, a server added and queried, Ctrl+, does nothing, `window.pgconsoleDesktop` undefined. No page errors in either. Vitest 35 files / 795 tests, `pnpm build`, `tsc -b`, the strict check, and eslint on all 21 files this module touched pass.
-- [ ] Full checks; `CAPABILITY-MAP.md` updated; push to `origin/feat/desktop-settings`
-  - Full checks pass and the map is updated. The push waits for the user's go-ahead.
+- [x] Full checks; `CAPABILITY-MAP.md` updated; push to `origin/feat/desktop-settings`
+  - Full checks pass and the map is updated. Pushed 2026-12-21 at the user's request.
 
 ## Parallelization
 
