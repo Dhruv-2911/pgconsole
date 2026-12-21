@@ -123,7 +123,9 @@ async function writeAppFile(file, content) {
 }
 const originalFeed = await readFile(feedFile, 'utf8')
 const cacheDirName = /^updaterCacheDirName: (.+)$/m.exec(originalFeed)?.[1]
-await writeAppFile(feedFile, `provider: generic\nurl: http://127.0.0.1:${feed.address().port}/\n${cacheDirName ? `updaterCacheDirName: ${cacheDirName}\n` : ''}`)
+const pointFeedAt = (url) => writeAppFile(feedFile, `provider: generic\nurl: ${url}\n${cacheDirName ? `updaterCacheDirName: ${cacheDirName}\n` : ''}`)
+const feedUrl = `http://127.0.0.1:${feed.address().port}/`
+await pointFeedAt(feedUrl)
 
 // Launch with the message boxes replaced: each one is recorded and answered with the next
 // label in `answers`. With no answer left it stays open, so nothing is clicked by mistake.
@@ -194,6 +196,33 @@ let app
 let page
 const currentVersion = JSON.parse(await readFile(path.join(import.meta.dirname, '../../package.json'), 'utf8')).version
 
+const updatesFile = path.join(dataDir, 'updates.json')
+const savedSetting = async () => JSON.parse(await readFile(updatesFile, 'utf8').catch(() => '{}')).checkAtStartup
+
+await check('offline, startup shows nothing and the app works', async () => {
+  await pointFeedAt('http://127.0.0.1:1/') // nothing listens on port 1
+  ;({ app, page } = await launch([]))
+  const log = path.join(dataDir, 'logs', 'updater.log')
+  await until('the startup check to fail', async () => /the check failed/.test(await readFile(log, 'utf8').catch(() => '')), 30_000)
+  expect((await boxes(app)).length === 0, `a box appeared: ${(await boxes(app))[0]?.message}`)
+  const answer = await rpc(page, 'ListServers', {})
+  expect(!answer.code, `the app answers ${JSON.stringify(answer)}`)
+})
+
+await check('with Check for Updates at Startup off, a relaunch makes no request', async () => {
+  await clickMenu(app, 'Help', 'Check for Updates at Startup')
+  await until('the setting to be saved off', async () => (await savedSetting()) === false)
+  await app.close()
+  await pointFeedAt(feedUrl)
+  ;({ app, page } = await launch([]))
+  await sleep(10_000)
+  expect((await boxes(app)).length === 0, `a box appeared: ${(await boxes(app))[0]?.message}`)
+  expect(requests.length === 0, `the app checked: ${requests.join(', ')}`)
+  await clickMenu(app, 'Help', 'Check for Updates at Startup')
+  await until('the setting to be saved on', async () => (await savedSetting()) === true)
+  await app.close()
+})
+
 await check('a newer version is offered at startup, and nothing downloads before Install', async () => {
   ;({ app, page } = await launch(['Remind me later']))
   // Saved without a reachable database (port 1): only to see it kept after the update.
@@ -204,7 +233,7 @@ await check('a newer version is offered at startup, and nothing downloads before
   expect(box.buttons.join() === 'Install,Remind me later', `buttons: ${box.buttons.join(', ')}`)
   await sleep(1000)
   expect(requests.length > 0 && requests.every((r) => r === channelFile), `requests: ${requests.join(', ')}`)
-  const state = JSON.parse(await readFile(path.join(dataDir, 'updates.json'), 'utf8'))
+  const state = JSON.parse(await readFile(updatesFile, 'utf8'))
   expect(Date.parse(state.remindAfter) - Date.now() > 6.9 * DAY, `remindAfter is ${state.remindAfter}`)
   return box.detail
 })
