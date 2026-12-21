@@ -167,7 +167,7 @@ publish it. Then an installed `0.3.0` checks the real feed: **Check for Updatesâ
 it is the latest version.
 
 **Acceptance criteria:**
-- [ ] The draft holds every file above, and the update files' SHA-512s match the packages
+- [x] The draft holds every file above, and the update files' SHA-512s match the packages: tag `v0.3.0` (annotated, `4c7a071`) â†’ run 50805252674 green (update test 7 of 7 on both, smoke 19/19, vitest 857, `check-deb.sh` on all three images). Draft "pgconsole 0.3.0": `pgconsole-Setup-0.3.0.exe`, its `.blockmap` and `.sha256`, `pgconsole_0.3.0_amd64.deb` and its `.sha256`, `latest.yml`, `latest-linux.yml`; downloaded again, both SHA-512s and sizes match and `sha256sum -c` passes. Not offered while a draft: without a token, `github.com/Dhruv-2911/pgconsole/releases/latest` (what electron-updater asks for the tag) answers `v0.2.0`, and the draft's `latest.yml` is 404 (the public `releases.atom` lists the bare tag `v0.3.0`, which the updater doesn't use for a stable version)
 - [ ] After you publish: the real-feed check from an installed `0.3.0` says it is the latest version
 
 **Verification:** the tag run; `gh release view`; the packaged app against the real feed
