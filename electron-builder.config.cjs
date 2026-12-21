@@ -38,6 +38,13 @@ module.exports = {
     maintainer: 'Dhruv Patel <107118562+Dhruv-2911@users.noreply.github.com>',
     synopsis: 'Desktop app for PostgreSQL',
     packageCategory: 'database',
+    // electron-builder's default list, plus the two libraries the Electron binary links that
+    // it leaves out (found by tests/desktop-smoke/check-deb.sh). Ubuntu 24.04 renamed
+    // libasound2 to libasound2t64.
+    depends: [
+      'libgtk-3-0', 'libnotify4', 'libnss3', 'libxss1', 'libxtst6', 'xdg-utils', 'libatspi2.0-0', 'libuuid1', 'libsecret-1-0',
+      'libgbm1', 'libasound2t64 | libasound2',
+    ],
   },
   win: {
     target: [{ target: 'nsis', arch: ['x64'] }],

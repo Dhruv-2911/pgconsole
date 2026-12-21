@@ -52,9 +52,11 @@ Status: **Approved 2026-12-21.**
   `t64` name as an alternative where Ubuntu 24.04 renamed the package.
 
 **Acceptance criteria:**
-- [ ] With the default dependencies the script fails and names the missing libraries
-- [ ] With the final list it passes on all three systems
-- [ ] `dpkg-deb --info` shows the final `Depends` line
+- [x] With the default dependencies the script fails and names the missing libraries: `libasound.so.2` and `libgbm.so.1` on all three (`libcups.so.2` comes with GTK)
+- [x] With the final list it passes on all three systems (8 min here, mostly apt downloads)
+- [x] `dpkg-deb --info` shows the final `Depends` line: the default list plus `libgbm1, libasound2t64 | libasound2`
+
+The script pulls an image only when it isn't already local; a Docker Hub timeout had failed a run on images pulled minutes before.
 
 **Verification:** the script, run locally with Docker (red, then green)
 
