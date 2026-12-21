@@ -198,9 +198,14 @@ mean writing a throwaway window)
 
 ---
 
-## Task 6: Backend lifecycle
+## Task 6: Fixed window origin and backend lifecycle
 
 **Description:**
+- **Window origin** (spec decision 5): register `app` as a standard, secure scheme with
+  fetch support, and serve `app://pgconsole/` by forwarding each request to the current
+  backend with the token header. The window loads `app://pgconsole/`; the
+  `session.webRequest` header injection goes. The navigation rule compares scheme and
+  host.
 - **Quit:** send SIGTERM to the backend, kill it after 3 s, then exit.
 - **Crash:** when the backend exits unexpectedly, show a dialog: "pgconsole's backend
   stopped", with **Restart**, **Open Logs Folder** and **Quit**. Restart forks a new
@@ -210,17 +215,18 @@ mean writing a throwaway window)
   quits.
 
 **Acceptance criteria:**
-- [ ] Quit from the menu or the window leaves no backend process, and the port is closed within 3 s
-- [ ] Killing the backend shows the dialog (stubbed `dialog.showMessageBox` in the test); Restart brings the app back on a new port, with editor tabs kept and the old token refused
-- [ ] A backend that never sends `ready` (a broken data folder) gives the error dialog and exits
+- [x] Editor tabs survive a relaunch; queries (including streaming and Cancel), Settings and the AI chat work through `app://pgconsole`; the page can't learn the port or token (AI chat calls are ordinary RPCs, like Settings; checked end to end with a provider at Checkpoint B)
+- [x] Quit from the menu or the window leaves no backend process, and the port is closed within 3 s
+- [x] Killing the backend shows the dialog (stubbed `dialog.showMessageBox` in the test); Restart brings the app back on a new port, with editor tabs kept and the old token refused
+- [x] A backend that never sends `ready` (a broken data folder) gives the error dialog and exits
 
 **Verification:** standard checks; `xvfb-run` flow with `ps` and `ss` checks
 
 **Dependencies:** Task 2
 
-**Files:** `desktop/backend.ts`, `desktop/main.ts`
+**Files:** `desktop/app-protocol.ts`, `desktop/navigation.ts`, `desktop/window.ts`, `desktop/backend.ts`, `desktop/main.ts`, tests
 
-**Scope:** S
+**Scope:** M
 
 ---
 

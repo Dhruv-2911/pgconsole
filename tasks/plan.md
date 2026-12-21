@@ -109,7 +109,26 @@ Every task leaves the browser version, TOML mode and demo mode unchanged.
   - Zoom In's own shortcut is Ctrl+Plus, which is Ctrl+Shift+= on a US keyboard. A hidden second Zoom In item adds Ctrl+= as browsers do; it doesn't show in the menu.
   - **Browser build** (Chrome headless, settings mode): `window.pgconsoleDesktop` is undefined, Ctrl+, does nothing, the header's Settings button still works, and there are no page errors.
   - Full vitest 34 files / 788 tests, `tsc -b`, strict check and eslint on the changed files pass.
-- [ ] Task 6: Backend lifecycle: clean quit, crash dialog with Restart
+- [x] Task 6: Fixed window origin (`app://pgconsole`, spec decision 5), then the backend lifecycle: clean quit, crash dialog with Restart
+  - 2026-12-21: `tests/desktop-app-protocol.test.ts` (7 tests) and the new `app://` navigation cases failed first, then passed.
+  - **Found on the way:** `net.fetch` refuses the `Sec-Fetch-*` headers on the page's `crossorigin` script and style requests (`ERR_INVALID_ARGUMENT`), and an `Origin` header makes the request cross-origin (`ERR_FAILED`). The forwarder drops both; a unit test covers it.
+  - End to end under `xvfb-run`:
+    - **Origin:** the window is at `app://pgconsole/`. Adding a server, queries, Settings, the clipboard and CSV export work through it.
+    - **Streaming:** a long query showed its PID while running, and Cancel stopped it (`pg_stat_activity` then had no `pg_sleep`).
+    - **Port and token:** every page request goes to `app://pgconsole` except Google Fonts (below), and the page's HTML never contains the port. The backend refuses requests without the token (403), and the page can't fetch another `app://` host.
+    - **Relaunch:** a saved editor tab came back after a relaunch.
+    - **Quit:** File → Quit exited at once, leaving no backend process and no listener on the port.
+    - **Crash:** `kill -9` on the backend showed "pgconsole's backend stopped" over the window. Open Logs Folder opened `<data>/logs` and showed the dialog again; Restart gave a new pid and port. The old port refuses connections, and the new one refuses requests without the right token (403). The window reloaded on the same origin with the editor tab kept, and queries work. The crashed run's log is kept as `backend.old.log`.
+    - **Frozen backend:** with the backend stopped by `SIGSTOP`, closing the window exited the app after 2.1 s, with the backend gone and the port closed. Chromium kills a child that ignores SIGTERM after 2 s (Linux and macOS); on Windows `kill()` ends it at once. The 3 s timer stays as a fallback against a hang.
+    - **Startup failures,** through a test wrapper that prints the error box:
+      - a `secret.key` that isn't 32 bytes → "secret.key doesn't hold a 32-byte key";
+      - `settings.json` as a folder → "The backend exited during startup (code 1)", naming the log, which says `EISDIR`;
+      - a backend whose `ready` is dropped → "The backend didn't start within 20 s" after 20.3 s, naming the log.
+
+      Each exited with no process left. Only the backend errors point to the log.
+  - Task 4 and Task 5 end-to-end checks rerun on `app://pgconsole`: all as before.
+  - **Pre-existing, not changed:** `index.html` loads three Google Fonts stylesheets from fonts.googleapis.com, so the app contacts Google at each launch and falls back to system fonts offline. The browser version does the same.
+  - Full vitest 35 files / 795 tests, `tsc -b`, strict check and eslint on `desktop/` and the desktop tests pass.
 
 ### Checkpoint B: Desktop behavior
 - [ ] Spec criteria 1–9 pass end to end on the run from source, with screenshots
@@ -144,6 +163,12 @@ needs the handshake. Tasks 3–6 all edit `desktop/main.ts`, so they run in sequ
 1. **Electron's sandbox on this Ubuntu 24.04 machine: option A,** an AppArmor profile
    for this repo's Electron binary and the packaged build, installed by the user with
    `sudo`. Tests run with the sandbox on.
+2. **Window origin (found before Task 6):** the window loads `app://pgconsole`, and the
+   main process forwards each request to the backend with the token (spec decision 5,
+   following Beekeeper Studio). With the backend's random port as the origin,
+   localStorage, and with it the editor tabs, was lost on every launch. This replaces
+   the `session.webRequest` header injection from Task 2, and the navigation rule now
+   compares scheme and host, since Node's `URL` gives `app://` URLs a `"null"` origin.
 
 ## Open Questions (resolved)
 

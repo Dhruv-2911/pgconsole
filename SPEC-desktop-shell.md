@@ -84,8 +84,9 @@ Electron main ─── utilityProcess.fork(dist/server.mjs --desktop --data-dir
   │                 │               backend → main  { ready: port }
   │                 └─ Express on 127.0.0.1:<random port>, settings mode
   │
-  └─ BrowserWindow (sandboxed) ── http://127.0.0.1:<port>/
-                                   every request gets X-Pgconsole-Desktop-Token
+  └─ BrowserWindow (sandboxed) ── app://pgconsole/
+                                   main forwards each request to http://127.0.0.1:<port>,
+                                   adding X-Pgconsole-Desktop-Token
 ```
 
 - **Why a separate process:** queries, SQL parsing and result streaming run outside the
@@ -101,10 +102,12 @@ Electron main ─── utilityProcess.fork(dist/server.mjs --desktop --data-dir
      environment, where other processes could read them.
   6. Wait for `ready` (port). After 20 s without it, show an error dialog that names
      the log file, and quit.
-  7. Add the token header to every request for `http://127.0.0.1:<port>/*`
-     (`session.webRequest.onBeforeSendHeaders`).
-  8. Open the window at its saved size and position and load the backend's URL. Show it
-     when the first paint is ready.
+  7. Serve `app://pgconsole/` by forwarding each request to `http://127.0.0.1:<port>`
+     with the token header (`protocol.handle` and `net.fetch`). `app` is registered
+     before `ready` as a standard, secure scheme with fetch support. The page never sees
+     the port or the token.
+  8. Open the window at its saved size and position and load `app://pgconsole/`. Show
+     it when the first paint is ready.
 
 ### Backend changes (`server/`)
 
@@ -161,7 +164,7 @@ DPAPI on Windows, the keyring (libsecret / KWallet) on Linux.
   - The preload exposes one function, `window.pgconsoleDesktop.onOpenSettings(cb)`, and
     nothing else.
 - **Navigation:**
-  - The window can only show pages from the backend's origin.
+  - The window can only show pages from `app://pgconsole`.
   - `http(s)` links that leave it (docs, `target="_blank"`) open in the OS browser.
   - Every other scheme and every new window is refused.
 - **Permissions:** only clipboard writes are allowed. Camera, notifications, location
@@ -178,8 +181,9 @@ DPAPI on Windows, the keyring (libsecret / KWallet) on Linux.
   behind.
 - **Backend exits unexpectedly:** a dialog says "pgconsole's backend stopped", with
   **Restart**, **Open Logs Folder** and **Quit**. Restart forks a new backend (new port
-  and token) and reloads the window. Editor tabs survive because they are kept in
-  localStorage.
+  and token), points `app://pgconsole` at it and reloads the window. The page's origin
+  doesn't change, so editor tabs, layout and the AI chat choice (kept in localStorage)
+  survive, as they do across launches.
 
 ## Tech Stack
 
@@ -206,10 +210,12 @@ unchanged.
 
 ```
 desktop/
-  main.ts            startup, single instance, lifecycle
-  backend.ts         fork the backend, init/ready handshake, logs, crash dialog
+  main.ts            startup, single instance, lifecycle, crash dialog
+  backend.ts         fork the backend, init/ready handshake, logs
+  app-protocol.ts    app://pgconsole → the backend, with the token
   data-key.ts        load/create/wrap the settings key (safeStorage injected)
   window.ts          window creation, navigation and permission rules
+  navigation.ts      where a URL may go: the app, the OS browser, or nowhere
   window-state.ts    save/restore bounds, clamp to displays
   menu.ts            native menus
   preload.ts         window.pgconsoleDesktop.onOpenSettings
@@ -303,7 +309,8 @@ export async function loadDataKey(dir: string, os: OsEncryption): Promise<DataKe
    - An unreadable wrapped key leads to "can't be read" secrets, not a crash.
 4. **Single instance:** a second launch brings the existing window forward and exits.
 5. **Persistence:** data lives in `userData`; window size, position and maximized state
-   are restored on a visible display.
+   are restored on a visible display. Editor tabs survive a relaunch and a backend
+   restart.
 6. **Navigation:** external `http(s)` links open in the OS browser. The window can't
    navigate away from the app, and other schemes and new windows are refused.
 7. **Menus:**
@@ -330,3 +337,9 @@ export async function loadDataKey(dir: string, os: OsEncryption): Promise<DataKe
 3. **Windows testing:** no Windows PC; `release-windows` tests on a GitHub Actions
    Windows runner.
 4. **Developer tools:** hidden in the packaged app; available only from source.
+5. **Window origin** (added during Task 6): the window loads `app://pgconsole`, not
+   `http://127.0.0.1:<port>`, following Beekeeper Studio, which serves its window from
+   an `app://` scheme. localStorage belongs to an origin, and the origin includes the
+   port. With a new random port each launch, editor tabs, layout and the AI chat choice
+   were lost on every launch (checked: a saved tab was gone after relaunch). The fixed
+   origin keeps them, and the port and token no longer reach the page.

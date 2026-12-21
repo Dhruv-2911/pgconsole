@@ -6,6 +6,7 @@ import path from 'path'
 export interface Backend {
   child: UtilityProcess
   origin: string // http://127.0.0.1:<port>
+  token: string
 }
 
 interface StartOptions {
@@ -36,7 +37,7 @@ export async function startBackend({ serverPath, dataDir, dataKey, token, logFil
   const port = await new Promise<number>((resolve, reject) => {
     const timer = setTimeout(() => {
       child.kill()
-      reject(new Error(`The backend didn't start within ${READY_TIMEOUT_MS / 1000} s`))
+      reject(new Error(`The backend didn't start within ${READY_TIMEOUT_MS / 1000} s.\n\nDetails are in ${logFile}`))
     }, READY_TIMEOUT_MS)
     child.on('message', (message: { type?: string; port?: number }) => {
       if (message?.type === 'ready' && typeof message.port === 'number') {
@@ -46,10 +47,10 @@ export async function startBackend({ serverPath, dataDir, dataKey, token, logFil
     })
     child.once('exit', (code) => {
       clearTimeout(timer)
-      reject(new Error(`The backend exited during startup (code ${code})`))
+      reject(new Error(`The backend exited during startup (code ${code}).\n\nDetails are in ${logFile}`))
     })
   })
-  return { child, origin: `http://127.0.0.1:${port}` }
+  return { child, origin: `http://127.0.0.1:${port}`, token }
 }
 
 // One log per run; the previous run's is kept as backend.old.log.

@@ -5,17 +5,17 @@ import { describe, it, expect } from 'vitest'
 import { navigationDecision } from '../desktop/navigation'
 import { restoreWindowState, loadWindowState, saveWindowState, type Bounds } from '../desktop/window-state'
 
-const APP = 'http://127.0.0.1:41234'
+const APP = 'app://pgconsole'
 
 describe('navigationDecision', () => {
   it.each([
     [`${APP}/`, 'app'],
     [`${APP}/settings?connectionId=a%2Fb`, 'app'],
+    ['APP://PGCONSOLE/settings', 'app'], // scheme and host are case-insensitive
+    ['app://other/', 'deny'], // the same scheme, another host
     ['https://docs.pgconsole.com/configuration/config', 'external'],
     ['http://example.com/', 'external'],
-    ['http://127.0.0.1:9999/', 'external'], // another local port is not the app
-    ['http://localhost:41234/', 'external'], // same port, different origin
-    ['https://127.0.0.1:41234/', 'external'],
+    ['http://127.0.0.1:41234/', 'external'], // the backend itself is not the app's origin
     ['file:///etc/passwd', 'deny'],
     ['javascript:alert(1)', 'deny'],
     ['data:text/html,<p>x</p>', 'deny'],

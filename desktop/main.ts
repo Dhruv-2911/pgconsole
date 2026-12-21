@@ -1,9 +1,9 @@
-import { app, dialog, Menu, safeStorage, session, shell, type BrowserWindow } from 'electron'
+import { app, dialog, Menu, net, protocol, safeStorage, shell, type BrowserWindow, type MessageBoxOptions } from 'electron'
 import { randomBytes } from 'crypto'
 import { mkdir } from 'fs/promises'
 import path from 'path'
 import { APP_DIR_NAME } from '../server/lib/settings/data-dir'
-import { DESKTOP_TOKEN_HEADER } from '../server/lib/settings/token-gate'
+import { APP_ORIGIN, APP_SCHEME, forwardToBackend } from './app-protocol'
 import { startBackend, type Backend } from './backend'
 import { loadDataKey, type OsEncryption } from './data-key'
 import { menuTemplate, OPEN_SETTINGS_CHANNEL } from './menu'
@@ -13,7 +13,13 @@ import { createMainWindow, restrictPermissions } from './window'
 const dataDir = process.env.PGCONSOLE_DESKTOP_DATA_DIR || path.join(app.getPath('appData'), APP_DIR_NAME)
 app.setPath('userData', dataDir)
 const logFile = path.join(dataDir, 'logs', 'backend.log')
+const logsDir = path.dirname(logFile)
 const DOCS_URL = 'https://docs.pgconsole.com'
+const QUIT_TIMEOUT_MS = 3_000
+
+// The window's origin, registered before the app is ready: standard (relative URLs and
+// localStorage work), secure (the clipboard API works) and reachable with fetch (ConnectRPC).
+protocol.registerSchemesAsPrivileged([{ scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }])
 
 let backend: Backend | undefined
 let mainWindow: BrowserWindow | undefined
@@ -27,46 +33,84 @@ const osEncryption: OsEncryption = {
   decrypt: (data) => safeStorage.decryptStringAsync(data),
 }
 
+function showMessage(options: MessageBoxOptions) {
+  return mainWindow ? dialog.showMessageBox(mainWindow, options) : dialog.showMessageBox(options)
+}
+
 function showAbout(): void {
-  const options = {
-    type: 'info' as const,
+  void showMessage({
+    type: 'info',
     title: 'About pgconsole',
     message: `pgconsole ${app.getVersion()}`,
     detail: `Electron ${process.versions.electron}\nChromium ${process.versions.chrome}\nNode ${process.versions.node}`,
+  })
+}
+
+// Backend errors name the log file themselves; the data key's errors explain themselves.
+function fail(err: Error): void {
+  dialog.showErrorBox("pgconsole couldn't start", err.message)
+  app.quit()
+}
+
+// Forks a backend with a new token. If it later exits on its own, the user picks what's next.
+async function launchBackend(dataKey: Buffer, notes: string[]): Promise<void> {
+  const started = await startBackend({
+    serverPath: path.join(app.getAppPath(), 'dist', 'server.mjs'),
+    dataDir,
+    dataKey,
+    token: randomBytes(32).toString('base64url'),
+    logFile,
+    notes,
+  })
+  backend = started
+  started.child.once('exit', (code) => {
+    if (backend !== started) return // stopped on purpose, by quit
+    backend = undefined
+    backendStopped(dataKey, code).catch(fail)
+  })
+}
+
+async function backendStopped(dataKey: Buffer, code: number): Promise<void> {
+  for (;;) {
+    const { response } = await showMessage({
+      type: 'error',
+      title: 'pgconsole',
+      message: "pgconsole's backend stopped",
+      detail: `It exited with code ${code}. Details are in ${logFile}.`,
+      buttons: ['Restart', 'Open Logs Folder', 'Quit'],
+      defaultId: 0,
+      cancelId: 2,
+      noLink: true,
+    })
+    if (response === 1) {
+      await shell.openPath(logsDir)
+      continue
+    }
+    if (response === 2) return app.quit()
+    // The window's origin stays app://pgconsole, so a reload keeps the editor tabs.
+    await launchBackend(dataKey, [])
+    mainWindow?.reload()
+    return
   }
-  void (mainWindow ? dialog.showMessageBox(mainWindow, options) : dialog.showMessageBox(options))
 }
 
 async function start(): Promise<void> {
   await app.whenReady()
   await mkdir(dataDir, { recursive: true, mode: 0o700 })
-  const token = randomBytes(32).toString('base64url')
   const { key, warnings } = await loadDataKey(dataDir, osEncryption)
-  backend = await startBackend({
-    serverPath: path.join(app.getAppPath(), 'dist', 'server.mjs'),
-    dataDir,
-    dataKey: key,
-    token,
-    logFile,
-    notes: warnings,
-  })
-
-  // Every request the window makes to the backend carries the launch's token.
-  const origin = backend.origin
-  session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
-    const requestHeaders = details.url.startsWith(`${origin}/`) ? { ...details.requestHeaders, [DESKTOP_TOKEN_HEADER]: token } : details.requestHeaders
-    callback({ requestHeaders })
-  })
+  await launchBackend(key, warnings)
+  // The page talks only to app://pgconsole; the port and token stay in this process.
+  protocol.handle(APP_SCHEME, (request) => forwardToBackend(request, backend, (url, init) => net.fetch(url, init)))
 
   restrictPermissions()
   Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate({
     openSettings: () => mainWindow?.webContents.send(OPEN_SETTINGS_CHANNEL),
     openDocs: () => void shell.openExternal(DOCS_URL),
-    openLogsFolder: () => void shell.openPath(path.dirname(logFile)),
+    openLogsFolder: () => void shell.openPath(logsDir),
     showAbout,
   }, app.isPackaged)))
-  mainWindow = await createMainWindow(origin, path.join(dataDir, 'window-state.json'))
-  await mainWindow.loadURL(origin)
+  mainWindow = await createMainWindow(APP_ORIGIN, path.join(dataDir, 'window-state.json'))
+  await mainWindow.loadURL(`${APP_ORIGIN}/`)
 }
 
 // One copy per data folder: a second launch brings the first window forward and exits.
@@ -80,10 +124,19 @@ if (!app.requestSingleInstanceLock()) {
     mainWindow.focus()
   })
   app.on('window-all-closed', () => app.quit())
-  app.on('will-quit', () => backend?.child.kill())
-
-  start().catch((err: Error) => {
-    dialog.showErrorBox("pgconsole couldn't start", `${err.message}\n\nDetails are in ${logFile}`)
-    app.quit()
+  // Quit waits for the backend: SIGTERM lets it close its connections; after 3 s it's killed.
+  app.on('will-quit', (event) => {
+    if (!backend) return
+    event.preventDefault()
+    const { child } = backend
+    backend = undefined
+    const force = setTimeout(() => child.pid && process.kill(child.pid, 'SIGKILL'), QUIT_TIMEOUT_MS)
+    child.once('exit', () => {
+      clearTimeout(force)
+      app.quit()
+    })
+    child.kill()
   })
+
+  start().catch(fail)
 }
