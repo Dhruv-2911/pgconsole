@@ -81,6 +81,9 @@ function AppLayout() {
     }
   }, [connections, connectionIdFromUrl, isConnectionScopedRoute, location.pathname, navigate]);
 
+  // Desktop app: File → Settings… (Ctrl+,). Does nothing in a browser.
+  useEffect(() => window.pgconsoleDesktop?.onOpenSettings(() => navigate('/settings')), [navigate]);
+
   if (sessionPending) {
     return (
       <div className="flex h-screen w-screen items-center justify-center bg-white">

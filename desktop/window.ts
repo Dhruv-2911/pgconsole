@@ -1,4 +1,5 @@
 import { BrowserWindow, screen, session, shell } from 'electron'
+import path from 'path'
 import { navigationDecision } from './navigation'
 import { loadWindowState, saveWindowState, MIN_SIZE } from './window-state'
 
@@ -13,7 +14,8 @@ export async function createMainWindow(appOrigin: string, stateFile: string): Pr
     minHeight: MIN_SIZE.height,
     show: false,
     title: 'pgconsole',
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
+    // main.ts and preload.ts are both bundled into dist/desktop/.
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false },
   })
   win.once('ready-to-show', () => {
     if (saved?.maximized) win.maximize()

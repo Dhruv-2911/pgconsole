@@ -1,4 +1,4 @@
-import { app, dialog, safeStorage, session, type BrowserWindow } from 'electron'
+import { app, dialog, Menu, safeStorage, session, shell, type BrowserWindow } from 'electron'
 import { randomBytes } from 'crypto'
 import { mkdir } from 'fs/promises'
 import path from 'path'
@@ -6,12 +6,14 @@ import { APP_DIR_NAME } from '../server/lib/settings/data-dir'
 import { DESKTOP_TOKEN_HEADER } from '../server/lib/settings/token-gate'
 import { startBackend, type Backend } from './backend'
 import { loadDataKey, type OsEncryption } from './data-key'
+import { menuTemplate, OPEN_SETTINGS_CHANNEL } from './menu'
 import { createMainWindow, restrictPermissions } from './window'
 
 // Settings, the key and Chromium's profile all live here. Tests point it at a temp folder.
 const dataDir = process.env.PGCONSOLE_DESKTOP_DATA_DIR || path.join(app.getPath('appData'), APP_DIR_NAME)
 app.setPath('userData', dataDir)
 const logFile = path.join(dataDir, 'logs', 'backend.log')
+const DOCS_URL = 'https://docs.pgconsole.com'
 
 let backend: Backend | undefined
 let mainWindow: BrowserWindow | undefined
@@ -23,6 +25,16 @@ const osEncryption: OsEncryption = {
     (process.platform !== 'linux' || !['basic_text', 'unknown'].includes(safeStorage.getSelectedStorageBackend())),
   encrypt: (plain) => safeStorage.encryptStringAsync(plain),
   decrypt: (data) => safeStorage.decryptStringAsync(data),
+}
+
+function showAbout(): void {
+  const options = {
+    type: 'info' as const,
+    title: 'About pgconsole',
+    message: `pgconsole ${app.getVersion()}`,
+    detail: `Electron ${process.versions.electron}\nChromium ${process.versions.chrome}\nNode ${process.versions.node}`,
+  }
+  void (mainWindow ? dialog.showMessageBox(mainWindow, options) : dialog.showMessageBox(options))
 }
 
 async function start(): Promise<void> {
@@ -47,6 +59,12 @@ async function start(): Promise<void> {
   })
 
   restrictPermissions()
+  Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate({
+    openSettings: () => mainWindow?.webContents.send(OPEN_SETTINGS_CHANNEL),
+    openDocs: () => void shell.openExternal(DOCS_URL),
+    openLogsFolder: () => void shell.openPath(path.dirname(logFile)),
+    showAbout,
+  }, app.isPackaged)))
   mainWindow = await createMainWindow(origin, path.join(dataDir, 'window-state.json'))
   await mainWindow.loadURL(origin)
 }

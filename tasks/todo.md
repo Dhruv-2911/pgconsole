@@ -184,9 +184,9 @@ mean writing a throwaway window)
   to `/settings` when the event fires. It does nothing in the browser.
 
 **Acceptance criteria:**
-- [ ] Ctrl+, and File → Settings open Settings without a page reload; Ctrl+Enter still runs the query in the editor
-- [ ] Zoom and full screen work; About shows the pgconsole, Electron, Chromium and Node versions; Open Logs Folder opens `<data>/logs` (stubbed `shell.openPath` in the test)
-- [ ] The browser version is unchanged; `window.pgconsoleDesktop` has only `onOpenSettings`
+- [x] Ctrl+, and File → Settings open Settings without a page reload; Ctrl+Enter still runs the query in the editor
+- [x] Zoom and full screen work; About shows the pgconsole, Electron, Chromium and Node versions; Open Logs Folder opens `<data>/logs` (stubbed `shell.openPath` in the test)
+- [x] The browser version is unchanged; `window.pgconsoleDesktop` has only `onOpenSettings`
 
 **Verification:** standard checks; `xvfb-run` flow; the browser build loads as before
 

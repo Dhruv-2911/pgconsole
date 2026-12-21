@@ -97,7 +97,18 @@ Every task leaves the browser version, TOML mode and demo mode unchanged.
     - **Clipboard:** "Copy as Markdown table" put the table on the clipboard.
     - **CSV export:** it reached Electron's download handler and the file was written (`name,country` / `Asha,IN`).
     - **Window state:** bounds set to 120,90 1100×700 were saved to `window-state.json` and restored on the next launch. Maximized state is unit-tested only; Xvfb has no window manager to maximize.
-- [ ] Task 5: Menus, the Settings shortcut (preload + frontend listener), About, logs folder
+- [x] Task 5: Menus, the Settings shortcut (preload + frontend listener), About, logs folder
+  - 2026-12-21: `tests/desktop-menu.test.ts` (7 tests) failed first, then passed. The template is built by Electron-free `menuTemplate()` in `desktop/menu.ts`, so vitest can load it; `main.ts` installs it.
+  - End to end under `xvfb-run`:
+    - **Page bridge:** `window.pgconsoleDesktop` has only `onOpenSettings`; `require` and `process` are undefined in the page. The bundled `preload.cjs` is 547 bytes.
+    - **Settings:** Ctrl+, from inside the editor and File → Settings… both went `/` → `/settings` with no reload (a page marker survived).
+    - **Editor keys:** Ctrl+Enter still ran the query (3 rows), and Ctrl+Z undid one editor step, not two.
+    - **Zoom and full screen:** menu Zoom In / Zoom Out / Actual Size gave 0.5 / −0.5 / 0; keys Ctrl+=, Ctrl+Plus, Ctrl+- and Ctrl+0 worked; Toggle Full Screen and F11 switched on and off.
+    - **Help:** About (`dialog.showMessageBox` stubbed, attached to the window) said "pgconsole 1.3.0" with "Electron 45.8.2 / Chromium 156.0.8078.159 / Node 24.24.0", matching `process.versions`. Open Logs Folder → `<data>/logs`; Documentation → `https://docs.pgconsole.com`. Toggle Developer Tools is in View when running from source.
+  - Shortcuts must be sent with `webContents.sendInputEvent`. Playwright's keyboard goes through DevTools, which skips menu accelerators.
+  - Zoom In's own shortcut is Ctrl+Plus, which is Ctrl+Shift+= on a US keyboard. A hidden second Zoom In item adds Ctrl+= as browsers do; it doesn't show in the menu.
+  - **Browser build** (Chrome headless, settings mode): `window.pgconsoleDesktop` is undefined, Ctrl+, does nothing, the header's Settings button still works, and there are no page errors.
+  - Full vitest 34 files / 788 tests, `tsc -b`, strict check and eslint on the changed files pass.
 - [ ] Task 6: Backend lifecycle: clean quit, crash dialog with Restart
 
 ### Checkpoint B: Desktop behavior
