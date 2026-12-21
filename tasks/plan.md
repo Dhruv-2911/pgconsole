@@ -80,16 +80,17 @@ The browser version, TOML mode, demo mode and upstream's workflows stay unchange
   - 2026-12-21: smoke 17/17 twice (Task 2); sizes in Task 1. Vitest 36 files / 800 tests, `pnpm build`, `pnpm test:api`, `tsc -b`, the strict check, and eslint on the Task 1–2 files pass.
 
 ### Phase 2: Windows
-- [ ] Task 3: Windows settings and version `0.1.0` (NSIS config, `desktop:pack:win`, release notes, `check-release-tag.mjs`)
-- [ ] Task 4: Workflow build-and-test job; Windows dry runs until green
+- [x] Task 3: Windows settings and version `0.1.0` (NSIS config, `desktop:pack:win`, release notes, `check-release-tag.mjs`)
+- [x] Task 4: Workflow build-and-test job; Windows dry runs until green
 
 ### Checkpoint B: Windows
-- [ ] A dry run on `windows-2025` is green: vitest, installer, silent install, smoke test, uninstall check
-- [ ] Screenshots from the Windows run reviewed; installer size recorded
+- [x] A dry run on `windows-2025` is green: vitest, installer, silent install, smoke test, uninstall check
+- [x] Screenshots from the Windows run reviewed; installer size recorded
+  - 2026-12-21, run 50747853583 (`abf36c5`): vitest 37 files, 803 passed + 2 skipped (POSIX modes); installer `pgconsole-Setup-0.1.0.exe` 125.8 MB, SHA-256 `f983074a…805338` (checked after download); smoke 17/17 on the installed app, including DPAPI key storage, loopback only, crash → Restart, Quit; uninstall removed the program folder and kept `%APPDATA%\pgconsole`. The release job was skipped. Screenshots of first run, query, Settings, AI chat and relaunch look right at the runner's 1024×768. Two earlier runs failed on things now fixed: `src/gen` not generated before the tests, and the restore check's window wider than that screen.
 - [ ] **Human review before the release tag**
 
 ### Phase 3: Release
-- [ ] Task 5: Release job (draft release with the installer, SHA-256 and notes)
+- [x] Task 5: Release job (draft release with the installer, SHA-256 and notes); the draft itself is checked at Checkpoint C
 
 ### Checkpoint C: Complete
 - [ ] With your approval, tag `v0.1.0` pushed; the draft release has the installer, SHA-256 and notes; you publish it

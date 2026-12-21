@@ -107,7 +107,7 @@ database passwords only.
 **Acceptance criteria:**
 - [x] Unit test: `v0.1.0` passes; `0.1.0`, `v0.1.1`, `v0.1.0-rc.1` and an empty tag fail (5/5, failing first)
 - [x] Linux build: About says `pgconsole 0.1.0`, the editor footer shows `v0.1.0`, and the server banner says `Version 0.1.0` (smoke test on the new `pnpm desktop:pack`: 17/17; footer seen in `2-query.png`, banner in `backend.log`)
-- [ ] The Windows config is valid for electron-builder (checked by the Task 4 dry run)
+- [x] The Windows config is valid for electron-builder (checked by the Task 4 dry run)
 
 **Evidence (2026-12-21):** vitest 37 files / 805 tests; `tsc -b` clean; eslint clean on the changed files.
 
@@ -141,10 +141,12 @@ database passwords only.
   - fix any real Windows bug, with a test where one fits.
 
 **Acceptance criteria:**
-- [ ] A dry run on the pushed branch is green end to end
-- [ ] Its artifacts include the installer, its SHA-256, screenshots of first run, query, AI chat and Settings on Windows, and the backend logs
-- [ ] The uninstall check passes: the program folder is gone and `%APPDATA%\pgconsole` is kept
-- [ ] Upstream's workflows don't run on these pushes (they're limited to `main`)
+- [x] A dry run on the pushed branch is green end to end (run 50747853583)
+- [x] Its artifacts include the installer, its SHA-256, screenshots of first run, query, AI chat and Settings on Windows, and the backend logs
+- [x] The uninstall check passes: the program folder is gone and `%APPDATA%\pgconsole` is kept
+- [x] Upstream's workflows don't run on these pushes (they're limited to `main`): only Release Windows ran
+
+**Fixes from the runs:** `f6b02f2` (key-file mode checks only off Windows), `4fa3c95` (`pnpm gen` before the tests), `abf36c5` (restore check fits the 1024×768 runner screen).
 
 **Verification:** the Actions run (`gh run view`), downloaded artifacts, screenshots looked at
 
@@ -173,8 +175,8 @@ database passwords only.
 - No other job gets write access.
 
 **Acceptance criteria:**
-- [ ] Each job declares its own `permissions`; only `release` can write
-- [ ] A dry run on the branch skips `release`
+- [x] Each job declares its own `permissions`; only `release` can write
+- [x] A dry run on the branch skips `release` (runs 50747134568, 50747853583)
 - [ ] The first real tag (Checkpoint C) gives a draft with the installer, its SHA-256, the notes and generated notes
 
 **Verification:** a dry run showing `release` skipped; the Checkpoint C tag run
