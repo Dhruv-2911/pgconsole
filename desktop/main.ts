@@ -7,6 +7,7 @@ import { APP_ORIGIN, APP_SCHEME, forwardToBackend } from './app-protocol'
 import { startBackend, type Backend } from './backend'
 import { loadDataKey, type OsEncryption } from './data-key'
 import { menuTemplate, OPEN_SETTINGS_CHANNEL } from './menu'
+import { createUpdater } from './updater'
 import { createMainWindow, restrictPermissions } from './window'
 
 // Settings, the key and Chromium's profile all live here. Tests point it at a temp folder.
@@ -106,14 +107,18 @@ async function start(): Promise<void> {
   protocol.handle(APP_SCHEME, (request) => forwardToBackend(request, backend, (url, init) => net.fetch(url, init)))
 
   restrictPermissions()
+  const updater = await createUpdater({ dataDir, logsDir, window: () => mainWindow })
   Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate({
     openSettings: () => mainWindow?.webContents.send(OPEN_SETTINGS_CHANNEL),
     openDocs: () => void shell.openExternal(DOCS_URL),
     openLogsFolder: () => void shell.openPath(logsDir),
     showAbout,
-  }, app.isPackaged)))
+    checkForUpdates: () => updater.checkNow(),
+    setCheckAtStartup: (on) => updater.setCheckAtStartup(on),
+  }, app.isPackaged, { canUpdate: updater.canUpdate, checkAtStartup: updater.checkAtStartup })))
   mainWindow = await createMainWindow(APP_ORIGIN, path.join(dataDir, 'window-state.json'))
   await mainWindow.loadURL(`${APP_ORIGIN}/`)
+  updater.startupCheck()
 }
 
 // One copy per data folder: a second launch brings the first window forward and exits.

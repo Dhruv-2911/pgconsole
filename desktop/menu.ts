@@ -8,11 +8,23 @@ export interface MenuActions {
   openDocs(): void
   openLogsFolder(): void
   showAbout(): void
+  checkForUpdates(): void
+  setCheckAtStartup(on: boolean): void
+}
+
+// Whether this copy can update itself (an installed app), and the startup check's setting.
+export interface UpdateMenuState {
+  canUpdate: boolean
+  checkAtStartup: boolean
 }
 
 // The app's native menus. The only shortcuts added here are Ctrl+, and Ctrl+= : the roles
 // bring their usual ones, and none of them touch the editor's Ctrl+Enter, Ctrl+Space or Alt+Esc.
-export function menuTemplate(actions: MenuActions, isPackaged: boolean): MenuItemConstructorOptions[] {
+export function menuTemplate(
+  actions: MenuActions,
+  isPackaged: boolean,
+  updates: UpdateMenuState = { canUpdate: false, checkAtStartup: false },
+): MenuItemConstructorOptions[] {
   return [
     {
       label: '&File',
@@ -56,6 +68,15 @@ export function menuTemplate(actions: MenuActions, isPackaged: boolean): MenuIte
       submenu: [
         { label: 'Documentation', click: () => actions.openDocs() },
         { label: 'Open Logs Folder', click: () => actions.openLogsFolder() },
+        { type: 'separator' },
+        { label: 'Check for Updates…', click: () => actions.checkForUpdates() },
+        {
+          label: 'Check for Updates at Startup',
+          type: 'checkbox',
+          checked: updates.checkAtStartup,
+          enabled: updates.canUpdate,
+          click: (item) => actions.setCheckAtStartup(item.checked),
+        },
         { type: 'separator' },
         { label: 'About pgconsole', click: () => actions.showAbout() },
       ],

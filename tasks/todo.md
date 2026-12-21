@@ -108,9 +108,9 @@ its own output folder). The script:
   writes `updates.json` with the startup check off.
 
 **Acceptance criteria:**
-- [ ] Task 3's script passes here (local mode), with every check
-- [ ] Smoke 19/19; the packaged app's main bundle loads `electron-updater` (no missing module)
-- [ ] Screenshots from Xvfb of the real prompt and the "latest version" box look right
+- [x] Task 3's script passes here (local mode), with every check (4 of 4: the prompt names 0.3.1 with "You have 0.3.0. Install downloads it (107 MB) and restarts pgconsole. Installing it asks for your password."; only `latest-linux.yml` requested before Install; Remind me later holds across a relaunch with no request; the menu offers it again; Install downloads the package; the stand-in password command is asked once and the app stays on 0.3.0 with "pgconsole wasn't updated". The Linux install uses `ELECTRON_BUILDER_LINUX_PACKAGE_MANAGER=apt`, so a cancel doesn't bring a second prompt as `dpkg -i` → `apt-get install -f` would)
+- [x] Smoke 19/19; the packaged app's main bundle loads `electron-updater` (no missing module): bundled into `main.cjs`, nothing added to the package's `node_modules`; the logs check also covers `updater.log`
+- [x] Screenshots from Xvfb of the real prompt and the "latest version" box look right (no window manager there, so the boxes sit at the corner without a title bar)
 
 **Verification:** `pnpm desktop:pack:deb`; both scripts under `xvfb-run`; `npx tsc -b`; lint; vitest
 
@@ -123,7 +123,7 @@ its own output folder). The script:
 ---
 
 ## Checkpoint B: Local
-- [ ] All Checkpoint B items in `plan.md`
+- [x] All Checkpoint B items in `plan.md`
 
 ---
 

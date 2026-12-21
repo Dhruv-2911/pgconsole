@@ -7,6 +7,8 @@ const actions = (): MenuActions => ({
   openDocs: vi.fn(),
   openLogsFolder: vi.fn(),
   showAbout: vi.fn(),
+  checkForUpdates: vi.fn(),
+  setCheckAtStartup: vi.fn(),
 })
 
 const submenu = (template: MenuItemConstructorOptions[], label: string) =>
@@ -50,14 +52,32 @@ describe('menuTemplate', () => {
     expect(hidden).toEqual([{ role: 'zoomIn', accelerator: 'CmdOrCtrl+=', visible: false }])
   })
 
-  it('wires Help to the docs, the logs folder and About', () => {
+  it('wires Help to the docs, the logs folder, updates and About', () => {
     const a = actions()
     const help = submenu(menuTemplate(a, false), '&Help').filter((item) => item.type !== 'separator')
-    expect(help.map((item) => item.label)).toEqual(['Documentation', 'Open Logs Folder', 'About pgconsole'])
-    help.forEach((item) => (item.click as () => void)())
+    expect(help.map((item) => item.label)).toEqual([
+      'Documentation', 'Open Logs Folder', 'Check for Updates…', 'Check for Updates at Startup', 'About pgconsole',
+    ])
+    help.forEach((item) => (item.click as (menuItem: { checked: boolean }) => void)({ checked: true }))
     expect(a.openDocs).toHaveBeenCalledOnce()
     expect(a.openLogsFolder).toHaveBeenCalledOnce()
+    expect(a.checkForUpdates).toHaveBeenCalledOnce()
     expect(a.showAbout).toHaveBeenCalledOnce()
+  })
+
+  it('shows the startup check as a checkbox that saves its new state', () => {
+    const a = actions()
+    const item = submenu(menuTemplate(a, true, { canUpdate: true, checkAtStartup: true }), '&Help')
+      .find((i) => i.label === 'Check for Updates at Startup')!
+    expect(item).toMatchObject({ type: 'checkbox', checked: true, enabled: true })
+    ;(item.click as (menuItem: { checked: boolean }) => void)({ checked: false })
+    expect(a.setCheckAtStartup).toHaveBeenCalledWith(false)
+  })
+
+  it('greys out the startup check where this copy cannot update itself, but still offers Check for Updates…', () => {
+    const help = submenu(menuTemplate(actions(), true, { canUpdate: false, checkAtStartup: true }), '&Help')
+    expect(help.find((i) => i.label === 'Check for Updates at Startup')).toMatchObject({ enabled: false })
+    expect(help.find((i) => i.label === 'Check for Updates…')!.enabled).not.toBe(false)
   })
 
   it("keeps clear of the editor's Ctrl+Enter, Ctrl+Space and Alt+Esc", () => {

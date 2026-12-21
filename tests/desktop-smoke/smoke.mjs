@@ -13,7 +13,7 @@
 import { _electron as electron } from 'playwright-core'
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { copyFile, mkdir, mkdtemp, readFile, readdir } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import net from 'node:net'
 import os from 'node:os'
@@ -51,6 +51,8 @@ const BOUNDS = { x: 20, y: 30, width: 980, height: 640 }
 await mkdir(args.out, { recursive: true })
 const dataDir = await mkdtemp(path.join(os.tmpdir(), 'pgc-smoke-'))
 const env = { ...process.env, PGCONSOLE_DESKTOP_DATA_DIR: dataDir }
+// No startup update check, so these checks never depend on GitHub (update.mjs tests updates).
+await writeFile(path.join(dataDir, 'updates.json'), JSON.stringify({ checkAtStartup: false, remindAfter: null }))
 setTimeout(() => finish('the whole run took over 8 minutes'), 8 * 60_000).unref()
 
 // ---- Checks

@@ -66,8 +66,8 @@ is pushed only after your approval at Checkpoint C.
 - [ ] Task 4: The updater: startup check, prompt, download, install, Help items
 
 ### Checkpoint B: Local
-- [ ] The update test passes on the `.deb` build's folder: prompt at startup, nothing downloaded before **Install**, **Remind me later** holds across a relaunch, **Check for Updates…** offers it again, the download matches its SHA-512, and the stand-in `pkexec` gives the "wasn't installed" message with the old version still running
-- [ ] Smoke 19/19; screenshots of the real prompt from Xvfb reviewed
+- [x] The update test passes on the `.deb` build's folder: prompt at startup, nothing downloaded before **Install**, **Remind me later** holds across a relaunch, **Check for Updates…** offers it again, the download matches its SHA-512, and the stand-in `pkexec` gives the "wasn't installed" message with the old version still running
+- [x] Smoke 19/19; screenshots of the real prompt from Xvfb reviewed (vitest 857)
 
 ### Phase 3: Both systems
 - [ ] Task 5: Workflow: the next version, the update test with a real install, the release files; dry runs

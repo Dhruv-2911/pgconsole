@@ -13,7 +13,7 @@
 import { _electron as electron } from 'playwright-core'
 import { execFileSync } from 'node:child_process'
 import { createReadStream } from 'node:fs'
-import { chmod, copyFile, mkdir, mkdtemp, readFile, readdir, stat, writeFile } from 'node:fs/promises'
+import { chmod, copyFile, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
@@ -248,6 +248,7 @@ async function finish(abort) {
   for (const file of await readdir(logs).catch(() => [])) {
     if (file.startsWith('updater')) await copyFile(path.join(logs, file), path.join(args.out, file))
   }
+  await rm(work, { recursive: true, force: true }).catch(() => {}) // the data folder and the downloaded package
   const failed = results.filter((r) => !r.ok)
   console.log(`\n${results.length - failed.length} of ${results.length} checks passed${failed.length ? `; failed: ${failed.map((r) => r.name).join('; ')}` : ''}`)
   process.exit(abort || failed.length ? 1 : 0)

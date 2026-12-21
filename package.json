@@ -76,6 +76,7 @@
     "clsx": "^2.1.1",
     "codemirror": "^6.0.2",
     "cookie-parser": "^1.4.7",
+    "electron-updater": "^6.8.12",
     "express": "^5.2.1",
     "jose": "^5.2.0",
     "lucide-react": "^0.562.0",

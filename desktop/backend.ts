@@ -53,8 +53,8 @@ export async function startBackend({ serverPath, dataDir, dataKey, token, logFil
   return { child, origin: `http://127.0.0.1:${port}`, token }
 }
 
-// One log per run; the previous run's is kept as backend.old.log.
-async function openLog(logFile: string) {
+// One log per run; the previous run's is kept as <name>.old.log (backend.log, updater.log).
+export async function openLog(logFile: string) {
   await mkdir(path.dirname(logFile), { recursive: true, mode: 0o700 })
   await rename(logFile, logFile.replace(/\.log$/, '.old.log')).catch((err: NodeJS.ErrnoException) => {
     if (err.code !== 'ENOENT') throw err
