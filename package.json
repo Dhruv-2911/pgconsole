@@ -2,7 +2,7 @@
   "name": "@pgplex/pgconsole",
   "productName": "pgconsole",
   "description": "Postgres Editor with Guardrails",
-  "version": "1.3.0",
+  "version": "0.1.0",
   "type": "module",
   "main": "dist/desktop/main.cjs",
   "bin": {
@@ -31,6 +31,7 @@
     "build:desktop": "pnpm build && node scripts/build-desktop.mjs",
     "desktop": "pnpm build:desktop && electron .",
     "desktop:pack": "pnpm build:desktop && electron-builder --config electron-builder.config.cjs --linux dir",
+    "desktop:pack:win": "pnpm build:desktop && electron-builder --config electron-builder.config.cjs --win nsis --x64 --publish never",
     "desktop:smoke": "node tests/desktop-smoke/smoke.mjs",
     "lint": "eslint .",
     "preview": "vite preview",

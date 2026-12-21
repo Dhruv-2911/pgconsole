@@ -105,9 +105,11 @@ database passwords only.
   `package.json` version, otherwise 1 with a clear message.
 
 **Acceptance criteria:**
-- [ ] Unit test: `v0.1.0` passes; `0.1.0`, `v0.1.1`, `v0.1.0-rc.1` and an empty tag fail
-- [ ] Linux build: About says `pgconsole 0.1.0`, the editor footer shows `v0.1.0`, and the server banner says `Version 0.1.0`
+- [x] Unit test: `v0.1.0` passes; `0.1.0`, `v0.1.1`, `v0.1.0-rc.1` and an empty tag fail (5/5, failing first)
+- [x] Linux build: About says `pgconsole 0.1.0`, the editor footer shows `v0.1.0`, and the server banner says `Version 0.1.0` (smoke test on the new `pnpm desktop:pack`: 17/17; footer seen in `2-query.png`, banner in `backend.log`)
 - [ ] The Windows config is valid for electron-builder (checked by the Task 4 dry run)
+
+**Evidence (2026-12-21):** vitest 37 files / 805 tests; `tsc -b` clean; eslint clean on the changed files.
 
 **Verification:** unit test; `pnpm desktop:pack` + a short packaged run; standard checks
 

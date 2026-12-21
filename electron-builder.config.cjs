@@ -1,5 +1,6 @@
-// Desktop package (pnpm desktop:pack). Linux only for now: an unpacked app in
-// release/linux-unpacked/. The Windows installer comes in release-windows; signing later.
+// Desktop packages: an unpacked Linux app in release/linux-unpacked/ (pnpm desktop:pack)
+// and the Windows installer release/pgconsole-Setup-<version>.exe (pnpm desktop:pack:win,
+// built by .github/workflows/release-windows.yml). Not signed yet.
 const { dependencyClosure, serverExternals } = require('./scripts/runtime-packages.cjs')
 const { dependencies } = require('./package.json')
 
@@ -25,5 +26,22 @@ module.exports = {
     executableName: 'pgconsole',
     icon: 'build/icon.png',
     category: 'Development',
+  },
+  win: {
+    target: [{ target: 'nsis', arch: ['x64'] }],
+    icon: 'build/icon.png',
+    artifactName: 'pgconsole-Setup-${version}.${ext}',
+  },
+  // An assisted installer, as Beekeeper Studio ships: "Only for me" (no admin prompt,
+  // %LOCALAPPDATA%\Programs\pgconsole) is the default, and the folder can be changed.
+  // Uninstalling keeps the servers and settings in %APPDATA%\pgconsole.
+  nsis: {
+    oneClick: false,
+    perMachine: false,
+    allowToChangeInstallationDirectory: true,
+    createDesktopShortcut: true,
+    createStartMenuShortcut: true,
+    runAfterFinish: true,
+    deleteAppDataOnUninstall: false,
   },
 }
