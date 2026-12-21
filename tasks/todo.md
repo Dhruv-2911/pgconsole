@@ -252,9 +252,9 @@ mean writing a throwaway window)
   Development.
 
 **Acceptance criteria:**
-- [ ] `release/linux-unpacked/pgconsole` starts under `xvfb-run` and passes spec criteria 1, 2 and 8
-- [ ] Its View menu has no Toggle Developer Tools; its size is recorded for `release-windows`
-- [ ] `release/` is git-ignored; nothing built is committed
+- [x] `release/linux-unpacked/pgconsole` starts under `xvfb-run` and passes spec criteria 1, 2 and 8
+- [x] Its View menu has no Toggle Developer Tools; its size is recorded for `release-windows`
+- [x] `release/` is git-ignored; nothing built is committed
 
 **Verification:** `pnpm desktop:pack`; the packaged `xvfb-run` flow; standard checks
 

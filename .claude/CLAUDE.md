@@ -109,6 +109,8 @@ The parser handles:
       /autocomplete  - Autocomplete pipeline (8 modules)
   /gen               - Generated protobuf code (gitignored; `pnpm gen`, never hand-edit)
   /pages             - Page components
+/desktop             - Electron desktop app (main process, preload, menus, app:// origin)
+/build               - electron-builder resources (app icon)
 /proto               - Protocol buffer definitions
 /scripts             - Build scripts
 /tests               - Test suite (SQL parser/format/autocomplete, IAM, audit, MCP, API)
@@ -117,6 +119,8 @@ The parser handles:
 /worker/demo         - Cloudflare Worker for the demo (separate package; not in CI)
 /dist/client         - Built frontend (Vite output)
 /dist/server.mjs     - Built server (esbuild output)
+/dist/desktop        - Built Electron main process and preload
+/release             - Desktop packages (`pnpm desktop:pack`; gitignored)
 ```
 
 ## Configuration
@@ -517,6 +521,9 @@ pnpm test:format      # SQL formatter tests
 pnpm test:autocomplete # Autocomplete pipeline tests
 pnpm test:fixture     # Regenerate parser test fixtures
 pnpm test:api         # API tests with Hurl (needs `pnpm build` + hurl installed)
+pnpm build:desktop    # pnpm build + bundle desktop/ → dist/desktop/{main,preload}.cjs
+pnpm desktop          # build:desktop, then open the desktop app
+pnpm desktop:pack     # build:desktop, then an unpacked Linux app in release/linux-unpacked/
 ```
 
 **CI (`.github/workflows/ci.yml`) only runs `pnpm build` and `pnpm test:api`.** Vitest suites and lint are not run in CI, so run `pnpm test --run` and `pnpm lint` locally before opening a PR.
@@ -529,6 +536,14 @@ pnpm test:api         # API tests with Hurl (needs `pnpm build` + hurl installed
 ### Production
 - Server serves frontend from `dist/client`
 - Single process on PORT (default 9876)
+
+### Desktop App (`desktop/`, spec: `SPEC-desktop-shell.md`)
+- `main.ts` forks `dist/server.mjs --desktop --data-dir <data>` in an Electron utility process. The data key and a per-launch token go over its message port, never argv or env.
+- The window loads `app://pgconsole`; `app-protocol.ts` forwards each request to the backend (`127.0.0.1`, random port) with the token, so frontend code must keep using relative URLs.
+- Data folder: `~/.config/pgconsole` on Linux; `PGCONSOLE_DESKTOP_DATA_DIR` overrides it for tests.
+- Unit tests cover the Electron-free modules (`tests/desktop-*.test.ts`); run the app headless with `xvfb-run -a`.
+- Ubuntu 24.04: Electron's sandbox needs the AppArmor profile `/etc/apparmor.d/pgconsole-dev` (user namespaces for this repo's Electron and `release/linux-unpacked/pgconsole`). Never pass `--no-sandbox`.
+- CI doesn't build or run the desktop app; `tsc -b` type-checks `desktop/`.
 
 ## Code Style
 

@@ -142,7 +142,21 @@ Every task leaves the browser version, TOML mode and demo mode unchanged.
   - Vitest 35 files / 795 tests, `pnpm build` (via `build:desktop`), `pnpm test:api`, `tsc -b`, strict check, and eslint on the touched files all pass.
 
 ### Phase 3: Packaging
-- [ ] Task 7: Unpacked Linux package (`pnpm desktop:pack`), app icon, `CLAUDE.md` update
+- [x] Task 7: Unpacked Linux package (`pnpm desktop:pack`), app icon, `CLAUDE.md` update
+  - 2026-12-21: `pnpm desktop:pack` builds `release/linux-unpacked/` in about 22 s. electron-builder downloaded the Electron 45.8.2 zip once, the same public file `pnpm install` fetches. The pnpm layout needed no change.
+  - **Package contents:** `app.asar` holds `dist/` (without its source maps) and the production dependencies, including all six packages the server loads at runtime (`pg`, `postgres`, `express`, `@libpg-query/parser`, the two PGlite packages). The backend loads `server.mjs`, those packages and the parser's `.wasm` from inside `app.asar`; the fallback bundle wasn't needed.
+  - **Updater file off:** `publish: null`, because electron-builder otherwise writes an `app-update.yml` pointing at the upstream `pgplex/pgconsole` (from `package.json`'s `repository`). Auto-update is a later module.
+  - **Icon:** `build/icon.png`, 512×512 with a transparent background, rendered from `public/favicon.svg` with headless Chrome (14 KB).
+  - **Packaged run under `xvfb-run`:**
+    - `app.isPackaged`, app path inside `app.asar`, window at `app://pgconsole/`.
+    - View menu: Reload, Actual Size, Zoom In, Zoom Out, Toggle Full Screen; no developer tools, and Ctrl+Shift+I opens nothing.
+    - Criterion 1: first run, server added, query (3 rows), AI chat via the local stand-in endpoint.
+    - Criterion 2: listens on `127.0.0.1` only, 403 without the token, a new port on relaunch.
+    - Criterion 8: `kill -9` on the backend → dialog → Restart on a new pid and port, and queries work again. File → Quit exited in 0.3 s with the backend gone and the port closed; no process was left after close.
+    - Logs hold no key, password, API key or token-shaped string.
+  - **Outside VS Code:** started with `systemd-run --user`, every process runs under the `pgconsole-dev` AppArmor profile and the renderer is sandboxed (seccomp 2). The same holds for the development Electron.
+  - **Size, for `release-windows`:** 455 MB unpacked. Electron is 275 MB, `app.asar` 156 MB (337 packages, about 3,600 dependency source maps), and `app.asar.unpacked` 24 MB of Tailwind and lightningcss native binaries. Most of the dependencies are frontend packages already bundled into `dist/client`, so trimming them is the main saving.
+  - Vitest 35 files / 795 tests, `tsc -b`, strict check and `pnpm test:api` pass.
 
 ### Checkpoint C: Complete
 - [ ] **Human review before Checkpoint C**

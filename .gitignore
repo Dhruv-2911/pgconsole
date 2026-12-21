@@ -18,6 +18,8 @@ lerna-debug.log*
 
 node_modules
 dist
+# Desktop packages (pnpm desktop:pack)
+release
 dist-ssr
 *.local
 
