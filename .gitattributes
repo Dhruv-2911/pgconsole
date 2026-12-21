@@ -1,0 +1,6 @@
+# Planning documents stay in the repository but out of the "Source code" archives that
+# GitHub attaches to each release (git archive honors export-ignore).
+/SPEC-*.md export-ignore
+/CAPABILITY-MAP.md export-ignore
+/tasks export-ignore
+/plans export-ignore

@@ -80,8 +80,8 @@ The script pulls an image only when it isn't already local; a Docker Hub timeout
   `export-ignore` (spec decision 5).
 
 **Acceptance criteria:**
-- [ ] The notes read correctly with `<version>` filled in (the release job's `sed`)
-- [ ] `git archive HEAD | tar -t` lists none of the excluded files, and still lists `src/`, `server/`, `README.md`
+- [x] The notes read correctly with `<version>` filled in (the release job's `sed`); the no-keyring line says what happens (a key file only your user can read), since the warning goes only to the log
+- [x] `git archive HEAD | tar -t` lists none of the excluded files, and still lists `src/`, `server/`, `README.md`: 716 files = 736 tracked − 20 excluded. Patterns are root-anchored names (`/tasks`), since a trailing `/` doesn't match in `.gitattributes`
 
 **Verification:** the notes rendered with `sed`; `git archive` after committing
 
