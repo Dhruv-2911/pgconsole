@@ -159,9 +159,14 @@ Every task leaves the browser version, TOML mode and demo mode unchanged.
   - Vitest 35 files / 795 tests, `tsc -b`, strict check and `pnpm test:api` pass.
 
 ### Checkpoint C: Complete
-- [ ] **Human review before Checkpoint C**
-- [ ] All 11 spec success criteria checked, with evidence
+- [x] **Human review before Checkpoint C**
+  - 2026-12-21: the user reviewed the Checkpoint B report, installed the AppArmor profile, and chose to keep `~/.config/pgconsole` as the data folder (decision 3).
+- [x] All 11 spec success criteria checked, with evidence
+  - 1–9: Checkpoint B, on the run from source. 1, 2, 7 (no developer tools), 8 and 9 again on the package (Task 7).
+  - 10: `pnpm desktop:pack` → `release/linux-unpacked/pgconsole` meets 1, 2 and 8 (Task 7), and starts outside VS Code under the AppArmor profile with the renderer sandboxed.
+  - 11: TOML mode through `pnpm test:api`. Demo mode in Chrome: banner, a query, and Settings showing "managed by pgconsole.toml". Browser settings mode in Chrome: first run, a server added and queried, Ctrl+, does nothing, `window.pgconsoleDesktop` undefined. No page errors in either. Vitest 35 files / 795 tests, `pnpm build`, `tsc -b`, the strict check, and eslint on all 21 files this module touched pass.
 - [ ] Full checks; `CAPABILITY-MAP.md` updated; push to `origin/feat/desktop-settings`
+  - Full checks pass and the map is updated. The push waits for the user's go-ahead.
 
 ## Parallelization
 
@@ -190,6 +195,10 @@ needs the handshake. Tasks 3–6 all edit `desktop/main.ts`, so they run in sequ
    localStorage, and with it the editor tabs, was lost on every launch. This replaces
    the `session.webRequest` header injection from Task 2, and the navigation rule now
    compares scheme and host, since Node's `URL` gives `app://` URLs a `"null"` origin.
+3. **Data folder (2026-12-21, after Checkpoint B):** the desktop app keeps the default
+   `~/.config/pgconsole`. That folder held an unrelated app's Chromium profile and a
+   `pgconsole.db` from 29 July 2026. The user didn't need them, so the folder was moved
+   to the trash, not deleted.
 
 ## Open Questions (resolved)
 
