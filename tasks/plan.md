@@ -76,7 +76,7 @@ stays unchanged throughout.
     - **Errors:** a wrong key gives "The API key was rejected (HTTP 401). Check the key." for both the list and Test. An endpoint without `/models` shows the no-list note, a typed model tests fine.
     - **Field errors:** missing model, missing key, a bad endpoint (on leaving the field and on Save) and a duplicate vendor (saved from another tab) each mark their field.
     - **Leaks:** no key in the server log or the data dir.
-    - **NIM:** pending; the key needs to be provided again.
+    - **NIM:** done at Checkpoint B (2026-12-21).
 - [x] Task 7: Chat follows settings: `pickProvider()` fallback, default provider, settings-mode hints
   - 2026-12-20: `tests/ai-provider-pick.test.ts` (4 tests) failed before the helper existed and passes now. Checked in headless Chrome against the built server and the `pgc-test` container:
     - **Fallback:** chose `gpt-5.2` in the chat, deleted that provider in Settings, went back. The chat switched to the default (Ollama) and saved that choice. With the old effect it showed "Select model" and kept the deleted id.
@@ -85,13 +85,25 @@ stays unchanged throughout.
     - **Function panel:** the Explain tooltip text now depends on the mode. The tooltip never appears on the disabled Explain button, in either mode, and it didn't before this change either. Left as is and flagged.
 
 ### Checkpoint B: End to end
-- [ ] The spec's manual checks pass in headless Chrome with `pnpm dev:settings`:
+- [x] The spec's manual checks pass in headless Chrome with `pnpm dev:settings`:
   - NIM: the list loads, a typed model saves, Test passes, and the chat writes SQL against the Docker Postgres. A wrong key makes Test say the key was rejected.
   - Ollama: the list loads.
   - Make default changes which provider the editor features use.
   - Deleting the chat's provider makes it fall back.
   - TOML mode: no AI section, hints unchanged, picker byte-identical.
-- [ ] Screenshots of the AI section, the dialog (list loaded, Test result, "no model list" note) and the chat shared for review
+  - 2026-12-20 evidence so far (built server, headless Chrome, `pgc-test` container). This ran against the built server instead of `pnpm dev:settings`; the code is the same.
+    - **Ollama:** the list loads (10 models), see Task 6. The chat sent `GenerateSQL` with the Ollama provider. Local `qwen3:4b` runs on the CPU here (0 of 37 layers on the GPU) and never answered. Node's fetch gave up after 5 minutes without response headers and the AI SDK retried; then the Ollama service was stopped by systemd at 20:07:56 (not by this session). The generation path predates this module, so the chat end-to-end run is left to NIM.
+    - **Make default:** "Rewrite with AI" sent `RewriteSQL` with Ollama while it was the default. After Make default on OpenAI in Settings, the same action sent it with OpenAI. No restart, no reload.
+    - **Chat fallback:** deleting the chat's provider switches it to the default (Task 7).
+    - **TOML mode:** compared with a build of `3c5417c` (the last push, before this module) on the same config. The connection picker, `/settings` and the chat's hint panel are byte-identical. `/settings` shows no AI section and makes no settings calls.
+    - **Checks:** full vitest suite 30 files / 727 tests; `pnpm build` and `pnpm test:api` pass.
+    - **NIM** (2026-12-21, a burner key the user provided, passed only through an environment variable):
+      - In the dialog the list loads (33 models, all shown on click). The model `qwen/qwen4-35b-a3b` was typed. The name placeholder is "integrate.api.nvidia.com".
+      - Test: "Works · answered in 0.9 s". A wrong key gives "The API key was rejected (HTTP 403). Check the key."
+      - Save shows a toast and lists the provider with the key "Saved". Edit loads the list with the saved key ("Unchanged") and Test passes in 0.6 s.
+      - The chat used the provider with no restart. For "List each customer with the total amount of their orders, highest first" it answered in 1.9 s with a `LEFT JOIN … GROUP BY … ORDER BY total DESC` query. Run returned the 3 rows from `pgc-test`.
+      - Cleanup: the key wasn't in any file, log or `settings.json`. The provider was deleted and the test data dir moved to the trash.
+- [x] Screenshots of the AI section, the dialog (list loaded, Test result, "no model list" note) and the chat shared for review
 - [ ] **Human review before Checkpoint C**
 
 ### Checkpoint C: Complete
