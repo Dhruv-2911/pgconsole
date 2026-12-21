@@ -231,18 +231,18 @@ jobs:
       - name: Smoke test the installed app
         run: xvfb-run -a -s "-screen 0 1920x1080x24" node tests/desktop-smoke/smoke.mjs --exe /opt/pgconsole/pgconsole --out smoke
 
-      # The updater installs through pkexec (the desktop's password prompt) or, without it,
-      # sudo. The runner has no one to type a password, so on this runner only, polkit lets
-      # its user run pkexec without one; sudo already needs none here.
-      - name: Let the runner install updates without a password prompt
+      # The updater installs through pkexec, the desktop's password prompt. The runner has
+      # neither pkexec (without it the updater would use the runner's password-free sudo) nor
+      # anyone to type a password: install pkexec and, on this runner only, let polkit allow
+      # its user without one.
+      - name: Let the runner install updates through pkexec without a password
         run: |
-          for c in pkexec gksudo kdesudo beesu; do printf '%s: %s\n' "$c" "$(command -v "$c" || echo none)"; done
-          if command -v pkexec > /dev/null; then
-            printf '%s\n' 'polkit.addRule(function (action, subject) {' \
-              '  if (action.id == "org.freedesktop.policykit.exec" && subject.user == "'"$USER"'") return polkit.Result.YES;' \
-              '});' | sudo tee /etc/polkit-1/rules.d/49-pgconsole-ci.rules
-            sudo systemctl restart polkit.service
-          fi
+          sudo apt-get install -y -qq pkexec
+          printf '%s\n' 'polkit.addRule(function (action, subject) {' \
+            '  if (action.id == "org.freedesktop.policykit.exec" && subject.user == "'"$USER"'") return polkit.Result.YES;' \
+            '});' | sudo tee /etc/polkit-1/rules.d/49-pgconsole-ci.rules
+          sudo systemctl restart polkit.service
+          pkexec --disable-internal-agent /bin/true
 
       # Through the app's own prompt: apt installs the next .deb and the app restarts.
       - name: Update the installed app to the next version
@@ -252,6 +252,7 @@ jobs:
           installed=$(dpkg-query -W -f='${Version}' pgconsole)
           echo "dpkg: pgconsole $installed"
           test "$installed" = "$next"
+          sudo journalctl --no-pager -t pkexec | grep -F 'apt install'
 
       # The smoke test kept its data in a folder of its own, so a marker file stands in for
       # the servers and settings that removing the package must keep.
