@@ -48,7 +48,7 @@ Each module gets a `SPEC-<module-id>.md` next to this file. This table is the in
 | `release-windows` | [SPEC-release-windows.md](SPEC-release-windows.md) | Implemented 2026-12-21 on `feat/desktop-settings` (805 tests pass on Linux and on Windows); tag `v0.1.0` made a draft release; publishing pending |
 | `release-linux` | [SPEC-release-linux.md](SPEC-release-linux.md) | Implemented 2026-12-21 on `feat/desktop-settings`; `v0.2.0` released with the `.deb` and the Windows installer; your desktop check not reported |
 | `release-autoupdate` | — | Not started |
-| `connection-transfer` | [SPEC-connection-transfer.md](SPEC-connection-transfer.md) | Approved 2026-12-21 |
+| `connection-transfer` | [SPEC-connection-transfer.md](SPEC-connection-transfer.md) | Implemented 2026-12-21 on `feat/desktop-settings` (834 tests; smoke 19/19 on Linux and Windows); pushed, review pending; ships in `v0.3.0` |
 | `data-export` | — | Not started |
 | `data-import` | — | Not started |
 | `sql-files` | — | Not started |

@@ -54,9 +54,12 @@ workflow runs the smoke test on both systems); no tag or release in this module.
 - [ ] Task 4: Export and Import dialogs, buttons, hooks; the smoke check green here, then a CI dry run
 
 ### Checkpoint B: Complete
-- [ ] The smoke round trip passes in the packaged app on Linux and Windows (CI)
-- [ ] Screenshots of both dialogs reviewed
-- [ ] All 6 spec success criteria checked, with evidence; `CAPABILITY-MAP.md` updated; branch pushed
+- [x] The smoke round trip passes in the packaged app on Linux and Windows (CI)
+  - 2026-12-21, run 50788794699 (`a71d078`), green on the first try: smoke 19/19 on the installed `.deb` and the installed Windows app, the round trip included; vitest 834 on Linux, 832 + 2 skipped on Windows; the release job skipped.
+- [x] Screenshots of both dialogs reviewed
+  - Smoke `5-export` (passphrase entered twice) and `6-import` (summary); a Playwright probe of the empty state's **Import servers**, the Servers buttons, the preview with a saved server marked and the passphrase field, a wrong passphrase, **Import without passwords**, a short passphrase, mismatched passphrases and a `pgconsole.toml` picked by mistake. The "Exported N servers" toast was dropped (the page can't tell whether the save dialog was cancelled) and the summary's "left as it is" grammar fixed.
+- [x] All 6 spec success criteria checked, with evidence; `CAPABILITY-MAP.md` updated; branch pushed
+  - 1 RPC test: an export without a passphrase holds no password and none of `settings.json`'s ciphertext. 2 RPC test: a file with passwords imports into a second data folder with its own key and the password decrypts there; the smoke round trip then runs a query with it on both systems. 3 RPC tests: a wrong passphrase, a changed host or an invalid server (`Server 2 (bad): …`) imports nothing; unit tests cover a changed iv, tag and ciphertext. 4 RPC test: the saved server keeps its name, databases and password, and the new one arrives with its databases. 5 run 50788794699 above. 6 vitest 834, `pnpm build`, `pnpm test:api`, `tsc -b`, the strict check and touched-file lint pass (the full `pnpm lint` fails only on 54 upstream files this module doesn't touch); no change under `.github/workflows/`; the release workflow is green.
 - [ ] **Human review**
 
 ## Parallelization
