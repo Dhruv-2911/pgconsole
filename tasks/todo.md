@@ -1,0 +1,135 @@
+# Tasks: release-linux
+
+Plan: [plan.md](plan.md). Spec: [SPEC-release-linux.md](../SPEC-release-linux.md).
+Status: **Approved 2026-12-21.**
+
+---
+
+## Task 1: `.deb` settings and version 0.2.0
+
+**Description:**
+- **`electron-builder.config.cjs`:**
+  - `deb`: file name `pgconsole_${version}_amd64.${ext}`, maintainer
+    `Dhruv Patel <107118562+Dhruv-2911@users.noreply.github.com>` (spec decision 3);
+    electron-builder's default dependencies for now (Task 2 adds the missing ones).
+  - `extraMetadata.homepage`: `https://github.com/Dhruv-2911/pgconsole`.
+- **`package.json`:** `version` `0.2.0`;
+  `"desktop:pack:deb": "pnpm build:desktop && electron-builder --config electron-builder.config.cjs --linux deb --x64 --publish never"`.
+- **`tests/release-tag.test.ts`:** read the version from `package.json` instead of
+  hardcoding `0.1.0`.
+
+**Acceptance criteria:**
+- [ ] `pnpm desktop:pack:deb` builds `release/pgconsole_0.2.0_amd64.deb`
+- [ ] `dpkg-deb --info`: Package `pgconsole`, Version `0.2.0`, Architecture `amd64`, the maintainer, Homepage the fork
+- [ ] `dpkg-deb --contents`: `/opt/pgconsole/pgconsole`, `/opt/pgconsole/resources/apparmor-profile`, `/usr/share/applications/pgconsole.desktop`, hicolor icons
+- [ ] The `.desktop` entry: Name pgconsole, `Exec=/opt/pgconsole/pgconsole %U`, Icon `pgconsole`, `StartupWMClass=pgconsole`, Category Development
+- [ ] The release-tag test passes with `v0.2.0` and still refuses wrong tags; `pnpm desktop:pack` still makes the unpacked app
+
+**Verification:** `pnpm desktop:pack:deb`; `dpkg-deb --info/--contents`; the `.desktop` file extracted with `dpkg-deb -x` into the scratchpad; vitest for the tag test
+
+**Dependencies:** None
+
+**Files:** `electron-builder.config.cjs`, `package.json`, `tests/release-tag.test.ts`
+
+**Scope:** S
+
+---
+
+## Task 2: Clean-system check
+
+**Description:**
+- **`tests/desktop-smoke/check-deb.sh <deb>`:** for `ubuntu:22.04`, `ubuntu:24.04` and
+  `debian:12`, run a container that does `apt-get install ./<deb>` and then `ldd` on
+  `/opt/pgconsole/pgconsole` and the shared libraries next to it. It prints PASS or FAIL
+  per system with the missing libraries, and exits 1 if any system fails.
+- Run it first with the default dependencies (expected to fail on the libraries
+  electron-builder's list doesn't name), then add those to `deb.depends`, with the
+  `t64` name as an alternative where Ubuntu 24.04 renamed the package.
+
+**Acceptance criteria:**
+- [ ] With the default dependencies the script fails and names the missing libraries
+- [ ] With the final list it passes on all three systems
+- [ ] `dpkg-deb --info` shows the final `Depends` line
+
+**Verification:** the script, run locally with Docker (red, then green)
+
+**Dependencies:** Task 1
+
+**Files:** `tests/desktop-smoke/check-deb.sh`, `electron-builder.config.cjs`
+
+**Scope:** S
+
+---
+
+## Task 3: Linux release notes and source-archive exclusion
+
+**Description:**
+- **`build/release-notes.md`:** a Windows section (today's text) and a Linux section:
+  `sudo apt install ./pgconsole_<version>_amd64.deb` (Ubuntu 22.04+, Debian 12+, x64),
+  starting it from the app menu or `pgconsole`, data in `~/.config/pgconsole`, the
+  keyring note, removal with `sudo apt remove pgconsole`, and that a newer `.deb` installs
+  over the old one. The SHA-256 lines stay at the top (the release job writes them).
+- **`.gitattributes`:** `SPEC-*.md`, `CAPABILITY-MAP.md`, `tasks/` and `plans/` marked
+  `export-ignore` (spec decision 5).
+
+**Acceptance criteria:**
+- [ ] The notes read correctly with `<version>` filled in (the release job's `sed`)
+- [ ] `git archive HEAD | tar -t` lists none of the excluded files, and still lists `src/`, `server/`, `README.md`
+
+**Verification:** the notes rendered with `sed`; `git archive` after committing
+
+**Dependencies:** None
+
+**Files:** `build/release-notes.md`, `.gitattributes`
+
+**Scope:** XS
+
+---
+
+## Checkpoint A: Linux, local
+- [ ] All Checkpoint A items in `plan.md`
+
+---
+
+## Task 4: `release.yml` with a Linux job; dry runs
+
+**Description:**
+- `git mv .github/workflows/release-windows.yml .github/workflows/release.yml`; name
+  "Release"; the path filter lists `release.yml`.
+- Job `build-and-test` becomes `windows`, with its steps unchanged; its artifacts are
+  named `windows-installer` and `windows-smoke`.
+- **Job `linux`** (`ubuntu-24.04`, `contents: read`), as in the spec: install, `pnpm gen`,
+  tag check (tags only), `pnpm test --run`, `pnpm desktop:pack:deb` and its SHA-256,
+  `dpkg-deb --info`, `check-deb.sh`, the userns restriction on, PostgreSQL 16 started and
+  `seed.sql` loaded, `sudo apt-get install`, checks that `/usr/bin/pgconsole`, the
+  `.desktop` file and the loaded `pgconsole` AppArmor profile are there, the smoke test
+  under `xvfb-run`, `sudo apt-get remove` and the leftover check, and uploads
+  `linux-deb` and `linux-smoke` (always, 14 days).
+- **Job `release`:** needs `windows` and `linux`; downloads both packages, checks both
+  checksums, attaches the four files, and writes both SHA-256 lines above the notes.
+- Fixes found by the runs, each as its own commit.
+
+**Acceptance criteria:**
+- [ ] A dry run on the pushed branch is green in both jobs, and `release` is skipped
+- [ ] The Linux job shows the restriction on, the profile loaded, 17/17 smoke checks, and removal that keeps `~/.config/pgconsole`
+- [ ] Artifacts: the `.deb` and its SHA-256, Linux screenshots and logs; the Windows artifacts as before
+- [ ] Upstream's workflows don't run on these pushes
+
+**Verification:** the Actions run (`gh run view`), downloaded artifacts, screenshots looked at
+
+**Dependencies:** Tasks 1–3
+
+**Files:** `.github/workflows/release.yml` (renamed), plus small fixes the runs need
+
+**Scope:** M
+
+---
+
+## Checkpoint B: Both systems
+- [ ] All Checkpoint B items in `plan.md`
+- [ ] **Your desktop check, then human review before the release tag**
+
+---
+
+## Checkpoint C: Complete
+- [ ] All Checkpoint C items in `plan.md`
