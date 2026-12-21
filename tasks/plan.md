@@ -60,11 +60,12 @@ The app itself, the Windows job's steps, and upstream's workflows stay unchanged
   - 2026-12-21: `.deb` 111.7 MB; `check-deb.sh` PASS ×3; `git archive HEAD` 0 planning files. `pnpm desktop:pack` (so `pnpm build`) ok, and the smoke test on the rebuilt `release/linux-unpacked` 17/17 at 0.2.0 (the packaged `package.json` has the fork's homepage and Apache-2.0). `pnpm test:api` ok; vitest 37 files / 805 tests; `tsc -b`, the strict check, and eslint on the touched files clean.
 
 ### Phase 2: Workflow
-- [ ] Task 4: `release.yml` with `windows`, `linux` and `release` jobs; dry runs until green
+- [x] Task 4: `release.yml` with `windows`, `linux` and `release` jobs; dry runs until green
 
 ### Checkpoint B: Both systems
-- [ ] A dry run is green: both jobs, with the release job skipped
-- [ ] Linux screenshots reviewed; `.deb` size recorded
+- [x] A dry run is green: both jobs, with the release job skipped
+- [x] Linux screenshots reviewed; `.deb` size recorded
+  - 2026-12-21, run 50776698007 (`87b4d45`), green on the first try. Linux: vitest 805; `pgconsole_0.2.0_amd64.deb` 107 MB, SHA-256 `57b1b52d…316184` (checked after download); clean-system check PASS on Ubuntu 22.04, Ubuntu 24.04, Debian 12; `kernel.apparmor_restrict_unprivileged_userns = 1`; apt installed it and the `pgconsole` profile was loaded; smoke 17/17 on `/opt/pgconsole/pgconsole` (so the sandbox started through the profile); `apt remove` left nothing and kept `~/.config/pgconsole`. Windows unchanged: vitest 803 + 2 skipped, installer 125.8 MB, smoke 17/17, uninstall check. Screenshots right; the CI first-run shot is 1280×800 with a repeated header strip because it was taken before the menu bar sized the page (others 1280×773), a capture timing artifact.
 - [ ] **Your desktop check:** install the dry run's `.deb` with `sudo apt install`, start it from the app menu, see the window under its icon, the key kept as `secret.key.os`, and `sudo apt remove pgconsole` keeping `~/.config/pgconsole`
 - [ ] **Human review before the release tag**
 

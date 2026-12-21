@@ -117,10 +117,10 @@ The script pulls an image only when it isn't already local; a Docker Hub timeout
 - Fixes found by the runs, each as its own commit.
 
 **Acceptance criteria:**
-- [ ] A dry run on the pushed branch is green in both jobs, and `release` is skipped
-- [ ] The Linux job shows the restriction on, the profile loaded, 17/17 smoke checks, and removal that keeps `~/.config/pgconsole`
-- [ ] Artifacts: the `.deb` and its SHA-256, Linux screenshots and logs; the Windows artifacts as before
-- [ ] Upstream's workflows don't run on these pushes
+- [x] A dry run on the pushed branch is green in both jobs, and `release` is skipped (run 50776698007, first try)
+- [x] The Linux job shows the restriction on, the profile loaded, 17/17 smoke checks, and removal that keeps `~/.config/pgconsole`
+- [x] Artifacts: the `.deb` and its SHA-256, Linux screenshots and logs; the Windows artifacts as before
+- [x] Upstream's workflows don't run on these pushes: only Release ran
 
 **Verification:** the Actions run (`gh run view`), downloaded artifacts, screenshots looked at
 
