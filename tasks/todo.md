@@ -177,7 +177,7 @@ database passwords only.
 **Acceptance criteria:**
 - [x] Each job declares its own `permissions`; only `release` can write
 - [x] A dry run on the branch skips `release` (runs 50747134568, 50747853583)
-- [ ] The first real tag (Checkpoint C) gives a draft with the installer, its SHA-256, the notes and generated notes
+- [x] The first real tag (Checkpoint C) gives a draft with the installer, its SHA-256, the notes and generated notes (run 50769267622)
 
 **Verification:** a dry run showing `release` skipped; the Checkpoint C tag run
 

@@ -94,7 +94,9 @@ The browser version, TOML mode, demo mode and upstream's workflows stay unchange
 
 ### Checkpoint C: Complete
 - [ ] With your approval, tag `v0.1.0` pushed; the draft release has the installer, SHA-256 and notes; you publish it
-- [ ] All 6 spec success criteria checked, with evidence; `CAPABILITY-MAP.md` and `.claude/CLAUDE.md` updated; branch pushed
+  - 2026-12-21: tag pushed with approval (annotated, on `4a7f755`). Run 50769267622: tag check passed, vitest 803 + 2 skipped, smoke 17/17, uninstall kept `%APPDATA%\pgconsole`, then a draft "pgconsole 0.1.0" with `pgconsole-Setup-0.1.0.exe` (125.8 MB) and its `.sha256`; GitHub's asset digest equals the SHA-256 in the notes (`23598471…f6b878`). Publishing is yours.
+- [x] All 6 spec success criteria checked, with evidence; `CAPABILITY-MAP.md` and `.claude/CLAUDE.md` updated; branch pushed
+  - 1 Windows run green (Checkpoint B); 2 asar contents and sizes (Task 1; installer 125.8 MB); 3 Linux smoke 17/17 (Tasks 2–4); 4 wrong tags fail the unit test, and the workflow runs that check before building, with `release` needing the build (not tried with a real bad tag); 5 the draft above; 6 on Linux `pnpm build`, `pnpm test:api`, vitest 37 files / 805 tests, the strict check and touched-file lint pass, and only `release-windows.yml` is added under `.github/workflows/`.
 
 ## Parallelization
 
