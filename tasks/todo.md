@@ -39,9 +39,9 @@ Status: **Approved 2026-12-21.**
 `desktop:pack` gets `--publish never`; `package.json` goes to `0.3.0`.
 
 **Acceptance criteria:**
-- [ ] `pnpm desktop:pack:deb` writes `release/latest-linux.yml` naming `pgconsole_0.3.0_amd64.deb` with its SHA-512 and size
-- [ ] The `.deb` holds `/opt/pgconsole/resources/app-update.yml` (github, `Dhruv-2911`, `pgconsole`) and `package-type` = `deb` (`dpkg-deb -c` / `-x`)
-- [ ] No build publishes anything; the release-tag test passes with `0.3.0`; smoke 19/19 on the repacked app
+- [x] `pnpm desktop:pack:deb` writes `release/latest-linux.yml` naming `pgconsole_0.3.0_amd64.deb` with its SHA-512 and size (111730016 bytes)
+- [x] The `.deb` holds `/opt/pgconsole/resources/app-update.yml` (github, `Dhruv-2911`, `pgconsole`) and `package-type` = `deb` (`dpkg-deb -c` / `-x`). electron-builder names the download cache `@pgplexpgconsole-updater` after package.json's name; left as is
+- [x] No build publishes anything (`--publish never` on all three pack scripts); the release-tag test passes with `0.3.0`; smoke 19/19 on the repacked app (About shows 0.3.0)
 
 **Verification:** `pnpm desktop:pack:deb`; `dpkg-deb`; `pnpm test --run`; the smoke test under `xvfb-run`
 
@@ -54,7 +54,7 @@ Status: **Approved 2026-12-21.**
 ---
 
 ## Checkpoint A: Foundation
-- [ ] All Checkpoint A items in `plan.md`
+- [x] All Checkpoint A items in `plan.md`
 
 ---
 

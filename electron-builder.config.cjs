@@ -22,9 +22,10 @@ module.exports = {
   // The .deb's Homepage (and the Windows uninstall entry's link) is the fork, and its
   // License is the repository's; package.json keeps upstream's fields for npm.
   extraMetadata: { homepage: 'https://github.com/Dhruv-2911/pgconsole', license: 'Apache-2.0' },
-  // No auto-update yet (release-autoupdate). Without this, electron-builder writes an
-  // app-update.yml pointing at the upstream repository named in package.json.
-  publish: null,
+  // Where the app looks for updates (release-autoupdate): the fork's published releases.
+  // Builds still run with --publish never; this only writes resources/app-update.yml (and
+  // package-type in the .deb) into the app, and latest*.yml next to the packages.
+  publish: { provider: 'github', owner: 'Dhruv-2911', repo: 'pgconsole' },
   linux: {
     target: 'dir',
     executableName: 'pgconsole',

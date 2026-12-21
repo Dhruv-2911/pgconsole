@@ -58,8 +58,8 @@ is pushed only after your approval at Checkpoint C.
 - [ ] Task 2: Release files (`publish: github`) and version `0.3.0`
 
 ### Checkpoint A: Foundation
-- [ ] vitest, `pnpm build`, `pnpm test:api`, `tsc -b`, the strict check, touched-file lint
-- [ ] The local `.deb` carries `app-update.yml` (github, `Dhruv-2911/pgconsole`) and `package-type` = `deb`; `release/latest-linux.yml` names the `.deb` with its SHA-512 and size; smoke 19/19
+- [x] vitest, `pnpm build`, `pnpm test:api`, `tsc -b`, the strict check, touched-file lint (vitest 855)
+- [x] The local `.deb` carries `app-update.yml` (github, `Dhruv-2911/pgconsole`) and `package-type` = `deb`; `release/latest-linux.yml` names the `.deb` with its SHA-512 and size; smoke 19/19
 
 ### Phase 2: The updater, locally
 - [ ] Task 3: Update test, red on today's app
