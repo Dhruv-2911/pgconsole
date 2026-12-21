@@ -75,8 +75,9 @@ The browser version, TOML mode, demo mode and upstream's workflows stay unchange
   - Vitest: 36 files / 800 tests; the smoke script isn't collected. eslint clean.
 
 ### Checkpoint A: Linux
-- [ ] The trimmed Linux package passes the smoke test under `xvfb-run`, against `pgc-test` and against a fresh PostgreSQL 17 container loaded from `seed.sql`
-- [ ] Sizes recorded; full checks (vitest, `pnpm build`, `pnpm test:api`, `tsc -b`, strict check, touched-file lint)
+- [x] The trimmed Linux package passes the smoke test under `xvfb-run`, against `pgc-test` and against a fresh PostgreSQL 17 container loaded from `seed.sql`
+- [x] Sizes recorded; full checks (vitest, `pnpm build`, `pnpm test:api`, `tsc -b`, strict check, touched-file lint)
+  - 2026-12-21: smoke 17/17 twice (Task 2); sizes in Task 1. Vitest 36 files / 800 tests, `pnpm build`, `pnpm test:api`, `tsc -b`, the strict check, and eslint on the Task 1–2 files pass.
 
 ### Phase 2: Windows
 - [ ] Task 3: Windows settings and version `0.1.0` (NSIS config, `desktop:pack:win`, release notes, `check-release-tag.mjs`)

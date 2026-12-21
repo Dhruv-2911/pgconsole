@@ -84,7 +84,7 @@ database passwords only.
 ---
 
 ## Checkpoint A: Linux
-- [ ] All Checkpoint A items in `plan.md`
+- [x] All Checkpoint A items in `plan.md`
 
 ---
 
