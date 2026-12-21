@@ -1,4 +1,5 @@
-import { mkdtemp, rm } from 'fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'fs/promises'
+import { randomBytes } from 'crypto'
 import http from 'http'
 import net from 'net'
 import os from 'os'
@@ -7,7 +8,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from
 import { createPromiseClient, createRouterTransport, ConnectError, Code } from '@connectrpc/connect'
 import { SettingsService } from '../src/gen/settings_connect'
 import { settingsServiceHandlers } from '../server/services/settings-service'
-import { initSettingsStore, listServers, resetSettingsStoreForTest, resolveAIProviderSource, setServerDatabases } from '../server/lib/settings/store'
+import { getServerConnectionDetails, initSettingsStore, listServers, resetSettingsStoreForTest, resolveAIProviderSource, setServerDatabases, upsertServer } from '../server/lib/settings/store'
 import { getAIProviderById, getAIProviders, getConnections, loadConfigFromString } from '../server/lib/config'
 import { startDemoDatabase, stopDemoDatabase } from '../server/lib/demo'
 import { setConnectionVersion, tryGetConnectionInfo } from '../server/lib/connection-cache'
@@ -102,6 +103,8 @@ lazy = true
       client.setDefaultAIProvider({ id: 'any' }),
       client.listAIModels({ provider: { vendor: 'openai', apiKey: 'sk-x' } }),
       client.testAIProvider({ provider: { vendor: 'openai', model: 'gpt-4o', apiKey: 'sk-x' } }),
+      client.exportServers({ serverIds: ['any'] }),
+      client.importServers({ content: '{}', dryRun: true }),
     ]
 
     for (const call of calls) {
@@ -587,5 +590,163 @@ describe('AI model lists and tests in settings mode', () => {
     ]
 
     for (const res of responses) expect(res.toJsonString()).not.toContain(SAVED_KEY)
+  })
+})
+
+describe('server export and import in settings mode', () => {
+  const PASSPHRASE = 'correct horse battery'
+  const dirs: string[] = []
+
+  // A data folder with its own key, made the live settings store.
+  async function useDataFolder(): Promise<string> {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'pgconsole-transfer-'))
+    dirs.push(dir)
+    resetSettingsStoreForTest()
+    await initSettingsStore(dir)
+    return dir
+  }
+
+  // Saved without contacting it: these tests never connect.
+  async function saveServer(name: string, host: string, password: string | null, databases: string[] = []) {
+    const saved = await upsertServer({ name, host, port: 5432, username: 'app', password, ssl_mode: 'require', color: '#ef4444' })
+    if (databases.length) await setServerDatabases(saved.id, databases)
+    return saved
+  }
+
+  beforeEach(async () => {
+    await loadConfigFromString('')
+  })
+
+  afterEach(async () => {
+    for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true })
+  })
+
+  it('exports the chosen servers without passwords, and the file holds no secret', async () => {
+    const dir = await useDataFolder()
+    const prod = await saveServer('prod', 'db.example.com', PASSWORD, ['app'])
+    await saveServer('other', 'other.example.com', PASSWORD)
+    const stored = JSON.parse(await readFile(path.join(dir, 'settings.json'), 'utf8'))
+
+    const res = await client.exportServers({ serverIds: [prod.id] })
+
+    expect(res.filename).toMatch(/^pgconsole-servers-\d{4}-\d{2}-\d{2}\.json$/)
+    expect(res.passwordsLeftOut).toEqual([])
+    const file = JSON.parse(res.content)
+    expect(file.servers.map((s: { name: string }) => s.name)).toEqual(['prod'])
+    expect(file.passwords).toBeUndefined()
+    expect(res.content).not.toContain(PASSWORD)
+    for (const server of stored.servers) expect(res.content).not.toContain(server.password)
+  })
+
+  it('imports a file with passwords into another data folder, whose own key then holds the password', async () => {
+    await useDataFolder()
+    const prod = await saveServer('prod', 'db.example.com', PASSWORD, ['app', 'reporting'])
+    const { content } = await client.exportServers({ serverIds: [prod.id], passphrase: PASSPHRASE })
+    expect(content).not.toContain(PASSWORD)
+
+    const other = await useDataFolder()
+    const preview = await client.importServers({ content, dryRun: true })
+    expect(preview.hasPasswords).toBe(true)
+    expect(preview.servers.map((s) => [s.name, s.alreadySaved])).toEqual([['prod', false]])
+    expect(preview.serversAdded).toBe(0)
+    expect(listServers()).toEqual([])
+
+    const res = await client.importServers({ content, passphrase: PASSPHRASE })
+
+    expect(res).toMatchObject({ serversAdded: 1, serversSkipped: 0, passwordsImported: 1 })
+    const [imported] = listServers()
+    expect(imported).toMatchObject({ name: 'prod', host: 'db.example.com', port: 5432, username: 'app', ssl_mode: 'require', has_password: true })
+    expect(imported.id).not.toBe(prod.id)
+    expect(imported.databases).toEqual(['app', 'reporting'])
+    expect(getServerConnectionDetails(imported.id).password).toBe(PASSWORD)
+    expect(getConnections().map((c) => c.id)).toContain(`${imported.id}/reporting`)
+    expect(await readFile(path.join(other, 'settings.json'), 'utf8')).not.toContain(PASSWORD)
+  })
+
+  it('imports the servers without their passwords when no passphrase is given', async () => {
+    await useDataFolder()
+    const prod = await saveServer('prod', 'db.example.com', PASSWORD)
+    const { content } = await client.exportServers({ serverIds: [prod.id], passphrase: PASSPHRASE })
+    await useDataFolder()
+
+    const res = await client.importServers({ content })
+
+    expect(res).toMatchObject({ serversAdded: 1, passwordsImported: 0 })
+    expect(listServers()[0].has_password).toBe(false)
+  })
+
+  it('imports nothing on a wrong passphrase or a changed server', async () => {
+    await useDataFolder()
+    const prod = await saveServer('prod', 'db.example.com', PASSWORD)
+    const { content } = await client.exportServers({ serverIds: [prod.id], passphrase: PASSPHRASE })
+    await useDataFolder()
+    const changed = JSON.parse(content)
+    changed.servers[0].host = 'attacker.example.com'
+
+    for (const [file, passphrase] of [[content, 'not the passphrase'], [JSON.stringify(changed), PASSPHRASE]]) {
+      const err = await rejection(client.importServers({ content: file, passphrase }))
+      expect(err.code).toBe(Code.InvalidArgument)
+      expect(err.rawMessage).toBe('The passphrase is wrong, or the file was changed after export')
+    }
+    expect(listServers()).toEqual([])
+  })
+
+  it('imports nothing when any server in the file is invalid, and names it', async () => {
+    await useDataFolder()
+    await saveServer('good', 'good.example.com', null)
+    await saveServer('bad', 'bad.example.com', null)
+    const { content } = await client.exportServers({ serverIds: listServers().map((s) => s.id) })
+    await useDataFolder()
+    const file = JSON.parse(content)
+    file.servers[1].port = 70000
+
+    for (const dryRun of [true, false]) {
+      const err = await rejection(client.importServers({ content: JSON.stringify(file), dryRun }))
+      expect(err.code).toBe(Code.InvalidArgument)
+      expect(err.rawMessage).toContain('Server 2 (bad)')
+    }
+    expect(listServers()).toEqual([])
+  })
+
+  it('leaves saved servers as they are and adds only the new ones', async () => {
+    await useDataFolder()
+    await saveServer('prod', 'db.example.com', PASSWORD, ['app'])
+    await saveServer('staging', 'staging.example.com', PASSWORD)
+    const { content } = await client.exportServers({ serverIds: listServers().map((s) => s.id), passphrase: PASSPHRASE })
+    await useDataFolder()
+    const mine = await saveServer('my prod', 'db.example.com', 'my-own-password', ['mine'])
+
+    const preview = await client.importServers({ content, dryRun: true })
+    expect(preview.servers.map((s) => [s.name, s.alreadySaved])).toEqual([['prod', true], ['staging', false]])
+    const res = await client.importServers({ content, passphrase: PASSPHRASE })
+
+    expect(res).toMatchObject({ serversAdded: 1, serversSkipped: 1, passwordsImported: 1 })
+    expect(listServers().map((s) => s.name)).toEqual(['my prod', 'staging'])
+    const kept = listServers().find((s) => s.id === mine.id)!
+    expect(kept.databases).toEqual(['mine'])
+    expect(getServerConnectionDetails(mine.id).password).toBe('my-own-password')
+  })
+
+  it('leaves out, and names, a password this computer can no longer read', async () => {
+    const dir = await useDataFolder()
+    await saveServer('prod', 'db.example.com', PASSWORD)
+    resetSettingsStoreForTest()
+    await writeFile(path.join(dir, 'secret.key'), randomBytes(32).toString('base64'))
+    await initSettingsStore(dir)
+
+    const res = await client.exportServers({ serverIds: [listServers()[0].id], passphrase: PASSPHRASE })
+
+    expect(res.passwordsLeftOut).toEqual(['prod'])
+    await useDataFolder()
+    expect(await client.importServers({ content: res.content, passphrase: PASSPHRASE })).toMatchObject({ serversAdded: 1, passwordsImported: 0 })
+  })
+
+  it('refuses an unknown server, no server, and a file that is not a servers file', async () => {
+    await useDataFolder()
+    expect((await rejection(client.exportServers({ serverIds: ['missing'] }))).code).toBe(Code.NotFound)
+    expect((await rejection(client.exportServers({ serverIds: [] }))).code).toBe(Code.InvalidArgument)
+    const err = await rejection(client.importServers({ content: 'not json', dryRun: true }))
+    expect(err.code).toBe(Code.InvalidArgument)
+    expect(err.rawMessage).toContain("This file isn't a pgconsole servers file")
   })
 })

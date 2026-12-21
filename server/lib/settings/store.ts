@@ -6,6 +6,7 @@ import type { ConnectionDetails } from '../db'
 import type { Vendor } from '../../ai/vendors'
 import { buildSettingsConfig } from './build-config'
 import { getSecretCipher, loadKeyfileCipher, type SecretCipher } from './secrets'
+import type { ServerEntry } from './transfer'
 
 export const SETTINGS_VERSION = 1
 const SETTINGS_FILE = 'settings.json'
@@ -183,10 +184,58 @@ export async function deleteServer(id: string): Promise<void> {
 export async function setServerDatabases(id: string, databases: string[]): Promise<void> {
   await mutateSettings((draft) => {
     const server = findServer(draft, id)
-    if (databases.some((d) => typeof d !== 'string' || d === '')) {
-      throw new SettingsValidationError('databases', 'database names must be non-empty strings')
+    server.databases = validDatabases(databases)
+  })
+}
+
+// The chosen servers, in saved order, as the servers export file holds them, with each
+// password this computer can read. `unreadable` names the servers whose password it can't.
+export function exportServerEntries(ids: string[]): { entries: ServerEntry[]; passwords: (string | undefined)[]; unreadable: string[] } {
+  const { settings, cipher } = requireState()
+  for (const id of ids) findServer(settings, id)
+  const servers = settings.servers.filter((s) => ids.includes(s.id))
+  const passwords = servers.map((s) => tryDecrypt(cipher, s.password))
+  return {
+    entries: servers.map((s) => ({
+      name: s.name,
+      host: s.host,
+      port: s.port,
+      username: s.username,
+      maintenance_database: s.maintenance_database,
+      ssl_mode: s.ssl_mode,
+      color: s.color,
+      ssl_ca: s.ssl_ca,
+      ssl_cert: s.ssl_cert,
+      ssl_key: s.ssl_key,
+      databases: [...s.databases],
+    })),
+    passwords,
+    unreadable: servers.filter((s, i) => s.password !== null && passwords[i] === undefined).map((s) => s.name),
+  }
+}
+
+// For each server in an import file, whether it would be left as is: one with the same host,
+// port and username is saved, or comes earlier in the file. Throws if any server is invalid.
+export function checkImportedServers(entries: ServerEntry[]): boolean[] {
+  const { settings, cipher } = requireState()
+  return importedServers(settings.servers, entries, [], cipher).map((s) => s.alreadySaved)
+}
+
+// Add the new servers from an import file in one write; saved ones are left as they are.
+// `passwords` are in the order of `entries`. Nothing is saved if any server is invalid.
+export function addImportedServers(
+  entries: ServerEntry[],
+  passwords: (string | undefined)[] = [],
+): Promise<{ added: number; skipped: number; passwordsImported: number }> {
+  return mutateSettings((draft, cipher) => {
+    const servers = importedServers(draft.servers, entries, passwords, cipher)
+    const added = servers.filter((s) => !s.alreadySaved).map((s) => s.server)
+    draft.servers.push(...added)
+    return {
+      added: added.length,
+      skipped: servers.length - added.length,
+      passwordsImported: added.filter((s) => s.password !== null).length,
     }
-    server.databases = [...new Set(databases)].sort()
   })
 }
 
@@ -291,6 +340,41 @@ function buildServer(input: ServerInput, existing: StoredServer | undefined, cip
     color: validColor(input.color === undefined ? existing?.color ?? null : input.color),
     databases: existing ? existing.databases : [],
   }
+}
+
+// Each server in an import file, checked as a saved server is. An invalid one is named by
+// its place in the file, since the file may hold several with the same name.
+function importedServers(
+  saved: StoredServer[],
+  entries: ServerEntry[],
+  passwords: (string | undefined)[],
+  cipher: SecretCipher,
+): { server: StoredServer; alreadySaved: boolean }[] {
+  const logins = new Set(saved.map(loginKey))
+  return entries.map((entry, i) => {
+    let server: StoredServer
+    try {
+      server = { ...buildServer({ ...entry, password: passwords[i] }, undefined, cipher), databases: validDatabases(entry.databases) }
+    } catch (err) {
+      if (!(err instanceof SettingsValidationError)) throw err
+      throw new SettingsValidationError(err.field, `Server ${i + 1} (${entry.name}): ${err.message}`)
+    }
+    const key = loginKey(server)
+    const alreadySaved = logins.has(key)
+    logins.add(key)
+    return { server, alreadySaved }
+  })
+}
+
+function loginKey(server: StoredServer): string {
+  return JSON.stringify([server.host, server.port, server.username])
+}
+
+function validDatabases(databases: string[]): string[] {
+  if (databases.some((d) => typeof d !== 'string' || d === '')) {
+    throw new SettingsValidationError('databases', 'database names must be non-empty strings')
+  }
+  return [...new Set(databases)].sort()
 }
 
 function findProvider(settings: StoredSettings, id: string): StoredAIProvider {

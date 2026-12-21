@@ -10,6 +10,8 @@ service SettingsService {
   rpc DeleteServer(DeleteServerRequest) returns (DeleteServerResponse);
   rpc RefreshServerDatabases(RefreshServerDatabasesRequest) returns (RefreshServerDatabasesResponse);
   rpc ImportToml(ImportTomlRequest) returns (ImportTomlResponse);
+  rpc ExportServers(ExportServersRequest) returns (ExportServersResponse);
+  rpc ImportServers(ImportServersRequest) returns (ImportServersResponse);
 
   rpc ListAIProviders(ListAIProvidersRequest) returns (ListAIProvidersResponse);
   rpc ListAIModels(ListAIModelsRequest) returns (ListAIModelsResponse);
@@ -112,6 +114,40 @@ message ImportTomlResponse {
   int32 databases_added = 3;
   int32 ai_providers_imported = 4;
   repeated SkippedSection skipped = 5;
+}
+
+// A servers file to move servers to another computer (SPEC-connection-transfer.md).
+message ExportServersRequest {
+  repeated string server_ids = 1;
+  optional string passphrase = 2; // set: the saved passwords go in the file, encrypted with it
+}
+
+message ExportServersResponse {
+  string content = 1; // the file text
+  string filename = 2; // pgconsole-servers-<yyyy-mm-dd>.json
+  repeated string passwords_left_out = 3; // names of servers whose saved password this computer can't read
+}
+
+message ImportServersRequest {
+  string content = 1; // the file text
+  optional string passphrase = 2; // to import the passwords; absent imports the servers without them
+  bool dry_run = 3; // read and check the file, save nothing
+}
+
+message ImportedServer {
+  string name = 1;
+  string host = 2;
+  int32 port = 3;
+  string username = 4;
+  bool already_saved = 5; // same host, port and username as a saved server (or an earlier one in the file): skipped
+}
+
+message ImportServersResponse {
+  repeated ImportedServer servers = 1;
+  bool has_passwords = 2;
+  int32 servers_added = 3; // 0 on a dry run
+  int32 servers_skipped = 4;
+  int32 passwords_imported = 5;
 }
 
 // A saved AI provider. Never carries the key.

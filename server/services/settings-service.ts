@@ -7,11 +7,15 @@ import { clearConnectionCache } from "../lib/connection-cache"
 import { clearSchemaCache } from "../lib/schema-cache"
 import { describeConnectionError, discoverDatabases, testServer as runServerTest } from "../lib/settings/discovery"
 import { importFromToml } from "../lib/settings/toml-import"
+import { readServersFile, TransferError, writeServersFile } from "../lib/settings/transfer"
 import { describeModelsError, listModels, ModelsError } from "../lib/settings/models"
 import { describeAIError, testModel } from "../ai/vendors"
 import {
+  addImportedServers,
+  checkImportedServers,
   deleteAIProvider,
   deleteServer,
+  exportServerEntries,
   getServerConnectionDetails,
   listAIProviders,
   listServers,
@@ -60,6 +64,9 @@ async function toConnectErrors<T>(call: () => Promise<T>): Promise<T> {
     }
     if (err instanceof SettingsNotFoundError) {
       throw new ConnectError(err.message, Code.NotFound)
+    }
+    if (err instanceof TransferError) {
+      throw new ConnectError(err.message, Code.InvalidArgument)
     }
     throw err
   }
@@ -145,6 +152,11 @@ function toServerMessage(server: ServerView) {
     lastRefreshedAt: status?.lastRefreshedAt ?? "",
     lastError: status?.lastError ?? "",
   }
+}
+
+// yyyy-mm-dd on this computer's calendar, for the export file's name.
+function localDate(date: Date): string {
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((n) => String(n).padStart(2, "0")).join("-")
 }
 
 function clearCaches(serverId: string, databases: string[]): void {
@@ -237,6 +249,39 @@ export const settingsServiceHandlers: ServiceImpl<typeof SettingsService> = {
       aiProvidersImported: report.ai_providers_imported,
       skipped: report.skipped,
     }
+  },
+
+  // Passwords go in the file only with a passphrase, encrypted with it.
+  async exportServers(req) {
+    requireSettingsMode()
+    if (req.serverIds.length === 0) {
+      throw new ConnectError("Choose at least one server to export", Code.InvalidArgument)
+    }
+    return toConnectErrors(async () => {
+      const { entries, passwords, unreadable } = exportServerEntries(req.serverIds)
+      const withPasswords = req.passphrase !== undefined
+      const content = await writeServersFile(entries, withPasswords ? { passwords, passphrase: req.passphrase } : {})
+      return { content, filename: `pgconsole-servers-${localDate(new Date())}.json`, passwordsLeftOut: withPasswords ? unreadable : [] }
+    })
+  },
+
+  // A dry run reads the file without its passwords and saves nothing, so the dialog can
+  // show what an import would add before asking for the passphrase.
+  async importServers(req) {
+    requireSettingsMode()
+    return toConnectErrors(async () => {
+      const file = await readServersFile(req.content, req.dryRun ? undefined : req.passphrase)
+      const alreadySaved = checkImportedServers(file.entries)
+      const servers = file.entries.map((e, i) => ({ name: e.name, host: e.host, port: e.port, username: e.username, alreadySaved: alreadySaved[i] }))
+      const result = req.dryRun ? { added: 0, skipped: 0, passwordsImported: 0 } : await addImportedServers(file.entries, file.passwords)
+      return {
+        servers,
+        hasPasswords: file.hasPasswords,
+        serversAdded: result.added,
+        serversSkipped: result.skipped,
+        passwordsImported: result.passwordsImported,
+      }
+    })
   },
 
   async listAIProviders() {

@@ -53,12 +53,13 @@ Status: **Approved 2026-12-21.**
   mapped as the other RPCs do.
 
 **Acceptance criteria:**
-- [ ] Tests written first fail, then pass
-- [ ] Export of chosen servers; without a passphrase the file holds no password and no ciphertext from `settings.json` (criterion 1)
-- [ ] With a passphrase, the file imports into a second data folder with a different key, and the password decrypts there (criterion 2)
-- [ ] A wrong passphrase, a changed server, or an invalid entry imports nothing (criterion 3)
-- [ ] A dry run saves nothing; a saved server is unchanged by an import, and new ones arrive with their databases (criterion 4)
-- [ ] An unreadable stored password is left out and named
+- [x] Tests written first fail, then pass (8 new tests plus the settings-mode refusal list; red: 9 failed, 41 passed; green: 50 passed)
+- [x] Export of chosen servers; without a passphrase the file holds no password and no ciphertext from `settings.json` (criterion 1)
+- [x] With a passphrase, the file imports into a second data folder with a different key, and the password decrypts there (criterion 2)
+- [x] A wrong passphrase, a changed server, or an invalid entry imports nothing (criterion 3); an invalid entry is named, e.g. `Server 2 (bad): port must be …`
+- [x] A dry run saves nothing; a saved server is unchanged by an import, and new ones arrive with their databases (criterion 4)
+- [x] An unreadable stored password is left out and named
+- [x] `npx tsc -b`, eslint and the strict check clean
 
 **Verification:** `pnpm vitest run tests/settings-service.test.ts tests/settings-transfer.test.ts`; `pnpm gen`; `npx tsc -b`
 
