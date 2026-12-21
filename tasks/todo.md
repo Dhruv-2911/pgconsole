@@ -144,10 +144,10 @@ blocking "pgconsole couldn't start" box, so the app never exited.
 ---
 
 ## Checkpoint B: Both systems
-- [ ] All Checkpoint B items in `plan.md`
-- [ ] **Your desktop check, then human review before the release tag**
+- [x] All Checkpoint B items in `plan.md` (except your desktop check: not reported)
+- [x] **Human review before the release tag** (2026-12-21)
 
 ---
 
 ## Checkpoint C: Complete
-- [ ] All Checkpoint C items in `plan.md`
+- [x] All Checkpoint C items in `plan.md` (publishing the draft is yours)

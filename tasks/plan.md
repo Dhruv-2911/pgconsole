@@ -66,13 +66,15 @@ The app itself, the Windows job's steps, and upstream's workflows stay unchanged
 - [x] A dry run is green: both jobs, with the release job skipped
 - [x] Linux screenshots reviewed; `.deb` size recorded
   - 2026-12-21, run 50776698007 (`87b4d45`), green on the first try. Linux: vitest 805; `pgconsole_0.2.0_amd64.deb` 107 MB, SHA-256 `57b1b52d…316184` (checked after download); clean-system check PASS on Ubuntu 22.04, Ubuntu 24.04, Debian 12; `kernel.apparmor_restrict_unprivileged_userns = 1`; apt installed it and the `pgconsole` profile was loaded; smoke 17/17 on `/opt/pgconsole/pgconsole` (so the sandbox started through the profile); `apt remove` left nothing and kept `~/.config/pgconsole`. Windows unchanged: vitest 803 + 2 skipped, installer 125.8 MB, smoke 17/17, uninstall check. Screenshots right; the CI first-run shot is 1280×800 with a repeated header strip because it was taken before the menu bar sized the page (others 1280×773), a capture timing artifact.
-- [ ] **Your desktop check:** install the dry run's `.deb` with `sudo apt install`, start it from the app menu, see the window under its icon, the key kept as `secret.key.os`, and `sudo apt remove pgconsole` keeping `~/.config/pgconsole`
-- [ ] **Human review before the release tag**
+- [ ] **Your desktop check:** (not reported; you approved the tag without it, so it stays open) install the dry run's `.deb` with `sudo apt install`, start it from the app menu, see the window under its icon, the key kept as `secret.key.os`, and `sudo apt remove pgconsole` keeping `~/.config/pgconsole`
+- [x] **Human review before the release tag** (2026-12-21: "yes, push the v0.2.0 tag", after the startup-quit fix you asked for)
 
 ### Checkpoint C: Complete
-- [ ] With your approval, tag `v0.2.0` pushed; the draft has both packages, both SHA-256s and notes for both systems; you publish it
-- [ ] The `v0.2.0` "Source code" zip has no specs, map, `tasks/` or `plans/`
-- [ ] All 6 spec success criteria checked, with evidence; `CAPABILITY-MAP.md` and `.claude/CLAUDE.md` updated; branch pushed
+- [x] With your approval, tag `v0.2.0` pushed; the draft has both packages, both SHA-256s and notes for both systems; you publish it
+  - Annotated tag on `a9c24ea`. Run 50780757832: tag check passed in both jobs; vitest (Linux 805, Windows 803 + 2 skipped); clean-system check ×3; smoke 18/18 on both installed apps; uninstall and removal checks; both checksums OK; draft "pgconsole 0.2.0" with `pgconsole-Setup-0.2.0.exe` (`d277a5f2…0b0585`), `pgconsole_0.2.0_amd64.deb` (`287c53dd…501b3f`), both `.sha256` files, and the notes. GitHub's asset digests equal the SHA-256s in the notes. Publishing is yours.
+- [x] The `v0.2.0` "Source code" zip has no specs, map, `tasks/` or `plans/` (downloaded: 873 entries, 0 planning files; `README.md`, `LICENSE`, `desktop/`, `.gitattributes` present)
+- [x] All 6 spec success criteria checked, with evidence; `CAPABILITY-MAP.md` and `.claude/CLAUDE.md` updated; branch pushed
+  - 1 Linux dry run (Task 4); 2 Windows unchanged and green; 3 the draft above; 4 your desktop check: **not reported**; 5 source zip above; 6 on Linux after the fix: `pnpm build`, `pnpm test:api`, vitest 805, `tsc -b`, the strict check and touched-file lint pass, and compared with `main` only `release.yml` is added under `.github/workflows/`.
 
 ## Parallelization
 

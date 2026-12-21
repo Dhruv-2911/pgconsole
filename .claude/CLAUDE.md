@@ -120,7 +120,7 @@ The parser handles:
 /dist/client         - Built frontend (Vite output)
 /dist/server.mjs     - Built server (esbuild output)
 /dist/desktop        - Built Electron main process and preload
-/release             - Desktop packages (`pnpm desktop:pack`, `pnpm desktop:pack:win`; gitignored)
+/release             - Desktop packages (`pnpm desktop:pack`, `desktop:pack:deb`, `desktop:pack:win`; gitignored)
 ```
 
 ## Configuration
@@ -524,8 +524,10 @@ pnpm test:api         # API tests with Hurl (needs `pnpm build` + hurl installed
 pnpm build:desktop    # pnpm build + bundle desktop/ → dist/desktop/{main,preload}.cjs
 pnpm desktop          # build:desktop, then open the desktop app
 pnpm desktop:pack     # build:desktop, then an unpacked Linux app in release/linux-unpacked/
+pnpm desktop:pack:deb # build:desktop, then release/pgconsole_<version>_amd64.deb
 pnpm desktop:pack:win # build:desktop, then release/pgconsole-Setup-<version>.exe (on Windows; the release workflow runs it)
 pnpm desktop:smoke --exe <app> --out <dir>  # smoke test a packaged app (Linux: under xvfb-run, needs a database; see the script)
+tests/desktop-smoke/check-deb.sh <deb>      # install the .deb in clean Ubuntu 22.04/24.04 and Debian 12 containers; ldd finds every library
 ```
 
 **CI (`.github/workflows/ci.yml`) only runs `pnpm build` and `pnpm test:api`.** Vitest suites and lint are not run in CI, so run `pnpm test --run` and `pnpm lint` locally before opening a PR.
@@ -544,10 +546,11 @@ pnpm desktop:smoke --exe <app> --out <dir>  # smoke test a packaged app (Linux: 
 - The window loads `app://pgconsole`; `app-protocol.ts` forwards each request to the backend (`127.0.0.1`, random port) with the token, so frontend code must keep using relative URLs.
 - Data folder: `~/.config/pgconsole` on Linux, `%APPDATA%\pgconsole` on Windows; `PGCONSOLE_DESKTOP_DATA_DIR` overrides it for tests.
 - Unit tests cover the Electron-free modules (`tests/desktop-*.test.ts`); run the app headless with `xvfb-run -a`.
-- Ubuntu 24.04: Electron's sandbox needs the AppArmor profile `/etc/apparmor.d/pgconsole-dev` (user namespaces for this repo's Electron and `release/linux-unpacked/pgconsole`). Never pass `--no-sandbox`.
-- Packaging (`electron-builder.config.cjs`, spec: `SPEC-release-windows.md`) ships only the packages the server bundle leaves external, and their dependencies (`scripts/runtime-packages.cjs` reads the `external: [...]` list in `scripts/build-server.mjs`; keep that list a literal, upstream's scripts parse it too).
+- Ubuntu 24.04: Electron's sandbox needs the AppArmor profile `/etc/apparmor.d/pgconsole-dev` (user namespaces for this repo's Electron and `release/linux-unpacked/pgconsole`). The `.deb` installs its own profile `/etc/apparmor.d/pgconsole` for `/opt/pgconsole/pgconsole`. Never pass `--no-sandbox`.
+- Packaging (`electron-builder.config.cjs`, specs: `SPEC-release-windows.md`, `SPEC-release-linux.md`) ships only the packages the server bundle leaves external, and their dependencies (`scripts/runtime-packages.cjs` reads the `external: [...]` list in `scripts/build-server.mjs`; keep that list a literal, upstream's scripts parse it too).
 - Version: the desktop app has its own version line (`0.1.0` first). A release tag must be `v` + the `package.json` version (`scripts/check-release-tag.mjs`).
-- `.github/workflows/release-windows.yml` (this fork): on `feat/**` pushes and `v*` tags it runs vitest, builds the NSIS installer on `windows-2025`, installs it silently, runs `tests/desktop-smoke/smoke.mjs` against it and uninstalls. A `v*` tag then makes a draft GitHub release; a person publishes it. `ci.yml` still doesn't build the desktop app; `tsc -b` type-checks `desktop/`.
+- The `.deb`'s `Depends` adds `libgbm1` and `libasound2t64 | libasound2` to electron-builder's defaults; after an Electron upgrade, rerun `check-deb.sh`.
+- `.github/workflows/release.yml` (this fork): on `feat/**` pushes and `v*` tags, job `windows` (`windows-2025`) runs vitest, builds the NSIS installer, installs it silently, runs `tests/desktop-smoke/smoke.mjs` against it and uninstalls; job `linux` (`ubuntu-24.04`) does the same with the `.deb` (plus `check-deb.sh`, with the userns restriction on). A `v*` tag then makes one draft GitHub release with both; a person publishes it. `.gitattributes` keeps `SPEC-*.md`, `CAPABILITY-MAP.md`, `tasks/` and `plans/` out of its source archives. `ci.yml` still doesn't build the desktop app; `tsc -b` type-checks `desktop/`.
 
 ## Code Style
 
