@@ -23,7 +23,7 @@ Status: **Approved 2026-12-21.**
 - [x] `dpkg-deb --info`: Package `pgconsole`, Version `0.2.0`, Architecture `amd64`, the maintainer, Homepage the fork
 - [x] `dpkg-deb --contents`: `/opt/pgconsole/pgconsole`, `/opt/pgconsole/resources/apparmor-profile`, `/usr/share/applications/pgconsole.desktop`, hicolor icons (512×512 only, from `build/icon.png`)
 - [x] The `.desktop` entry: Name pgconsole, `Exec=/opt/pgconsole/pgconsole %U`, Icon `pgconsole`, `StartupWMClass=pgconsole`, Category Development
-- [ ] The release-tag test passes with `v0.2.0` and still refuses wrong tags; `pnpm desktop:pack` still makes the unpacked app (tag test: done, red first; `desktop:pack`: at Checkpoint A)
+- [x] The release-tag test passes with `v0.2.0` and still refuses wrong tags (red first); `pnpm desktop:pack` still makes the unpacked app (Checkpoint A: smoke 17/17)
 
 **Found while checking (2026-12-21):**
 - The first build had an empty short description, `License: unknown` and `Section: default`; now `Desktop app for PostgreSQL`, `Apache-2.0` (the repository's `LICENSE`) and `database`.
@@ -94,7 +94,7 @@ The script pulls an image only when it isn't already local; a Docker Hub timeout
 ---
 
 ## Checkpoint A: Linux, local
-- [ ] All Checkpoint A items in `plan.md`
+- [x] All Checkpoint A items in `plan.md`
 
 ---
 

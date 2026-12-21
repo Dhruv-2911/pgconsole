@@ -48,15 +48,16 @@ The app itself, the Windows job's steps, and upstream's workflows stay unchanged
 ## Task List
 
 ### Phase 1: The package, locally
-- [ ] Task 1: `.deb` settings, version `0.2.0`, `desktop:pack:deb`; inspected with `dpkg-deb`
-- [ ] Task 2: Clean-system check script; dependencies added until it passes on all three systems
-- [ ] Task 3: Linux release notes; `.gitattributes` export-ignore
+- [x] Task 1: `.deb` settings, version `0.2.0`, `desktop:pack:deb`; inspected with `dpkg-deb`
+- [x] Task 2: Clean-system check script; dependencies added until it passes on all three systems
+- [x] Task 3: Linux release notes; `.gitattributes` export-ignore
 
 ### Checkpoint A: Linux, local
-- [ ] The `.deb` builds; its metadata, files, `.desktop` entry and AppArmor profile are right
-- [ ] `check-deb.sh` passes on Ubuntu 22.04, Ubuntu 24.04 and Debian 12
-- [ ] `git archive HEAD` has no `SPEC-*.md`, `CAPABILITY-MAP.md`, `tasks/` or `plans/`
-- [ ] Full checks: vitest, `pnpm build`, `pnpm test:api`, `tsc -b`, the strict check, touched-file lint
+- [x] The `.deb` builds; its metadata, files, `.desktop` entry and AppArmor profile are right
+- [x] `check-deb.sh` passes on Ubuntu 22.04, Ubuntu 24.04 and Debian 12
+- [x] `git archive HEAD` has no `SPEC-*.md`, `CAPABILITY-MAP.md`, `tasks/` or `plans/`
+- [x] Full checks: vitest, `pnpm build`, `pnpm test:api`, `tsc -b`, the strict check, touched-file lint
+  - 2026-12-21: `.deb` 111.7 MB; `check-deb.sh` PASS ×3; `git archive HEAD` 0 planning files. `pnpm desktop:pack` (so `pnpm build`) ok, and the smoke test on the rebuilt `release/linux-unpacked` 17/17 at 0.2.0 (the packaged `package.json` has the fork's homepage and Apache-2.0). `pnpm test:api` ok; vitest 37 files / 805 tests; `tsc -b`, the strict check, and eslint on the touched files clean.
 
 ### Phase 2: Workflow
 - [ ] Task 4: `release.yml` with `windows`, `linux` and `release` jobs; dry runs until green
