@@ -62,7 +62,17 @@ The browser version, TOML mode, demo mode and upstream's workflows stay unchange
   - **Result:** `app.asar` holds exactly the 98-package runtime closure plus `dist/`. No `react`, `@codemirror/view`, `shiki`, `tailwindcss`, `lightningcss` or `@ai-sdk/*` (the server bundles those), and no `app.asar.unpacked`.
   - **Sizes:** `app.asar` 156 MB → 53.7 MB; `app.asar.unpacked` 24 MB → none; Linux unpacked 455 MB → 329 MB, of which Electron is 275 MB.
   - **Packaged run** (scratchpad `pack7.mjs`, `xvfb-run`): first run, a server and a query (3 rows), the AI chat, loopback with 403 without the token, crash → Restart, File → Quit with nothing left, a new port on relaunch, and no secrets in the logs. The SQL parser's WASM and PGlite load from the trimmed `app.asar`.
-- [ ] Task 2: Smoke test in the repo (`playwright-core`, `tests/desktop-smoke/`, `pnpm desktop:smoke`)
+- [x] Task 2: Smoke test in the repo (`playwright-core`, `tests/desktop-smoke/`, `pnpm desktop:smoke`)
+  - 2026-12-21: `playwright-core` 1.66.1 added as an exact dev dependency.
+  - **Cross-platform without OS tools:** `smoke.mjs` finds the backend through Electron's `app.getAppMetrics()` (the utility process named `pgconsole backend`) and its port from the backend's log line. Processes are checked by pid. "Loopback only" is tested by connecting to the port on the machine's LAN address, which must fail.
+  - **17 named checks:** start at `app://pgconsole`, first run, no developer tools, About versions, loopback and 403, key storage, add server, query with Ctrl+Enter, File → Settings and Ctrl+, without a reload, AI provider with its model list, AI chat SQL that runs, encrypted `settings.json`, single instance, crash → Restart with the tab kept, File → Quit with nothing left, a relaunch restoring size and tab, and clean logs.
+  - **Runs:**
+    - against `release/linux-unpacked/pgconsole` under `xvfb-run` with `pgc-test` (`app_one`): 17 of 17, exit 0;
+    - with a fresh `postgres:17` container (`postgres`/`root`, as on the runner) loaded from `seed.sql`: 17 of 17, exit 0, container removed afterwards;
+    - pointed at a plain Electron binary: the first check fails ("title Electron") and the run stops after 1 s with exit 1.
+  - **`xvfb-run` exit codes:** when its cleanup fails, `xvfb-run` exits 5 and leaves Xvfb running. The script's own exit code was checked directly, and leftover Xvfb servers were stopped by pid. To note for `release-linux` CI.
+  - **Smoke design fixes:** the AI stand-in answers a one-row query (Asha only), so the check can't pass on the earlier three-row result. The relaunch check opens the seeded database itself, because editor tabs are kept per database. The first check is a precondition: the run stops if the app isn't pgconsole.
+  - Vitest: 36 files / 800 tests; the smoke script isn't collected. eslint clean.
 
 ### Checkpoint A: Linux
 - [ ] The trimmed Linux package passes the smoke test under `xvfb-run`, against `pgc-test` and against a fresh PostgreSQL 17 container loaded from `seed.sql`

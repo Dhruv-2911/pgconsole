@@ -1,0 +1,380 @@
+#!/usr/bin/env node
+// Smoke test of a packaged pgconsole desktop app: the installed app on Windows, or
+// release/linux-unpacked/pgconsole under `xvfb-run -a` on Linux. Each check passes or
+// fails by name, and the exit code is 1 if any failed. Screenshots and the backend logs
+// go to --out.
+//
+//   node tests/desktop-smoke/smoke.mjs --exe <app> --out <dir> [--pg-database pgc_smoke]
+//     [--pg-host 127.0.0.1] [--pg-port 5432] [--pg-user pgc_user] [--pg-password pgc-user-pw]
+//
+// The database must hold the customers table from seed.sql. The app runs with a fresh
+// temporary data folder, and the AI chat talks to a local stand-in for an
+// OpenAI-compatible endpoint, with a fake key.
+import { _electron as electron } from 'playwright-core'
+import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { copyFile, mkdir, mkdtemp, readFile, readdir } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import net from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
+import { parseArgs } from 'node:util'
+
+const { values: args } = parseArgs({
+  options: {
+    exe: { type: 'string' },
+    out: { type: 'string' },
+    'pg-host': { type: 'string', default: '127.0.0.1' },
+    'pg-port': { type: 'string', default: '5432' },
+    'pg-user': { type: 'string', default: 'pgc_user' },
+    'pg-password': { type: 'string', default: 'pgc-user-pw' },
+    'pg-database': { type: 'string', default: 'pgc_smoke' },
+  },
+})
+if (!args.exe || !args.out) {
+  console.error('Usage: node tests/desktop-smoke/smoke.mjs --exe <app> --out <dir> [--pg-database <name>] ...')
+  process.exit(2)
+}
+
+const isWindows = process.platform === 'win32'
+// Linux runs without a keyring (CI-like); Windows protects the key with DPAPI.
+const launchArgs = isWindows ? [] : ['--password-store=basic']
+const AI_KEY = 'sk-smoke-test-fake-key-0123456789'
+const QUERY = 'select name, country from customers order by id'
+const AI_SQL = "SELECT name, country FROM customers WHERE country = 'IN';"
+const TAB_TEXT = 'select 42 as kept_tab'
+const BOUNDS = { x: 120, y: 90, width: 1100, height: 700 }
+
+await mkdir(args.out, { recursive: true })
+const dataDir = await mkdtemp(path.join(os.tmpdir(), 'pgc-smoke-'))
+const env = { ...process.env, PGCONSOLE_DESKTOP_DATA_DIR: dataDir }
+setTimeout(() => finish('the whole run took over 8 minutes'), 8 * 60_000).unref()
+
+// ---- Checks
+
+const results = []
+async function check(name, fn) {
+  try {
+    const detail = await fn()
+    results.push({ name, ok: true })
+    console.log(`PASS ${name}${detail ? ` (${detail})` : ''}`)
+  } catch (err) {
+    results.push({ name, ok: false })
+    console.log(`FAIL ${name}: ${String(err?.message ?? err).split('\n')[0]}`)
+  }
+}
+function expect(condition, message) {
+  if (!condition) throw new Error(message)
+}
+
+// ---- Helpers
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+const accepts = (host, port) => new Promise((resolve) => {
+  const socket = net.connect({ host, port })
+  socket.setTimeout(2000, () => { socket.destroy(); resolve(false) })
+  socket.once('connect', () => { socket.destroy(); resolve(true) })
+  socket.once('error', () => resolve(false))
+})
+const until = async (what, test, timeoutMs = 15_000) => {
+  for (const start = Date.now(); Date.now() - start < timeoutMs; await sleep(200)) {
+    if (await test()) return
+  }
+  throw new Error(`timed out waiting for ${what}`)
+}
+
+async function launch() {
+  const app = await electron.launch({ executablePath: args.exe, args: launchArgs, env, timeout: 60_000 })
+  const page = await app.firstWindow()
+  page.setDefaultTimeout(15_000)
+  await page.waitForLoadState('networkidle')
+  return { app, page }
+}
+
+// The backend's pid from Electron's process list, and its port from its log. After a
+// crash, pass the old pid to wait for the new backend.
+async function backend(app, notPid) {
+  let found
+  await until('the backend', async () => {
+    const pid = await app.evaluate(({ app }, notPid) => app.getAppMetrics().find((m) => m.type === 'Utility' && m.name === 'pgconsole backend' && m.pid !== notPid)?.pid, notPid)
+    const log = await readFile(path.join(dataDir, 'logs', 'backend.log'), 'utf8').catch(() => '')
+    const port = Number([...log.matchAll(/Desktop backend listening on http:\/\/127\.0\.0\.1:(\d+)/g)].at(-1)?.[1])
+    found = pid && port ? { pid, port } : undefined
+    return found
+  })
+  return found
+}
+
+const appPids = (app) => app.evaluate(({ app }) => app.getAppMetrics().map((m) => m.pid))
+
+// Keyboard shortcuts go through Electron's own input path, as real keys do, so menu
+// accelerators fire. (Playwright's keyboard goes through DevTools, which skips them.)
+const press = (app, keyCode, modifiers = []) => app.evaluate(({ BrowserWindow }, [keyCode, modifiers]) => {
+  const contents = BrowserWindow.getAllWindows()[0].webContents
+  contents.sendInputEvent({ type: 'keyDown', keyCode, modifiers })
+  contents.sendInputEvent({ type: 'keyUp', keyCode, modifiers })
+}, [keyCode, modifiers])
+
+const clickMenu = (app, menuLabel, item) => app.evaluate(({ Menu, BrowserWindow }, [menuLabel, item]) => {
+  const window = BrowserWindow.getAllWindows()[0]
+  const menu = Menu.getApplicationMenu().items.find((m) => m.label.replace('&', '') === menuLabel)
+  const entry = menu.submenu.items.find((i) => i.label === item || i.role?.toLowerCase() === item.toLowerCase())
+  entry.click(undefined, window, window.webContents)
+}, [menuLabel, item])
+
+async function runQuery(app, page, sql) {
+  await page.getByRole('button', { name: 'SQL', exact: true }).click()
+  await page.locator('.cm-content').first().click()
+  await page.keyboard.type(sql)
+  await page.keyboard.press('Escape')
+  await press(app, 'Enter', ['control'])
+}
+
+const screenshot = (page, name) => page.screenshot({ path: path.join(args.out, `${name}.png`) }).catch(() => {})
+
+// A local stand-in for an OpenAI-compatible endpoint: one model, fixed SQL answers.
+const ai = createServer((req, res) => {
+  res.setHeader('content-type', 'application/json')
+  if (req.url === '/v1/models') return res.end(JSON.stringify({ object: 'list', data: [{ id: 'smoke-sql', object: 'model' }] }))
+  req.resume()
+  req.on('end', () => res.end(JSON.stringify({
+    id: 'chatcmpl-smoke', object: 'chat.completion', created: 1, model: 'smoke-sql',
+    choices: [{ index: 0, message: { role: 'assistant', content: AI_SQL }, finish_reason: 'stop' }],
+    usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+  })))
+}).listen(0, '127.0.0.1')
+await new Promise((resolve) => ai.once('listening', resolve))
+
+// ---- The run
+
+let app
+let page
+let firstBackend
+let connectionId
+
+await check('the app starts in its own window at app://pgconsole', async () => {
+  ;({ app, page } = await launch())
+  const info = await app.evaluate(({ app, BrowserWindow }) => {
+    const windows = BrowserWindow.getAllWindows()
+    return { windows: windows.length, title: windows[0].getTitle(), url: windows[0].webContents.getURL(), packaged: app.isPackaged, version: app.getVersion() }
+  })
+  expect(info.windows === 1 && info.title === 'pgconsole', `windows ${info.windows}, title ${info.title}`)
+  expect(info.url === 'app://pgconsole/', `url ${info.url}`)
+  expect(info.packaged, 'app.isPackaged is false')
+  return `pgconsole ${info.version}`
+})
+// Nothing else means anything if this isn't the pgconsole app.
+if (!results.at(-1).ok) await finish('the app did not start as pgconsole')
+
+await check('first run shows the empty state', async () => {
+  await page.getByText('No servers yet').waitFor()
+  await screenshot(page, '1-first-run')
+})
+
+await check('the packaged app has no developer tools', async () => {
+  const view = await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.find((m) => m.label === '&View').submenu.items.map((i) => i.label))
+  expect(!view.includes('Toggle Developer Tools'), `View menu: ${view.join(', ')}`)
+  await press(app, 'I', ['control', 'shift'])
+  await sleep(500)
+  expect(!(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.isDevToolsOpened())), 'Ctrl+Shift+I opened them')
+})
+
+await check('About shows the app, Electron, Chromium and Node versions', async () => {
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = async (...shown) => { globalThis.smokeAbout = shown.at(-1); return { response: 0, checkboxChecked: false } }
+  })
+  await clickMenu(app, 'Help', 'About pgconsole')
+  const { about, expected } = await app.evaluate(({ app }) => ({ about: globalThis.smokeAbout, expected: { version: app.getVersion(), ...process.versions } }))
+  expect(about?.message === `pgconsole ${expected.version}`, `message ${about?.message}`)
+  expect(about.detail === `Electron ${expected.electron}\nChromium ${expected.chrome}\nNode ${expected.node}`, `detail ${about.detail}`)
+  return about.message
+})
+
+await check('the backend listens on 127.0.0.1 only and refuses requests without the token', async () => {
+  firstBackend = await backend(app)
+  const status = await fetch(`http://127.0.0.1:${firstBackend.port}/api/setting`).then((r) => r.status)
+  expect(status === 403, `status without the token: ${status}`)
+  const outside = Object.values(os.networkInterfaces()).flat().find((i) => i.family === 'IPv4' && !i.internal)?.address
+  if (outside) expect(!(await accepts(outside, firstBackend.port)), `the port answers on ${outside}`)
+  return outside ? `not on ${outside}` : 'no other network address to try'
+})
+
+await check(isWindows ? 'the data key is protected by Windows (DPAPI)' : 'without a keyring the data key falls back to secret.key', async () => {
+  const files = (await readdir(dataDir)).filter((f) => f.startsWith('secret.key'))
+  if (isWindows) {
+    expect(files.join() === 'secret.key.os', `key files: ${files.join(', ')}`)
+  } else {
+    const log = await readFile(path.join(dataDir, 'logs', 'backend.log'), 'utf8')
+    expect(files.join() === 'secret.key', `key files: ${files.join(', ')}`)
+    expect(log.includes('[desktop] No system keyring is available'), 'no keyring warning in the log')
+  }
+  return files.join()
+})
+
+await check('a server can be added in Settings', async () => {
+  await page.getByRole('button', { name: 'Add server' }).first().click()
+  await page.locator('#server-host').fill(args['pg-host'])
+  await page.locator('#server-port').fill(args['pg-port'])
+  await page.locator('#server-username').fill(args['pg-user'])
+  await page.locator('#server-password').fill(args['pg-password'])
+  await page.locator('button[type=submit]').click()
+  await page.getByText(/databases? found/).first().waitFor({ timeout: 30_000 })
+  await page.keyboard.press('Escape')
+})
+
+await check(`a query on ${args['pg-database']} runs with Ctrl+Enter`, async () => {
+  const { connections } = await page.evaluate(() => fetch('/connection.v1.ConnectionService/ListConnections', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+  }).then((r) => r.json()))
+  const connection = connections.find((c) => c.id.endsWith(`/${args['pg-database']}`))
+  expect(connection, `no connection for ${args['pg-database']}: ${connections.map((c) => c.id).join(', ')}`)
+  connectionId = connection.id
+  await page.goto(`app://pgconsole/?connectionId=${encodeURIComponent(connectionId)}`)
+  await page.waitForLoadState('networkidle')
+  await runQuery(app, page, QUERY)
+  await page.getByText('3 rows').first().waitFor()
+  expect(/Asha[\s\S]*Ben[\s\S]*Chen/.test(await page.locator('body').innerText()), 'Asha, Ben and Chen not shown')
+  await screenshot(page, '2-query')
+})
+
+await check('File → Settings and Ctrl+, open Settings without a reload', async () => {
+  await page.evaluate(() => { window.smokeMarker = true })
+  await clickMenu(app, 'File', 'Settings…')
+  await until('/settings from the menu', () => page.evaluate(() => location.pathname === '/settings'), 5000)
+  await page.evaluate(() => history.back())
+  await until('the editor', () => page.evaluate(() => location.pathname === '/'), 5000)
+  await page.locator('.cm-content').first().click()
+  await press(app, ',', ['control'])
+  await until('/settings from Ctrl+,', () => page.evaluate(() => location.pathname === '/settings'), 5000)
+  expect(await page.evaluate(() => window.smokeMarker === true), 'the page reloaded')
+})
+
+await check('an OpenAI-compatible AI provider can be added, with its model list', async () => {
+  const dialog = page.locator('[role=dialog]:has(#ai-model)')
+  await page.getByRole('button', { name: 'Add provider' }).click()
+  await dialog.waitFor()
+  await page.locator('#ai-vendor').click()
+  await page.getByRole('option', { name: 'OpenAI-compatible', exact: true }).click()
+  await page.locator('#ai-base_url').fill(`http://127.0.0.1:${ai.address().port}/v1`)
+  await page.locator('#ai-api_key').fill(AI_KEY)
+  await page.locator('#ai-api_key').blur()
+  await page.locator('#ai-model').click()
+  await page.getByRole('option', { name: 'smoke-sql' }).first().click()
+  await dialog.locator('button[type=submit]').click()
+  await dialog.waitFor({ state: 'detached' })
+  await screenshot(page, '3-settings')
+})
+
+await check('the AI chat answers with SQL that runs', async () => {
+  await page.evaluate(() => history.back())
+  await until('the editor', () => page.evaluate(() => location.pathname === '/'), 5000)
+  await page.getByRole('button', { name: 'Chat', exact: true }).click()
+  await page.locator('textarea[placeholder="Describe the query you need..."]').fill('List the customers with their country')
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => [...document.querySelectorAll('pre')].some((p) => /country = 'IN'/i.test(p.innerText)))
+  await page.locator('button:has(svg.lucide-play)').last().click()
+  // Only the AI's query returns one row; the earlier query returned three.
+  await page.getByText('1 row').first().waitFor()
+  expect(!(await page.locator('body').innerText()).includes('Chen'), 'the results still show the earlier query')
+  await screenshot(page, '4-ai-chat')
+})
+
+await check('settings.json keeps the password and API key encrypted', async () => {
+  const settings = await readFile(path.join(dataDir, 'settings.json'), 'utf8')
+  expect(!settings.includes(args['pg-password']), 'the server password is in plain text')
+  expect(!settings.includes(AI_KEY), 'the API key is in plain text')
+})
+
+await check('a second launch exits and leaves one window', async () => {
+  await app.evaluate(({ app }) => { globalThis.smokeSecond = 0; app.on('second-instance', () => { globalThis.smokeSecond++ }) })
+  const second = spawn(args.exe, launchArgs, { env, stdio: 'ignore' })
+  const code = await Promise.race([new Promise((resolve) => second.once('exit', resolve)), sleep(20_000).then(() => 'still running')])
+  if (code === 'still running') second.kill()
+  expect(code === 0, `second launch: ${code}`)
+  await until('the first app to notice', () => app.evaluate(() => globalThis.smokeSecond === 1), 5000)
+  expect((await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)) === 1, 'more than one window')
+})
+
+await check('a crashed backend shows the dialog, and Restart brings the app back with the tab', async () => {
+  await runQuery(app, page, TAB_TEXT)
+  await page.getByText('1 row').first().waitFor()
+  await app.evaluate(({ dialog }) => {
+    globalThis.smokeCrash = []
+    dialog.showMessageBox = async (...shown) => { globalThis.smokeCrash.push(shown.at(-1).message); return { response: 0, checkboxChecked: false } }
+  })
+  const before = await backend(app)
+  await page.evaluate(() => { window.smokeMarker = true })
+  process.kill(before.pid, 'SIGKILL')
+  await until('the crash dialog', () => app.evaluate(() => globalThis.smokeCrash.length === 1))
+  const after = await backend(app, before.pid)
+  await until('the window to reload', () => page.evaluate(() => window.smokeMarker !== true).catch(() => false))
+  await page.waitForLoadState('networkidle')
+  expect((await app.evaluate(() => globalThis.smokeCrash))[0] === "pgconsole's backend stopped", 'unexpected dialog')
+  expect((await page.locator('.cm-content').first().textContent()).includes(TAB_TEXT), 'the editor tab was lost')
+  await page.locator('.cm-content').first().click()
+  await press(app, 'Enter', ['control'])
+  await page.getByText('1 row').first().waitFor()
+  await screenshot(page, '5-after-restart')
+  return `backend ${before.pid} → ${after.pid}`
+})
+
+await check('File → Quit leaves no process and closes the port', async () => {
+  await app.evaluate(({ BrowserWindow }, bounds) => BrowserWindow.getAllWindows()[0].setBounds(bounds), BOUNDS)
+  await sleep(500)
+  const pids = await appPids(app)
+  const { port } = await backend(app)
+  const closed = app.waitForEvent('close')
+  await clickMenu(app, 'File', 'quit')
+  await Promise.race([closed, sleep(10_000).then(() => { throw new Error('the app did not exit within 10 s') })])
+  await until('every app process to exit', () => pids.every((pid) => !alive(pid)), 5000)
+  expect(!(await accepts('127.0.0.1', port)), `port ${port} still accepts connections`)
+  app = undefined
+})
+
+await check('a relaunch restores the window size and the editor tab', async () => {
+  ;({ app, page } = await launch())
+  const bounds = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBounds())
+  expect(bounds.width === BOUNDS.width && bounds.height === BOUNDS.height, `size ${bounds.width}×${bounds.height}`)
+  // Editor tabs are kept per database, so open the one the tab was written in.
+  await page.goto(`app://pgconsole/?connectionId=${encodeURIComponent(connectionId)}`)
+  await page.locator('.cm-content').first().waitFor()
+  expect((await page.locator('.cm-content').first().textContent()).includes(TAB_TEXT), 'the editor tab was lost')
+  const pids = await appPids(app)
+  await app.close()
+  app = undefined
+  await until('every app process to exit', () => pids.every((pid) => !alive(pid)), 5000)
+  return `${bounds.width}×${bounds.height} at ${bounds.x},${bounds.y}`
+})
+
+await check('the backend logs hold no key, password, API key or token', async () => {
+  const logs = (await readdir(path.join(dataDir, 'logs'))).filter((f) => f.endsWith('.log'))
+  const plainKey = existsSync(path.join(dataDir, 'secret.key')) ? (await readFile(path.join(dataDir, 'secret.key'), 'utf8')).trim() : undefined
+  for (const file of logs) {
+    const text = await readFile(path.join(dataDir, 'logs', file), 'utf8')
+    expect(!text.includes(args['pg-password']), `${file} has the server password`)
+    expect(!text.includes(AI_KEY), `${file} has the API key`)
+    expect(!plainKey || !text.includes(plainKey), `${file} has the data key`)
+    expect(!/[A-Za-z0-9_-]{43}/.test(text), `${file} has a token-shaped string`)
+    await copyFile(path.join(dataDir, 'logs', file), path.join(args.out, file))
+  }
+  return logs.join(', ')
+})
+
+finish()
+
+async function finish(abort) {
+  if (abort) console.log(`ABORT ${abort}`)
+  await app?.close().catch(() => {})
+  ai.close()
+  const failed = results.filter((r) => !r.ok)
+  console.log(`\n${results.length - failed.length} of ${results.length} checks passed${failed.length ? `; failed: ${failed.map((r) => r.name).join('; ')}` : ''}`)
+  process.exit(abort || failed.length ? 1 : 0)
+}

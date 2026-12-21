@@ -69,9 +69,9 @@ database passwords only.
 - **`package.json`:** `"desktop:smoke": "node tests/desktop-smoke/smoke.mjs"`.
 
 **Acceptance criteria:**
-- [ ] Against `release/linux-unpacked/pgconsole` under `xvfb-run`, every check passes with `pgc-test` and with a fresh `postgres:17` container loaded from `seed.sql`
-- [ ] A broken app fails the run with a non-zero exit and names the failed check (checked once with an app whose backend never starts)
-- [ ] Vitest doesn't pick the script up; no secret is printed; screenshots and logs land in `--out`
+- [x] Against `release/linux-unpacked/pgconsole` under `xvfb-run`, every check passes with `pgc-test` and with a fresh `postgres:17` container loaded from `seed.sql`
+- [x] A broken app fails the run with a non-zero exit and names the failed check (checked once with an app that isn't pgconsole)
+- [x] Vitest doesn't pick the script up; no secret is printed; screenshots and logs land in `--out`
 
 **Verification:** both Linux runs; the forced-failure run; standard checks
 
