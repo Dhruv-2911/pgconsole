@@ -104,12 +104,21 @@ stays unchanged throughout.
       - The chat used the provider with no restart. For "List each customer with the total amount of their orders, highest first" it answered in 1.9 s with a `LEFT JOIN … GROUP BY … ORDER BY total DESC` query. Run returned the 3 rows from `pgc-test`.
       - Cleanup: the key wasn't in any file, log or `settings.json`. The provider was deleted and the test data dir moved to the trash.
 - [x] Screenshots of the AI section, the dialog (list loaded, Test result, "no model list" note) and the chat shared for review
-- [ ] **Human review before Checkpoint C**
+- [x] **Human review before Checkpoint C** (2026-12-21: "push it now")
 
 ### Checkpoint C: Complete
-- [ ] All 9 spec success criteria checked, with evidence
-- [ ] Full suite, `npx tsc -b`, `pnpm build`, `pnpm test:api`, strict check and touched-file lint pass
-- [ ] `CAPABILITY-MAP.md` updated; push to `origin/feat/desktop-settings`; NIM key file moved to the trash
+- [x] All 9 spec success criteria checked, with evidence (2026-12-21):
+  1. **Add, Test, Save, chat:** NIM was added from Settings: the list loaded, Test passed, and the chat used it with no reload or restart (Checkpoint B). Ollama was added the same way (Task 6). OpenAI, Anthropic and Google were checked with fake keys only: Save validation in the dialog, and each vendor's real API answers "key rejected" (Checkpoint A). Their list parsing is covered by fake-server tests. No real keys for those three were available.
+  2. **Compatible endpoint, typed model:** the OpenAI-compatible provider takes an endpoint and an optional key (Ollama has none, NIM has one). Typed names not in the list were accepted: `my-typed-model`, and `qwen/qwen4-35b-a3b` on NIM.
+  3. **Saved key:** Edit loads the list and passes Test with the saved key, and Save keeps it (NIM and the fake endpoint). Clearing and replacing are covered by service tests.
+  4. **Plain errors:** wrong key (401/403), missing model (404, Checkpoint A), unreachable endpoint and no `/models` all give plain messages; covered by tests and seen in the browser. No message contains the key.
+  5. **One per vendor, Make default:** Add offers only missing vendors, and a duplicate saved from another tab marks the vendor field. Make default moves the provider first, and the editor's Rewrite then uses it.
+  6. **Chat fallback:** deleting the chat's provider switches it to the default; with none left the chat shows the Settings hint.
+  7. **Modes:** in settings mode the hints point to Settings. In TOML mode the six AI RPCs return `FailedPrecondition` (service test) and the picker, `/settings` and chat hint are byte-identical to `3c5417c`. In demo mode (`--demo`, checked live) all six return `failed_precondition`, and `/settings` shows only the TOML message with no settings calls. `pnpm test:api` passes.
+  8. **No key leaks:** service tests assert no key in responses. Searches of the server logs, data dirs, scratchpad, repo and notes found no key.
+  9. **Checks:** listed below.
+- [x] Full suite (30 files, 727 tests), `pnpm build`, `pnpm test:api` and the strict check pass on `5e731b6`; only plan files changed after that. `npx tsc -b` passes on `HEAD`. Lint across all 16 files this module touched: 0 errors, 1 warning (`availableSchemas` in `Chat.tsx`, present before this module).
+- [x] `CAPABILITY-MAP.md` updated; push to `origin/feat/desktop-settings`; the NIM key was never written to disk this time (environment variable only), and the earlier key file was already gone after the reboot
 
 ## Parallelization
 

@@ -219,9 +219,9 @@ Run `pnpm gen` after any `.proto` change. Tests and fixtures use fake keys only.
 
 ## Checkpoint B: End to end
 - [x] All Checkpoint B items in `plan.md`
-- [ ] **Human review before Checkpoint C**
+- [x] **Human review before Checkpoint C** (2026-12-21: "push it now")
 
 ---
 
 ## Checkpoint C: Complete
-- [ ] All Checkpoint C items in `plan.md`
+- [x] All Checkpoint C items in `plan.md`
