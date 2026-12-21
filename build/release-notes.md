@@ -2,6 +2,10 @@ pgconsole is a desktop app for PostgreSQL: add your servers, browse and edit dat
 
 To check a download, compare its SHA-256 with the one above: in PowerShell, `Get-FileHash .\<file>`; on Linux, `sha256sum <file>`.
 
+## Updates
+
+From 0.3.0 on, pgconsole looks for a new version when it starts and asks before doing anything: **Install** downloads it and restarts pgconsole (on Ubuntu and Debian, after your password), and **Remind me later** asks again in 7 days. **Help → Check for Updates…** checks at any time, and **Help → Check for Updates at Startup** turns the check off. On 0.2.0 or earlier, install this version by hand once, as below.
+
 ## Windows
 
 1. Download `pgconsole-Setup-<version>.exe` below.
@@ -18,7 +22,7 @@ To uninstall, open **Settings → Apps → Installed apps**, find pgconsole and 
 2. In a terminal, in the download folder, run `sudo apt install ./pgconsole_<version>_amd64.deb`. apt also installs any system libraries pgconsole needs.
 3. Open pgconsole from the app menu, or run `pgconsole`.
 
-A newer `.deb` installs over the old one the same way; there are no automatic updates yet.
+A newer `.deb` also installs over the old one the same way.
 
 Servers, settings and editor tabs are kept in `~/.config/pgconsole`. Passwords and API keys are encrypted with your desktop keyring (GNOME Keyring or KWallet). Without a keyring, the encryption key is kept in a file in that folder that only your user can read.
 

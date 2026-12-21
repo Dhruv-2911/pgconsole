@@ -1,7 +1,8 @@
-# Builds the Windows installer and the Linux .deb, installs each on a runner of its system
-# and runs the desktop smoke test against the installed app (SPEC-release-windows.md,
-# SPEC-release-linux.md). Pushes to feat/** branches and manual runs stop there; a tag
-# v<version> also makes one draft release with both packages.
+# Builds the Windows installer and the Linux .deb, installs each on a runner of its system,
+# runs the desktop smoke test against the installed app, then updates it to the next patch
+# version through the app's own updater (SPEC-release-windows.md, SPEC-release-linux.md,
+# SPEC-release-autoupdate.md). Pushes to feat/** branches and manual runs stop there; a tag
+# v<version> also makes one draft release with both packages and the files the updater reads.
 name: Release
 
 on:
@@ -77,6 +78,15 @@ jobs:
           [IO.File]::WriteAllText("$installer.sha256", "$hash  pgconsole-Setup-$version.exe`n")
           "INSTALLER=$installer" >> $env:GITHUB_ENV
           "pgconsole-Setup-$version.exe: {0:N1} MB, SHA-256 $hash" -f ((Get-Item $installer).Length / 1MB)
+          Get-Content release/latest.yml -TotalCount 6
+
+      # The same build one patch version higher, in release/next/: what the update test
+      # offers to the installed app.
+      - name: Build the next version for the update test
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          pnpm exec electron-builder --config tests/desktop-smoke/next-version.config.cjs --win nsis --x64 --publish never
+          Get-Content release/next/latest.yml -TotalCount 1
 
       # The runner image has PostgreSQL 17 installed with its service disabled, and the
       # login postgres / root.
@@ -99,6 +109,10 @@ jobs:
 
       - name: Smoke test the installed app
         run: node tests/desktop-smoke/smoke.mjs --exe $env:APP_EXE --out smoke
+
+      # Through the app's own prompt: the installer runs silently and the app restarts.
+      - name: Update the installed app to the next version
+        run: node tests/desktop-smoke/update.mjs --exe $env:APP_EXE --next release/next --out smoke-update --install
 
       # The smoke test kept its data in a folder of its own, so a marker file stands in
       # for the servers and settings that uninstalling must keep.
@@ -124,6 +138,8 @@ jobs:
           path: |
             release/pgconsole-Setup-*.exe
             release/pgconsole-Setup-*.exe.sha256
+            release/pgconsole-Setup-*.exe.blockmap
+            release/latest.yml
           retention-days: 14
 
       - name: Upload screenshots and logs
@@ -131,7 +147,9 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows-smoke
-          path: smoke
+          path: |
+            smoke
+            smoke-update
           retention-days: 14
 
   linux:
@@ -177,6 +195,14 @@ jobs:
           echo "DEB=$PWD/release/$name" >> "$GITHUB_ENV"
           echo "$name: $(du -m "release/$name" | cut -f1) MB, SHA-256 $(cut -d' ' -f1 "release/$name.sha256")"
           dpkg-deb --info "release/$name"
+          head -6 release/latest-linux.yml
+
+      # The same build one patch version higher, in release/next/: what the update test
+      # offers to the installed app.
+      - name: Build the next version for the update test
+        run: |
+          pnpm exec electron-builder --config tests/desktop-smoke/next-version.config.cjs --linux deb --x64 --publish never
+          head -1 release/next/latest-linux.yml
 
       - name: Install on clean Ubuntu 22.04, Ubuntu 24.04 and Debian 12
         run: tests/desktop-smoke/check-deb.sh "$DEB"
@@ -205,6 +231,28 @@ jobs:
       - name: Smoke test the installed app
         run: xvfb-run -a -s "-screen 0 1920x1080x24" node tests/desktop-smoke/smoke.mjs --exe /opt/pgconsole/pgconsole --out smoke
 
+      # The updater installs through pkexec (the desktop's password prompt) or, without it,
+      # sudo. The runner has no one to type a password, so on this runner only, polkit lets
+      # its user run pkexec without one; sudo already needs none here.
+      - name: Let the runner install updates without a password prompt
+        run: |
+          for c in pkexec gksudo kdesudo beesu; do printf '%s: %s\n' "$c" "$(command -v "$c" || echo none)"; done
+          if command -v pkexec > /dev/null; then
+            printf '%s\n' 'polkit.addRule(function (action, subject) {' \
+              '  if (action.id == "org.freedesktop.policykit.exec" && subject.user == "'"$USER"'") return polkit.Result.YES;' \
+              '});' | sudo tee /etc/polkit-1/rules.d/49-pgconsole-ci.rules
+            sudo systemctl restart polkit.service
+          fi
+
+      # Through the app's own prompt: apt installs the next .deb and the app restarts.
+      - name: Update the installed app to the next version
+        run: |
+          xvfb-run -a -s "-screen 0 1920x1080x24" node tests/desktop-smoke/update.mjs --exe /opt/pgconsole/pgconsole --next release/next --out smoke-update --install
+          next=$(sed -n 's/^version: //p' release/next/latest-linux.yml)
+          installed=$(dpkg-query -W -f='${Version}' pgconsole)
+          echo "dpkg: pgconsole $installed"
+          test "$installed" = "$next"
+
       # The smoke test kept its data in a folder of its own, so a marker file stands in for
       # the servers and settings that removing the package must keep.
       - name: Remove the .deb, keeping the data folder
@@ -227,6 +275,7 @@ jobs:
           path: |
             release/pgconsole_*_amd64.deb
             release/pgconsole_*_amd64.deb.sha256
+            release/latest-linux.yml
           retention-days: 14
 
       - name: Upload screenshots and logs
@@ -234,10 +283,14 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: linux-smoke
-          path: smoke
+          path: |
+            smoke
+            smoke-update
           retention-days: 14
 
-  # A tag only: one draft release with both tested packages. You publish it.
+  # A tag only: one draft release with both tested packages and the files the updater reads
+  # (latest.yml, latest-linux.yml, the installer's .blockmap). You publish it; installed apps
+  # see only published releases.
   release:
     name: Draft the GitHub release
     if: startsWith(github.ref, 'refs/tags/')
@@ -270,6 +323,15 @@ jobs:
           version="${TAG#v}"
           files=("pgconsole-Setup-$version.exe" "pgconsole_${version}_amd64.deb")
           (cd packages && for f in "${files[@]}"; do sha256sum -c "$f.sha256"; done)
+          # Each update file must name its package, and its SHA-512 must be that package's.
+          for pair in "latest.yml pgconsole-Setup-$version.exe" "latest-linux.yml pgconsole_${version}_amd64.deb"; do
+            set -- $pair
+            grep -qx "path: $2" "packages/$1" || { echo "$1 doesn't name $2"; exit 1; }
+            [ "$(sed -n 's/^sha512: //p' "packages/$1")" = "$(openssl dgst -sha512 -binary "packages/$2" | base64 -w0)" ] ||
+              { echo "$1's SHA-512 isn't $2's"; exit 1; }
+            echo "$1 matches $2"
+          done
+          updater_files=(latest.yml latest-linux.yml "pgconsole-Setup-$version.exe.blockmap")
           {
             echo "**SHA-256**"
             echo
@@ -279,4 +341,5 @@ jobs:
           } > notes.md
           # GitHub's generated notes (changes and contributors) follow these.
           gh release create "$TAG" $(for f in "${files[@]}"; do echo "packages/$f" "packages/$f.sha256"; done) \
+            $(for f in "${updater_files[@]}"; do echo "packages/$f"; done) \
             --draft --verify-tag --title "pgconsole $version" --notes-file notes.md --generate-notes
