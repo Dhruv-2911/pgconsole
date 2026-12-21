@@ -97,7 +97,7 @@ export function serializeExport(
   }
 }
 
-function downloadText(content: string, filename: string, mimeType: string) {
+export function downloadText(content: string, filename: string, mimeType: string) {
   const blob = new Blob([content], { type: mimeType })
 
   const url = URL.createObjectURL(blob)

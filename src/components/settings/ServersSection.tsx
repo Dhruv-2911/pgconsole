@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { FileUp, Loader2, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { Download, FileUp, Loader2, Pencil, Plus, RefreshCw, Trash2, Upload } from 'lucide-react'
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '@/components/ui/table'
 import {
   AlertDialog,
@@ -14,6 +14,8 @@ import { Button } from '@/components/ui/button'
 import { toastManager } from '@/components/ui/toast'
 import { useDeleteServer, useRefreshServerDatabases, useServers } from '@/hooks/useSettings'
 import type { Server } from '@/gen/settings_pb'
+import { ExportServersDialog } from './ExportServersDialog'
+import { ImportServersDialog } from './ImportServersDialog'
 import { ImportTomlDialog } from './ImportTomlDialog'
 import { ServerDialog } from './ServerDialog'
 
@@ -47,6 +49,8 @@ export function ServersSection() {
   const [dialog, setDialog] = useState<DialogState>(null)
   const [deleting, setDeleting] = useState<Server | null>(null)
   const [importing, setImporting] = useState(false)
+  const [transfer, setTransfer] = useState<'export' | 'import' | null>(null)
+  const sortedServers = [...(servers ?? [])].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
 
   const handleDelete = async () => {
     if (!deleting) return
@@ -72,6 +76,16 @@ export function ServersSection() {
             <FileUp />
             Import pgconsole.toml
           </Button>
+          <Button variant="outline" onClick={() => setTransfer('import')}>
+            <Upload />
+            Import
+          </Button>
+          {servers?.length ? (
+            <Button variant="outline" onClick={() => setTransfer('export')}>
+              <Download />
+              Export
+            </Button>
+          ) : null}
           <Button onClick={() => setDialog({})}>
             <Plus />
             Add server
@@ -98,7 +112,7 @@ export function ServersSection() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {[...servers].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })).map((server) => {
+            {sortedServers.map((server) => {
               const refreshing = refresh.isPending && refresh.variables === server.id
               return (
                 <TableRow key={server.id}>
@@ -141,6 +155,8 @@ export function ServersSection() {
 
       {dialog && <ServerDialog server={dialog.server} onClose={() => setDialog(null)} />}
       {importing && <ImportTomlDialog onClose={() => setImporting(false)} />}
+      {transfer === 'import' && <ImportServersDialog onClose={() => setTransfer(null)} />}
+      {transfer === 'export' && <ExportServersDialog servers={sortedServers} onClose={() => setTransfer(null)} />}
 
       <AlertDialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
         <AlertDialogPopup>

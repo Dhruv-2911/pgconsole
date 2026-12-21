@@ -114,10 +114,10 @@ run the query on it.
   **Import servers**.
 
 **Acceptance criteria:**
-- [ ] Task 3's smoke check passes here on `release/linux-unpacked`, with all other checks
-- [ ] In the packaged app, Export shows Electron's save dialog (no stub) and the saved file is the export
-- [ ] Both dialogs work end to end in the packaged app; screenshots look right
-- [ ] Wrong passphrase, mismatched confirmation and a non-pgconsole file each show a clear message
+- [x] Task 3's smoke check passes here on `release/linux-unpacked`, with all other checks (19 of 19)
+- [x] In the packaged app, Export shows Electron's save dialog (no stub) and the saved file is the export (unstubbed, Electron's own dialog opens pre-filled with `pgconsole-servers-<date>.json` in Downloads, so `desktop/` needs no `will-download` handler; the smoke check reads the saved file as the export. Clicking Save in the native dialog isn't automated here. With the desktop's D-Bus reachable, the dialog goes through the GNOME portal on the real screen, not Xvfb)
+- [x] Both dialogs work end to end in the packaged app; screenshots look right (smoke `5-export`, `6-import`; a probe for the empty state, the preview with a saved server, import without passwords)
+- [x] Wrong passphrase, mismatched confirmation and a non-pgconsole file each show a clear message (also a passphrase under 8 characters; screenshots from the probe)
 - [ ] The CI dry run is green on Linux and Windows with the new check
 
 **Verification:** `pnpm desktop:pack`; the smoke test and a Playwright probe under `xvfb-run` with screenshots; `npx tsc -b`; lint; the Actions run

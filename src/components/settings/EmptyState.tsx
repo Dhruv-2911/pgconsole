@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { FileUp, Plus, Server } from 'lucide-react'
+import { FileUp, Plus, Server, Upload } from 'lucide-react'
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription, EmptyContent } from '@/components/ui/empty'
 import { Button } from '@/components/ui/button'
 import { useServers } from '@/hooks/useSettings'
+import { ImportServersDialog } from './ImportServersDialog'
 import { ImportTomlDialog } from './ImportTomlDialog'
 import { ServerDialog } from './ServerDialog'
 
@@ -11,7 +12,7 @@ import { ServerDialog } from './ServerDialog'
 export function EmptyState() {
   const navigate = useNavigate()
   const { data: servers, isLoading } = useServers()
-  const [dialog, setDialog] = useState<'add' | 'import' | null>(null)
+  const [dialog, setDialog] = useState<'add' | 'import' | 'import-servers' | null>(null)
 
   if (isLoading) return null
 
@@ -46,6 +47,10 @@ export function EmptyState() {
               <Plus />
               Add server
             </Button>
+            <Button variant="outline" onClick={() => setDialog('import-servers')}>
+              <Upload />
+              Import servers
+            </Button>
             <Button variant="outline" onClick={() => setDialog('import')}>
               <FileUp />
               Import pgconsole.toml
@@ -55,6 +60,7 @@ export function EmptyState() {
       </EmptyContent>
       {dialog === 'add' && <ServerDialog onClose={() => setDialog(null)} />}
       {dialog === 'import' && <ImportTomlDialog onClose={() => setDialog(null)} />}
+      {dialog === 'import-servers' && <ImportServersDialog onClose={() => setDialog(null)} />}
     </Empty>
   )
 }

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { PartialMessage } from '@bufbuild/protobuf'
 import { settingsClient } from '@/lib/connect-client'
-import type { AIProviderInput, ServerInput } from '@/gen/settings_pb'
+import type { AIProviderInput, ExportServersRequest, ImportServersRequest, ServerInput } from '@/gen/settings_pb'
 import { connectionKeys } from './useQuery'
 
 export const settingsKeys = {
@@ -69,6 +69,21 @@ export function useImportToml() {
     mutationFn: (content: string) => settingsClient.importToml({ content }),
     // An import can add AI providers too.
     onSuccess: () => Promise.all([refetch(), refetchAI()]),
+  })
+}
+
+export function useExportServers() {
+  return useMutation({
+    mutationFn: (req: PartialMessage<ExportServersRequest>) => settingsClient.exportServers(req),
+  })
+}
+
+// A dry run only reads the file, so there is nothing to refetch after it.
+export function useImportServers() {
+  const refetch = useRefetchAfterChange()
+  return useMutation({
+    mutationFn: (req: PartialMessage<ImportServersRequest>) => settingsClient.importServers(req),
+    onSuccess: (_res, req) => (req.dryRun ? undefined : refetch()),
   })
 }
 
