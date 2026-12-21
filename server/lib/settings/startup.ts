@@ -3,12 +3,13 @@ export interface StartupArgs {
   port?: string
   dataDir?: string
   demo: boolean
+  desktop?: boolean // started by the pgconsole desktop app
 }
 
 export type StartupPlan =
   | { mode: 'toml'; source: { kind: 'file'; path: string } | { kind: 'env' } }
   | { mode: 'demo' }
-  | { mode: 'settings'; dataDir: string }
+  | { mode: 'settings'; dataDir: string; desktop?: true }
 
 export function parseArgs(argv: string[]): StartupArgs {
   const result: StartupArgs = { demo: false }
@@ -22,6 +23,8 @@ export function parseArgs(argv: string[]): StartupArgs {
       result.dataDir = argv[++i]
     } else if (argv[i] === '--demo') {
       result.demo = true
+    } else if (argv[i] === '--desktop') {
+      result.desktop = true
     }
   }
   return result
@@ -29,6 +32,11 @@ export function parseArgs(argv: string[]): StartupArgs {
 
 // Explicit flags win over PGCONSOLE_CONFIG; with neither, start in settings mode.
 export function selectStartupMode(args: StartupArgs, env: NodeJS.ProcessEnv, defaultDataDir: () => string): StartupPlan {
+  if (args.desktop) {
+    if (args.config || args.demo) throw new Error('--desktop cannot be combined with --config or --demo')
+    if (!args.dataDir) throw new Error('--desktop requires --data-dir')
+    return { mode: 'settings', dataDir: args.dataDir, desktop: true }
+  }
   if (args.demo && (args.config || args.dataDir)) {
     throw new Error('--demo cannot be combined with --config or --data-dir')
   }

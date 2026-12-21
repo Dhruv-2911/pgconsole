@@ -52,7 +52,13 @@ Every task leaves the browser version, TOML mode and demo mode unchanged.
 ## Task List
 
 ### Phase 1: Backend and the first window
-- [ ] Task 1: Backend desktop mode: `--desktop` flag, init/ready handshake, token gate, port 0
+- [x] Task 1: Backend desktop mode: `--desktop` flag, init/ready handshake, token gate, port 0
+  - 2026-12-21: `tests/desktop-backend.test.ts` (19 tests) failed first, then passed. The built server was then forked from a scratch script with a stand-in `process.parentPort` over Node IPC:
+    - **Handshake:** it posts `ready` with its port. A bad or missing `init` exits 1 (after 10 s for a missing one). `--desktop` outside Electron exits 1.
+    - **Token gate:** `/api/setting` and `/` get 403 without the token and work with it.
+    - **Secrets:** a saved password decrypts with the key the app sent; `settings.json` keeps `"cipher": "keyfile"`, and no `secret.key` is created.
+    - **Output and shutdown:** the output holds no token, key or password. SIGTERM exits 0.
+    - **Regression:** full suite 31 files / 746 tests, `pnpm build` and `pnpm test:api` pass. Strict check and lint are clean.
 - [ ] Task 2: First window: Electron runs the backend in a utility process and shows the app, with the token on every request
 
 ### Checkpoint A: First window

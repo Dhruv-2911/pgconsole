@@ -1,5 +1,6 @@
 import path from 'path'
-import express from 'express'
+import type { AddressInfo } from 'net'
+import express, { type RequestHandler } from 'express'
 import cookieParser from 'cookie-parser'
 import { authRouter } from './auth-routes'
 import { connectRouter } from './connect'
@@ -11,6 +12,9 @@ import { parseArgs, selectStartupMode, type StartupArgs, type StartupPlan } from
 import { defaultDataDir, ensureDataDir } from './lib/settings/data-dir'
 import { initSettingsStore } from './lib/settings/store'
 import { loopbackHostGuard } from './lib/settings/host-guard'
+import { createKeyfileCipher, setSecretCipher } from './lib/settings/secrets'
+import { waitForInit, postReady, type ParentPort } from './lib/settings/desktop'
+import { desktopTokenGate } from './lib/settings/token-gate'
 
 // __dirname is provided by esbuild banner
 declare const __dirname: string
@@ -18,6 +22,10 @@ declare const __dirname: string
 declare const __APP_VERSION__: string
 declare const __DEV__: boolean
 const app = express()
+
+// Desktop app only: every request must carry the per-launch token. Set before listening.
+let desktopGate: RequestHandler | undefined
+app.use((req, res, next) => (desktopGate ? desktopGate(req, res, next) : next()))
 
 // Settings mode has no login: only serve requests addressed to this machine (DNS rebinding guard)
 app.use((req, res, next) => (getConfigMode() === 'settings' ? loopbackHostGuard(req, res, next) : next()))
@@ -73,6 +81,8 @@ async function start() {
     process.exit(1)
   }
   const port = args.port || process.env.PORT || 9876
+  // Electron's utility-process port; present only when the desktop app started us.
+  const parentPort = (process as { parentPort?: ParentPort }).parentPort
   if (plan.mode === 'toml') {
     try {
       if (plan.source.kind === 'file') {
@@ -92,6 +102,20 @@ async function start() {
     loadDemoConfig(demoPort)
     console.log(`✓ Demo database started on port ${demoPort}`)
   } else {
+    if (plan.desktop) {
+      if (!parentPort) {
+        console.error('Error: --desktop is only for the pgconsole desktop app')
+        process.exit(1)
+      }
+      try {
+        const init = await waitForInit(parentPort)
+        setSecretCipher(createKeyfileCipher(init.dataKey))
+        desktopGate = desktopTokenGate(init.token)
+      } catch (error) {
+        console.error(`Error: ${error instanceof Error ? error.message : error}`)
+        process.exit(1)
+      }
+    }
     try {
       await ensureDataDir(plan.dataDir)
       await initSettingsStore(plan.dataDir)
@@ -121,6 +145,9 @@ async function start() {
 
   // Settings mode has no login, so it only accepts connections from this machine
   const listenHost = plan.mode === 'settings' ? '127.0.0.1' : undefined
+  // The desktop app takes any free port; the OS picks it and we report it back.
+  const isDesktop = plan.mode === 'settings' && plan.desktop === true
+  const listenPort = isDesktop ? 0 : port
   const onListening = () => {
     console.log(`
                                                       ___
@@ -135,6 +162,12 @@ async function start() {
 
     Version ${__APP_VERSION__}
 `)
+    if (isDesktop) {
+      const actualPort = (server.address() as AddressInfo).port
+      console.log(`Desktop backend listening on http://${listenHost}:${actualPort}`)
+      postReady(parentPort!, actualPort)
+      return
+    }
     console.log(`Server running on http://${listenHost ?? 'localhost'}:${port}`)
     const browserUrl = __DEV__ ? `http://localhost:5173` : getExternalUrl() || `http://${listenHost ?? 'localhost'}:${port}`
     console.log(`Open in browser: ${browserUrl}`)
@@ -147,7 +180,7 @@ async function start() {
     const mcpBaseUrl = getExternalUrl() || `http://localhost:${port}`
     console.log(`MCP server on ${mcpBaseUrl}${MCP_PATH} (${mcpStatus})`)
   }
-  const server = listenHost ? app.listen(Number(port), listenHost, onListening) : app.listen(port, onListening)
+  const server = listenHost ? app.listen(Number(listenPort), listenHost, onListening) : app.listen(port, onListening)
   server.on('error', (err: NodeJS.ErrnoException) => {
     if (err.code === 'EADDRINUSE') {
       console.error(`Error: Port ${port} is already in use.`)

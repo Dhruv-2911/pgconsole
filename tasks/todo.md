@@ -42,9 +42,10 @@ throwaway `pgc-test` passwords only.
   Other modes are unchanged.
 
 **Acceptance criteria:**
-- [ ] Unit tests: flag combinations, port 0, a valid init, a short key, a missing token and the timeout
-- [ ] The token gate against a real Express app on an ephemeral port: no header, a wrong token and a same-length wrong token get 403; the right token passes; static files are gated too
-- [ ] The token and key are never logged; existing startup tests and `pnpm test:api` still pass
+- [x] Unit tests: flag combinations, port 0, a valid init, a short key, a missing token and the timeout
+  - Port 0 needed no change: argv values are strings, so `'0'` was already used as given. Desktop mode always listens on port 0 and reports the real port.
+- [x] The token gate against a real Express app on an ephemeral port: no header, a wrong token and a same-length wrong token get 403; the right token passes; static files are gated too
+- [x] The token and key are never logged; existing startup tests and `pnpm test:api` still pass
 
 **Verification:** `pnpm test --run tests/desktop-backend.test.ts`; `pnpm test --run tests/settings-startup.test.ts`; standard checks; `pnpm build`; `pnpm test:api`
 
