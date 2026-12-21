@@ -1,7 +1,8 @@
-# Builds the Windows installer, installs it on a Windows runner and runs the desktop smoke
-# test against the installed app (SPEC-release-windows.md). Pushes to feat/** branches and
-# manual runs stop there; a tag v<version> also makes a draft release.
-name: Release Windows
+# Builds the Windows installer and the Linux .deb, installs each on a runner of its system
+# and runs the desktop smoke test against the installed app (SPEC-release-windows.md,
+# SPEC-release-linux.md). Pushes to feat/** branches and manual runs stop there; a tag
+# v<version> also makes one draft release with both packages.
+name: Release
 
 on:
   push:
@@ -18,15 +19,15 @@ on:
       - "package.json"
       - "pnpm-lock.yaml"
       - "electron-builder.config.cjs"
-      - ".github/workflows/release-windows.yml"
+      - ".github/workflows/release.yml"
   workflow_dispatch:
 
 # Each job asks for its own; only release can write.
 permissions: {}
 
 jobs:
-  build-and-test:
-    name: Build and test on Windows
+  windows:
+    name: "Windows: build and test"
     runs-on: windows-2025
     timeout-minutes: 60
     permissions:
@@ -119,7 +120,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: installer
+          name: windows-installer
           path: |
             release/pgconsole-Setup-*.exe
             release/pgconsole-Setup-*.exe.sha256
@@ -129,15 +130,118 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: smoke
+          name: windows-smoke
           path: smoke
           retention-days: 14
 
-  # A tag only: a draft release with the tested installer. You publish it.
+  linux:
+    name: "Linux: build and test"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          version: 10.34.5
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22.24.0
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check the tag matches package.json
+        if: startsWith(github.ref, 'refs/tags/')
+        run: node scripts/check-release-tag.mjs "$GITHUB_REF_NAME"
+
+      # src/gen/ isn't in git; some tests import the generated RPC code.
+      - name: Generate the RPC code
+        run: pnpm gen
+
+      - name: Unit tests
+        run: pnpm test --run
+
+      - name: Build the .deb
+        run: |
+          pnpm desktop:pack:deb
+          version=$(node -p "require('./package.json').version")
+          name="pgconsole_${version}_amd64.deb"
+          (cd release && sha256sum "$name" > "$name.sha256")
+          echo "DEB=$PWD/release/$name" >> "$GITHUB_ENV"
+          echo "$name: $(du -m "release/$name" | cut -f1) MB, SHA-256 $(cut -d' ' -f1 "release/$name.sha256")"
+          dpkg-deb --info "release/$name"
+
+      - name: Install on clean Ubuntu 22.04, Ubuntu 24.04 and Debian 12
+        run: tests/desktop-smoke/check-deb.sh "$DEB"
+
+      # As on a stock Ubuntu 24.04 desktop: unprivileged user namespaces are restricted, so
+      # Chromium's sandbox starts only through the package's AppArmor profile.
+      - name: Restrict user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+
+      # The runner image has PostgreSQL 16 installed with its service disabled.
+      - name: Start PostgreSQL and load the test data
+        run: |
+          sudo systemctl start postgresql.service
+          pg_isready -h 127.0.0.1 -p 5432 -t 60
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d postgres < tests/desktop-smoke/seed.sql
+
+      - name: Install the .deb
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y "$DEB"
+          test -x /usr/bin/pgconsole
+          test -f /usr/share/applications/pgconsole.desktop
+          sudo grep -qx 'pgconsole (unconfined)' /sys/kernel/security/apparmor/profiles ||
+            { echo "The pgconsole AppArmor profile isn't loaded"; exit 1; }
+
+      - name: Smoke test the installed app
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" node tests/desktop-smoke/smoke.mjs --exe /opt/pgconsole/pgconsole --out smoke
+
+      # The smoke test kept its data in a folder of its own, so a marker file stands in for
+      # the servers and settings that removing the package must keep.
+      - name: Remove the .deb, keeping the data folder
+        run: |
+          mkdir -p ~/.config/pgconsole
+          echo kept > ~/.config/pgconsole/remove-check.txt
+          sudo apt-get remove -y pgconsole
+          for path in /opt/pgconsole /usr/bin/pgconsole /usr/share/applications/pgconsole.desktop /etc/apparmor.d/pgconsole; do
+            if [ -e "$path" ] || [ -L "$path" ]; then echo "apt remove left $path"; exit 1; fi
+          done
+          if sudo grep -q '^pgconsole ' /sys/kernel/security/apparmor/profiles; then echo "The AppArmor profile is still loaded"; exit 1; fi
+          test -f ~/.config/pgconsole/remove-check.txt || { echo "apt remove touched ~/.config/pgconsole"; exit 1; }
+          echo "The program is gone and ~/.config/pgconsole is kept"
+
+      - name: Upload the .deb
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-deb
+          path: |
+            release/pgconsole_*_amd64.deb
+            release/pgconsole_*_amd64.deb.sha256
+          retention-days: 14
+
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-smoke
+          path: smoke
+          retention-days: 14
+
+  # A tag only: one draft release with both tested packages. You publish it.
   release:
     name: Draft the GitHub release
     if: startsWith(github.ref, 'refs/tags/')
-    needs: build-and-test
+    needs: [windows, linux]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -149,8 +253,13 @@ jobs:
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: installer
-          path: installer
+          name: windows-installer
+          path: packages
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: linux-deb
+          path: packages
 
       - name: Create the draft release
         env:
@@ -159,13 +268,15 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           version="${TAG#v}"
-          name="pgconsole-Setup-$version.exe"
-          (cd installer && sha256sum -c "$name.sha256")
+          files=("pgconsole-Setup-$version.exe" "pgconsole_${version}_amd64.deb")
+          (cd packages && for f in "${files[@]}"; do sha256sum -c "$f.sha256"; done)
           {
-            echo "**SHA-256** of \`$name\`: \`$(cut -d' ' -f1 "installer/$name.sha256")\`"
+            echo "**SHA-256**"
+            echo
+            for f in "${files[@]}"; do echo "- \`$f\`: \`$(cut -d' ' -f1 "packages/$f.sha256")\`"; done
             echo
             sed "s/<version>/$version/g" build/release-notes.md
           } > notes.md
           # GitHub's generated notes (changes and contributors) follow these.
-          gh release create "$TAG" "installer/$name" "installer/$name.sha256" \
+          gh release create "$TAG" $(for f in "${files[@]}"; do echo "packages/$f" "packages/$f.sha256"; done) \
             --draft --verify-tag --title "pgconsole $version" --notes-file notes.md --generate-notes
