@@ -21,14 +21,16 @@ on:
       - ".github/workflows/release-windows.yml"
   workflow_dispatch:
 
-permissions:
-  contents: read
+# Each job asks for its own; only release can write.
+permissions: {}
 
 jobs:
   build-and-test:
     name: Build and test on Windows
     runs-on: windows-2025
     timeout-minutes: 60
+    permissions:
+      contents: read
     defaults:
       run:
         shell: pwsh
@@ -126,3 +128,40 @@ jobs:
           name: smoke
           path: smoke
           retention-days: 14
+
+  # A tag only: a draft release with the tested installer. You publish it.
+  release:
+    name: Draft the GitHub release
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: installer
+          path: installer
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          name="pgconsole-Setup-$version.exe"
+          (cd installer && sha256sum -c "$name.sha256")
+          {
+            echo "**SHA-256** of \`$name\`: \`$(cut -d' ' -f1 "installer/$name.sha256")\`"
+            echo
+            sed "s/<version>/$version/g" build/release-notes.md
+          } > notes.md
+          # GitHub's generated notes (changes and contributors) follow these.
+          gh release create "$TAG" "installer/$name" "installer/$name.sha256" \
+            --draft --verify-tag --title "pgconsole $version" --notes-file notes.md --generate-notes
