@@ -18,9 +18,9 @@ Status: **Approved 2026-12-21.**
   the prompt; Linux adds the password line.
 
 **Acceptance criteria:**
-- [ ] Tests written first fail, then pass
-- [ ] The reminder suppresses startup checks until 7 days have passed, and no longer
-- [ ] A broken or missing `updates.json` gives the defaults; saving and loading round-trips
+- [x] Tests written first fail, then pass (21 tests; red: module missing)
+- [x] The reminder suppresses startup checks until 7 days have passed, and no longer
+- [x] A broken or missing `updates.json` gives the defaults; saving and loading round-trips (mode 0600)
 
 **Verification:** `pnpm vitest run tests/desktop-update-policy.test.ts`; `npx tsc -b`; lint
 
