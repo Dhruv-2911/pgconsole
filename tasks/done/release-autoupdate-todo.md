@@ -1,6 +1,6 @@
 # Tasks: release-autoupdate
 
-Plan: [plan.md](plan.md). Spec: [SPEC-release-autoupdate.md](../SPEC-release-autoupdate.md).
+Plan: [release-autoupdate-plan.md](release-autoupdate-plan.md). Spec: [SPEC-release-autoupdate.md](../../SPEC-release-autoupdate.md).
 Status: **Approved 2026-12-21.**
 
 ---

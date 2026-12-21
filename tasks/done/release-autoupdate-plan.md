@@ -1,9 +1,9 @@
 # Implementation Plan: release-autoupdate
 
-Active module: `release-autoupdate` ([SPEC-release-autoupdate.md](../SPEC-release-autoupdate.md),
-approved 2026-12-21). Index: [CAPABILITY-MAP.md](../CAPABILITY-MAP.md). Previous module:
-[done/connection-transfer-plan.md](done/connection-transfer-plan.md).
-Detailed tasks: [todo.md](todo.md). Archive both files to `tasks/done/` when the module is done.
+Active module: `release-autoupdate` ([SPEC-release-autoupdate.md](../../SPEC-release-autoupdate.md),
+approved 2026-12-21). Index: [CAPABILITY-MAP.md](../../CAPABILITY-MAP.md). Previous module:
+[done/connection-transfer-plan.md](connection-transfer-plan.md).
+Detailed tasks: [release-autoupdate-todo.md](release-autoupdate-todo.md). Archive both files to `tasks/done/` when the module is done.
 
 Status: **Approved 2026-12-21.** One commit per task on
 `feat/desktop-settings`. The branch is pushed for CI dry runs in Task 5; the tag `v0.3.0`
