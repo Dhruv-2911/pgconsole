@@ -25,7 +25,10 @@ function fakeOs({ available = true, shouldReEncrypt = false, broken = false } = 
 
 const tempDir = () => mkdtemp(path.join(os.tmpdir(), 'pgc-datakey-'))
 const files = async (dir: string) => (await readdir(dir)).sort()
-const mode = async (file: string) => (await stat(file)).mode & 0o777
+// Windows has no POSIX file modes: stat reports 0o666 for any writable file.
+const expectOwnerOnly = async (file: string) => {
+  if (process.platform !== 'win32') expect((await stat(file)).mode & 0o777).toBe(0o600)
+}
 const writePlainKey = (dir: string, key: Buffer) => writeFile(path.join(dir, 'secret.key'), key.toString('base64'), { mode: 0o600 })
 
 describe('loadDataKey', () => {
@@ -36,7 +39,7 @@ describe('loadDataKey', () => {
     expect(result.storage).toBe('os')
     expect(result.warnings).toEqual([])
     expect(await files(dir)).toEqual(['secret.key.os'])
-    expect(await mode(path.join(dir, 'secret.key.os'))).toBe(0o600)
+    await expectOwnerOnly(path.join(dir, 'secret.key.os'))
   })
 
   it('returns the same key on the next start', async () => {
@@ -88,7 +91,7 @@ describe('loadDataKey', () => {
     const result = await loadDataKey(dir, fakeOs({ available: false }))
     expect(result.storage).toBe('plain')
     expect(await files(dir)).toEqual(['secret.key'])
-    expect(await mode(path.join(dir, 'secret.key'))).toBe(0o600)
+    await expectOwnerOnly(path.join(dir, 'secret.key'))
     expect(result.warnings).toHaveLength(1)
     expect(result.warnings[0]).toContain('No system keyring')
   })
