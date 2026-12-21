@@ -23,6 +23,9 @@ protocol.registerSchemesAsPrivileged([{ scheme: APP_SCHEME, privileges: { standa
 
 let backend: Backend | undefined
 let mainWindow: BrowserWindow | undefined
+// Set when quitting starts. A startup step the quit cuts short (the page load, the backend)
+// then fails, and that's no error to show.
+let quitting = false
 
 // Without a keyring, Linux "encrypts" with a hard-coded password (basic_text): no protection.
 const osEncryption: OsEncryption = {
@@ -48,7 +51,7 @@ function showAbout(): void {
 
 // Backend errors name the log file themselves; the data key's errors explain themselves.
 function fail(err: Error): void {
-  dialog.showErrorBox("pgconsole couldn't start", err.message)
+  if (!quitting) dialog.showErrorBox("pgconsole couldn't start", err.message)
   app.quit()
 }
 
@@ -124,6 +127,7 @@ if (!app.requestSingleInstanceLock()) {
     mainWindow.focus()
   })
   app.on('window-all-closed', () => app.quit())
+  app.on('before-quit', () => { quitting = true })
   // Quit waits for the backend: SIGTERM lets it close its connections; after 3 s it's killed.
   app.on('will-quit', (event) => {
     if (!backend) return

@@ -356,6 +356,24 @@ await check('a relaunch restores the window size and the editor tab', async () =
   return `${bounds.width}×${bounds.height} at ${bounds.x},${bounds.y}`
 })
 
+// A quit while app://pgconsole is still loading (a quick close, or a logout's SIGTERM) must
+// just quit, not show a blocking "couldn't start" box.
+await check('quitting during startup exits without an error box', async () => {
+  const quitter = await electron.launch({ executablePath: args.exe, args: launchArgs, env, timeout: 60_000 })
+  await quitter.firstWindow()
+  const { loading, pids } = await quitter.evaluate(({ app, BrowserWindow }) => {
+    const loading = BrowserWindow.getAllWindows().some((window) => window.webContents.isLoading())
+    setImmediate(() => app.quit())
+    return { loading, pids: app.getAppMetrics().map((m) => m.pid) }
+  })
+  const exited = await Promise.race([quitter.waitForEvent('close').then(() => true), sleep(10_000).then(() => false)])
+  if (!exited) process.kill(quitter.process().pid, 'SIGKILL')
+  expect(loading, 'the page had already loaded, so the quit came too late to test this')
+  expect(exited, 'the app did not exit within 10 s')
+  await until('every app process to exit', () => pids.every((pid) => !alive(pid)), 5000)
+  return 'quit while app://pgconsole was loading'
+})
+
 await check('the backend logs hold no key, password, API key or token', async () => {
   const logs = (await readdir(path.join(dataDir, 'logs'))).filter((f) => f.endsWith('.log'))
   const plainKey = existsSync(path.join(dataDir, 'secret.key')) ? (await readFile(path.join(dataDir, 'secret.key'), 'utf8')).trim() : undefined
