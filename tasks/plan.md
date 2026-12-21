@@ -88,7 +88,15 @@ Every task leaves the browser version, TOML mode and demo mode unchanged.
   - **Two details beyond the spec text:**
     1. `available()` is async, because Electron 45 deprecates the sync `isEncryptionAvailable()` in favour of `isAsyncEncryptionAvailable()`.
     2. If `secret.key.os` exists but the keyring is unavailable (for example, not started), the app refuses to start with a message to start or unlock the keyring, and leaves the key untouched. Falling back to a fresh plain key would hide every saved secret and mix two keys. This is unit-tested; a native error box can't be driven under Playwright.
-- [ ] Task 4: Window rules: single instance, saved size and position, navigation, permissions, downloads
+- [x] Task 4: Window rules: single instance, saved size and position, navigation, permissions, downloads
+  - 2026-12-21: `tests/desktop-window.test.ts` (24 tests) failed first, then passed. The navigation rule lives in Electron-free `desktop/navigation.ts` so vitest can load it; `desktop/window.ts` wires it.
+  - End to end under `xvfb-run` (1920×1080):
+    - **Single instance:** a second launch on the same data folder exited 0 after 0.5 s, the first app got `second-instance`, and there was still one window. Under Xvfb, without a window manager, focus itself can't be observed.
+    - **Links:** a `target="_blank"` docs link and `location.href` to another site both went to `shell.openExternal` (stubbed), and the window stayed on the app and kept answering. `window.open('file:…')` and `javascript:` opened nothing.
+    - **Permissions:** `Notification.requestPermission()` returned `denied` and geolocation was refused.
+    - **Clipboard:** "Copy as Markdown table" put the table on the clipboard.
+    - **CSV export:** it reached Electron's download handler and the file was written (`name,country` / `Asha,IN`).
+    - **Window state:** bounds set to 120,90 1100×700 were saved to `window-state.json` and restored on the next launch. Maximized state is unit-tested only; Xvfb has no window manager to maximize.
 - [ ] Task 5: Menus, the Settings shortcut (preload + frontend listener), About, logs folder
 - [ ] Task 6: Backend lifecycle: clean quit, crash dialog with Restart
 

@@ -153,9 +153,9 @@ mean writing a throwaway window)
   focuses the existing window, then exits.
 
 **Acceptance criteria:**
-- [ ] Unit tests: the navigation table (app paths, external http/https, `file:`, `javascript:`, other hosts and ports) and window-state fallbacks
-- [ ] End to end: a second launch exits and the first window gets focus; size and position survive a restart; a docs link calls `shell.openExternal` (stubbed in the test); `window.open` and other schemes are refused
-- [ ] CSV export reaches Electron's download handler; copy to clipboard works
+- [x] Unit tests: the navigation table (app paths, external http/https, `file:`, `javascript:`, other hosts and ports) and window-state fallbacks
+- [x] End to end: a second launch exits and the first window gets focus; size and position survive a restart; a docs link calls `shell.openExternal` (stubbed in the test); `window.open` and other schemes are refused
+- [x] CSV export reaches Electron's download handler; copy to clipboard works
 
 **Verification:** `pnpm test --run tests/desktop-window.test.ts`; standard checks; `xvfb-run` flow
 

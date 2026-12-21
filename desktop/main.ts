@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, safeStorage, session } from 'electron'
+import { app, dialog, safeStorage, session, type BrowserWindow } from 'electron'
 import { randomBytes } from 'crypto'
 import { mkdir } from 'fs/promises'
 import path from 'path'
@@ -6,6 +6,7 @@ import { APP_DIR_NAME } from '../server/lib/settings/data-dir'
 import { DESKTOP_TOKEN_HEADER } from '../server/lib/settings/token-gate'
 import { startBackend, type Backend } from './backend'
 import { loadDataKey, type OsEncryption } from './data-key'
+import { createMainWindow, restrictPermissions } from './window'
 
 // Settings, the key and Chromium's profile all live here. Tests point it at a temp folder.
 const dataDir = process.env.PGCONSOLE_DESKTOP_DATA_DIR || path.join(app.getPath('appData'), APP_DIR_NAME)
@@ -13,6 +14,7 @@ app.setPath('userData', dataDir)
 const logFile = path.join(dataDir, 'logs', 'backend.log')
 
 let backend: Backend | undefined
+let mainWindow: BrowserWindow | undefined
 
 // Without a keyring, Linux "encrypts" with a hard-coded password (basic_text): no protection.
 const osEncryption: OsEncryption = {
@@ -44,23 +46,26 @@ async function start(): Promise<void> {
     callback({ requestHeaders })
   })
 
-  const win = new BrowserWindow({
-    width: 1280,
-    height: 800,
-    minWidth: 960,
-    minHeight: 600,
-    show: false,
-    title: 'pgconsole',
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
-  })
-  win.once('ready-to-show', () => win.show())
-  await win.loadURL(origin)
+  restrictPermissions()
+  mainWindow = await createMainWindow(origin, path.join(dataDir, 'window-state.json'))
+  await mainWindow.loadURL(origin)
 }
 
-app.on('window-all-closed', () => app.quit())
-app.on('will-quit', () => backend?.child.kill())
-
-start().catch((err: Error) => {
-  dialog.showErrorBox("pgconsole couldn't start", `${err.message}\n\nDetails are in ${logFile}`)
+// One copy per data folder: a second launch brings the first window forward and exits.
+if (!app.requestSingleInstanceLock()) {
   app.quit()
-})
+} else {
+  app.on('second-instance', () => {
+    if (!mainWindow) return
+    if (mainWindow.isMinimized()) mainWindow.restore()
+    mainWindow.show()
+    mainWindow.focus()
+  })
+  app.on('window-all-closed', () => app.quit())
+  app.on('will-quit', () => backend?.child.kill())
+
+  start().catch((err: Error) => {
+    dialog.showErrorBox("pgconsole couldn't start", `${err.message}\n\nDetails are in ${logFile}`)
+    app.quit()
+  })
+}
