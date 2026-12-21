@@ -1,0 +1,128 @@
+# Builds the Windows installer, installs it on a Windows runner and runs the desktop smoke
+# test against the installed app (SPEC-release-windows.md). Pushes to feat/** branches and
+# manual runs stop there; a tag v<version> also makes a draft release.
+name: Release Windows
+
+on:
+  push:
+    tags: ["v*"]
+    branches: ["feat/**"]
+    # Branch pushes only: GitHub doesn't apply path filters to tag pushes.
+    paths:
+      - "desktop/**"
+      - "server/**"
+      - "src/**"
+      - "tests/**"
+      - "scripts/**"
+      - "build/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "electron-builder.config.cjs"
+      - ".github/workflows/release-windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Build and test on Windows
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      # The runner checks out with CRLF line endings; the tests' fixtures expect LF.
+      - name: Keep LF line endings
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          version: 10.34.5
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22.24.0
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check the tag matches package.json
+        if: startsWith(github.ref, 'refs/tags/')
+        run: node scripts/check-release-tag.mjs $env:GITHUB_REF_NAME
+
+      - name: Unit tests
+        run: pnpm test --run
+
+      - name: Build the installer
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          pnpm desktop:pack:win
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $installer = (Resolve-Path "release/pgconsole-Setup-$version.exe").Path
+          $hash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLower()
+          [IO.File]::WriteAllText("$installer.sha256", "$hash  pgconsole-Setup-$version.exe`n")
+          "INSTALLER=$installer" >> $env:GITHUB_ENV
+          "pgconsole-Setup-$version.exe: {0:N1} MB, SHA-256 $hash" -f ((Get-Item $installer).Length / 1MB)
+
+      # The runner image has PostgreSQL 17 installed with its service disabled, and the
+      # login postgres / root.
+      - name: Start PostgreSQL and load the test data
+        env:
+          PGPASSWORD: root
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          Set-Service postgresql-x64-17 -StartupType Manual
+          Start-Service postgresql-x64-17
+          & "$env:PGBIN\pg_isready.exe" -h 127.0.0.1 -p 5432 -t 60
+          & "$env:PGBIN\psql.exe" -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d postgres -f tests/desktop-smoke/seed.sql
+
+      - name: Install silently
+        run: |
+          Start-Process -FilePath $env:INSTALLER -ArgumentList '/S' -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\pgconsole\pgconsole.exe"
+          if (-not (Test-Path $exe)) { throw "The installer didn't put pgconsole.exe in $exe" }
+          "APP_EXE=$exe" >> $env:GITHUB_ENV
+
+      - name: Smoke test the installed app
+        run: node tests/desktop-smoke/smoke.mjs --exe $env:APP_EXE --out smoke
+
+      # The smoke test kept its data in a folder of its own, so a marker file stands in
+      # for the servers and settings that uninstalling must keep.
+      - name: Uninstall silently, keeping the data folder
+        run: |
+          $data = "$env:APPDATA\pgconsole"
+          New-Item -ItemType Directory -Force $data | Out-Null
+          Set-Content "$data\uninstall-check.txt" 'kept'
+          $folder = "$env:LOCALAPPDATA\Programs\pgconsole"
+          Start-Process -FilePath "$folder\Uninstall pgconsole.exe" -ArgumentList '/S' -Wait
+          # An NSIS uninstaller copies itself to %TEMP% and carries on from there.
+          $deadline = (Get-Date).AddMinutes(2)
+          while ((Test-Path $folder) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 2 }
+          if (Test-Path $folder) { Get-ChildItem -Recurse $folder | Select-Object -First 20 -ExpandProperty FullName; throw "The uninstaller left $folder" }
+          if (-not (Test-Path "$data\uninstall-check.txt")) { throw "The uninstaller removed $data" }
+          "The program folder is gone and $data is kept"
+
+      - name: Upload the installer
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: installer
+          path: |
+            release/pgconsole-Setup-*.exe
+            release/pgconsole-Setup-*.exe.sha256
+          retention-days: 14
+
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: smoke
+          path: smoke
+          retention-days: 14

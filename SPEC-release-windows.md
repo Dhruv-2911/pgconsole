@@ -82,7 +82,7 @@ installer, installs it, and tests the installed app before any release exists.
 | Event | What runs |
 |---|---|
 | Push of a tag `v*` | Build, test, then a draft release |
-| Push to a `feat/**` branch that touches `desktop/`, `server/`, `src/`, `electron-builder.config.cjs`, `tests/desktop-smoke/`, the lockfile or this workflow | Build and test only (a dry run) |
+| Push to a `feat/**` branch that touches `desktop/`, `server/`, `src/`, `tests/`, `scripts/`, `build/`, `package.json`, `electron-builder.config.cjs`, the lockfile or this workflow | Build and test only (a dry run). `tests/` is included because the run includes the unit tests, and a manual run can't start one before the workflow is on `main`. |
 | `workflow_dispatch` | Build and test only |
 
 **Job `build-and-test`** (`windows-2025`, `contents: read`):
