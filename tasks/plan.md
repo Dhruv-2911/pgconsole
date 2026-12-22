@@ -82,11 +82,11 @@ branch as 1fc6dbb) is your call after the review and is not a task here.
 ### Phase 3: The UI
 - [x] Task 7: Import into an existing table: Import…, the dialog, the notices
 - [x] Task 8: Import into a new table: Import into New Table…, names and types
-- [ ] Task 9: Smoke checks in the packaged app, LibreOffice's `.xlsx` in the Linux job, docs; dry runs
+- [x] Task 9: Smoke checks in the packaged app, LibreOffice's `.xlsx` in the Linux job, docs; dry runs
 
 ### Checkpoint C: Complete
-- [ ] A dry run is green on both systems with the new smoke checks
-- [ ] All 9 spec success criteria checked, with evidence; `CAPABILITY-MAP.md` and `.claude/CLAUDE.md` updated; branch pushed
+- [x] A dry run is green on both systems with the new smoke checks (run 51057656443)
+- [x] All 9 spec success criteria checked, with evidence; `CAPABILITY-MAP.md` and `.claude/CLAUDE.md` updated; branch pushed (evidence in todo.md, Task 9)
 - [ ] **Human review**
 
 ## Parallelization

@@ -327,11 +327,42 @@ script
 - Push; dry runs until green on both systems.
 
 **Acceptance criteria:**
-- [ ] Smoke passes locally (scratch Postgres cluster) and in CI on both systems
-- [ ] The Linux job imports LibreOffice's `.xlsx` with the CSV's values
-- [ ] The 9 spec success criteria are checked, with evidence
+- [x] Smoke passes locally (scratch Postgres cluster) and in CI on both systems (locally 26/26 three times against a scratch PG16, with an openpyxl workbook standing in for LibreOffice's; CI run 51057656443: Windows 25/25 (the LibreOffice check runs on Linux only), Linux 26/26; update 7/7 on both, check-deb PASS on all three images, vitest 1064 (Windows) and 1066 (Linux))
+- [x] The Linux job imports LibreOffice's `.xlsx` with the CSV's values (run 51057656443: both files imported into new tables with the types bigint, text, numeric, date, timestamp, text, and the query in the app found 0 missing, 0 extra)
+- [x] The 9 spec success criteria are checked, with evidence (listed under Success criteria above)
 
 **Verification:** a green dry run of `release.yml` on both systems
+
+**Success criteria, with evidence (2026-12-22):**
+1. Four formats, both targets: the readers are the same for both targets. `importFile:
+   round trip` imports CSV, TSV, JSON and Excel into an existing table; `previewImport`
+   and `PreviewImportFile` read each format; `importFile into a new table` and
+   `ImportFromFile creates a new table` create tables. Columns are matched by name and
+   changeable in the dialog (Task 7 UI check); the smoke test imports CSV into both
+   targets and LibreOffice's Excel workbook into a new table.
+2. Round trip: `importFile: round trip` (200 rows exported to CSV, TSV, JSON and Excel,
+   imported into an empty copy, the same rows; NULL and empty text apart); in the
+   packaged app, the smoke table's CSV export imports into a new table and into a copy
+   with the same rows (query in the app: 0 missing, 0 extra).
+3. Modes: the Append, Replace and Upsert tests in `tests/import-file.test.ts`; Task 7 UI
+   check; the smoke test's Replace leaves exactly the file's rows.
+4. New tables: Task 8 UI check (guessed types shown and edited; a failing import leaves
+   no table); `leaves no table behind when a value is refused` and `… when cancelled`.
+5. All or nothing: `importFile: a value Postgres refuses` (row and column named, table
+   unchanged); cancel tests; measured against the scratch PG16: a 1,000,000-row CSV
+   import cancelled after 2 s and 5 s stopped 8 ms and 7 ms after Cancel, with 0 rows
+   in the table.
+6. Scale: Checkpoint B (1,000,000 rows: CSV 105 MB, Excel 129 MB).
+7. Files from elsewhere: the Linux job's smoke check imports the `.xlsx` LibreOffice
+   saved from `import-fixture.csv`, with the same types and values (see below).
+8. Safety: tokens from the Open dialog only (`refuses unknown and expired tokens, and an
+   export's token`; `the token works once`); `is refused outside the desktop app`;
+   `records each completed, failed and cancelled import`; permissions checked before
+   the token is used. The import code only opens the file read-only (`open(…, 'r')`,
+   `readFile`, `createReadStream`, `stat`); nothing writes, renames or deletes it.
+9. No regressions: vitest 1066 passed (5 skipped: the opt-in scale tests), `pnpm build`,
+   `pnpm test:api`, `tsc -b`, the strict check and touched-file lint clean; smoke and
+   release workflow below.
 
 **Dependencies:** Tasks 7–8
 
