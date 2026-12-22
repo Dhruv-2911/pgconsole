@@ -1,7 +1,7 @@
 import os from 'os'
 import path from 'path'
-import { mkdtemp, writeFile } from 'fs/promises'
-import { describe, it, expect, beforeAll } from 'vitest'
+import { mkdtemp, rm, writeFile } from 'fs/promises'
+import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { readJson } from '../server/lib/import/json'
 import { ImportFileError, type ImportRow } from '../server/lib/import/types'
 import { createWriter } from '../src/lib/export/formats'
@@ -12,6 +12,10 @@ let files = 0
 
 beforeAll(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), 'pgc-import-json-'))
+})
+
+afterAll(async () => {
+  await rm(dir, { recursive: true, force: true })
 })
 
 async function read(content: string | Uint8Array, options: { maxBytes?: number } = {}) {

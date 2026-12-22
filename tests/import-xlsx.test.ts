@@ -1,7 +1,7 @@
 import os from 'os'
 import path from 'path'
-import { mkdtemp, writeFile } from 'fs/promises'
-import { describe, it, expect, beforeAll } from 'vitest'
+import { mkdtemp, rm, writeFile } from 'fs/promises'
+import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
 import { readXlsx } from '../server/lib/import/xlsx'
 import { ImportFileError, type ImportRow } from '../server/lib/import/types'
@@ -64,6 +64,10 @@ let dir: string
 let count = 0
 beforeAll(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), 'pgc-import-xlsx-'))
+})
+
+afterAll(async () => {
+  await rm(dir, { recursive: true, force: true })
 })
 
 async function read(bytes: Uint8Array, options: { header?: boolean; sheet?: string } = {}) {
