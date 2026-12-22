@@ -10,6 +10,7 @@ import { Tooltip, TooltipTrigger, TooltipContent } from '../ui/tooltip'
 import { useMaterializedViews, useFunctions, useProcedures, useRefreshSchemaCache, invalidateSchemaQueries, connectionKeys } from '../../hooks/useQuery'
 import { useConnectionPermissions } from '../../hooks/usePermissions'
 import { ExportFileDialog } from './ExportFileDialog'
+import { ImportFileDialog } from './ImportFileDialog'
 import type { SelectedObject } from './SQLEditorLayout'
 
 interface ObjectSidebarProps {
@@ -55,8 +56,11 @@ export function ObjectSidebar({
   const [searchQuery, setSearchQuery] = useState('')
   // Exporting a table to a file: the desktop app only, with the export permission
   const [exportTable, setExportTable] = useState<{ schema: string; table: string } | null>(null)
-  const { hasExport } = useConnectionPermissions(connectionId)
+  // Importing a file into a table: the desktop app only, with the write permission
+  const [importTable, setImportTable] = useState<{ schema: string; table: string } | null>(null)
+  const { hasExport, hasWrite } = useConnectionPermissions(connectionId)
   const canExportToFile = !!window.pgconsoleDesktop && hasExport
+  const canImportFromFile = !!window.pgconsoleDesktop && hasWrite
   const queryClient = useQueryClient()
   const navigate = useNavigate()
 
@@ -169,6 +173,7 @@ export function ObjectSidebar({
           onViewSchema={onViewSchema}
           onGenerateSQL={onGenerateSQL}
           onExport={canExportToFile ? (schema, table) => setExportTable({ schema, table }) : undefined}
+          onImport={canImportFromFile ? (schema, table) => setImportTable({ schema, table }) : undefined}
           schema={selectedSchema || ''}
           connectionId={connectionId}
         />
@@ -178,6 +183,13 @@ export function ObjectSidebar({
           connectionId={connectionId}
           source={{ kind: 'table', ...exportTable }}
           onClose={() => setExportTable(null)}
+        />
+      )}
+      {importTable && (
+        <ImportFileDialog
+          connectionId={connectionId}
+          target={importTable}
+          onClose={() => setImportTable(null)}
         />
       )}
       <div className="flex items-center justify-between border-t border-gray-200 px-2 py-1.5">

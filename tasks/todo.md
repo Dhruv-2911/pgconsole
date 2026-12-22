@@ -265,10 +265,10 @@ and a bridge check script under `xvfb-run`; `npx tsc -b`
 
 **Acceptance criteria:**
 - [ ] The menu item shows only in the desktop app with `write`
-- [ ] A UI check in the packaged app (as for export): choose a CSV, see the preview and
+- [x] A UI check in the packaged app (as for export): choose a CSV, see the preview and
       the matches, change one, import with each mode, see the counts; a bad value shows
-      the row and column and the table is unchanged; Cancel works
-- [ ] Every control has an accessible name (the export dialog's radios needed one)
+      the row and column and the table is unchanged; Cancel works (UI check 7/7 in release/linux-unpacked against the scratch PG16: preview + name matching (case-insensitive) with the generated column left out; Append with a column set to Default; Replace; Upsert disabled until the key is matched, then updates and adds; a bad value names row 3, column id, table unchanged; Cancel on a 1M-row import, table unchanged)
+- [x] Every control has an accessible name (the export dialog's radios needed one)
 
 **Verification:** `pnpm build`; `npx tsc -b`; lint on the touched files; the UI check
 script against the packaged app and the scratch Postgres cluster

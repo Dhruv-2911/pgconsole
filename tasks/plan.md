@@ -80,7 +80,7 @@ branch as 1fc6dbb) is your call after the review and is not a task here.
 - [x] In the packaged app, the RPCs called from the page's console with a token from `chooseImportFile()` preview and import the file; the token then is refused
 
 ### Phase 3: The UI
-- [ ] Task 7: Import into an existing table: Import…, the dialog, the notices
+- [x] Task 7: Import into an existing table: Import…, the dialog, the notices
 - [ ] Task 8: Import into a new table: Import into New Table…, names and types
 - [ ] Task 9: Smoke checks in the packaged app, LibreOffice's `.xlsx` in the Linux job, docs; dry runs
 

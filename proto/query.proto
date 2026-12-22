@@ -113,6 +113,7 @@ message ColumnInfo {
   bool is_primary_key = 4;
   string default_value = 5;   // Default value expression (empty if none)
   string comment = 6;         // Column comment/description
+  bool is_generated = 7;      // A generated column (GENERATED ALWAYS AS (...) STORED)
 }
 
 message GetTableInfoRequest {

@@ -294,6 +294,48 @@ export async function exportToFile(
   throw new Error('The export ended before it finished')
 }
 
+// ---- Imports from a file (desktop app only, SPEC-data-import.md)
+
+export interface ImportFileOptions {
+  format: string
+  header: boolean
+  delimiter: string  // CSV: '' to detect it
+  sheet: string      // Excel: '' for the first
+}
+
+// The file's columns with guessed types, its first rows, sheets and delimiter. Read again for
+// each change of options; never cached, as the file may change on disk.
+export function useImportPreview(connectionId: string, fileToken: string | undefined, options: ImportFileOptions) {
+  return useQuery({
+    queryKey: ['importPreview', connectionId, fileToken, options] as const,
+    queryFn: () => queryClient.previewImportFile({ connectionId, fileToken, options }),
+    enabled: !!fileToken,
+    retry: false,
+    staleTime: Infinity,
+    gcTime: 0,
+  })
+}
+
+export async function importFromFile(
+  request: {
+    connectionId: string
+    fileToken: string
+    options: ImportFileOptions
+    schema: string
+    table: string
+    createTable?: boolean
+    mode: string
+    columns: { name: string; fileColumn: number; type?: string }[]
+  },
+  { signal, onProgress }: { signal: AbortSignal; onProgress: (rows: number) => void },
+): Promise<{ rows: number }> {
+  for await (const response of queryClient.importFromFile(request, { signal })) {
+    if (response.done) return { rows: Number(response.rows) }
+    onProgress(Number(response.rows))
+  }
+  throw new Error('The import ended before it finished')
+}
+
 // Cancel a running query
 export function useCancelQuery() {
   return useMutation({

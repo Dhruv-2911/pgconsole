@@ -6,7 +6,7 @@ import postgres from 'postgres'
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'vitest'
 import { Code, ConnectError, type HandlerContext } from '@connectrpc/connect'
 import type { PartialMessage } from '@bufbuild/protobuf'
-import { GetAuditLogEntriesRequest, ImportFromFileRequest, PreviewImportFileRequest, type ImportFromFileResponse } from '../src/gen/query_pb'
+import { GetAuditLogEntriesRequest, GetColumnsRequest, ImportFromFileRequest, PreviewImportFileRequest, type ImportFromFileResponse } from '../src/gen/query_pb'
 // server/connect.ts registers the services as it loads, and query-service imports it: load it first.
 import '../server/connect'
 import { queryServiceHandlers } from '../server/services/query-service'
@@ -541,6 +541,14 @@ describe('ImportFromFile', () => {
     expect((await rpcFailure(rpcImport({ ...ORDERS, fileToken: token, options: { format: 'xml' } }))).code).toBe(Code.InvalidArgument)
     expect((await rpcFailure(rpcImport({ ...ORDERS, fileToken: token, mode: 'merge' }))).code).toBe(Code.InvalidArgument)
     expect(registry.peek(token)).toBeDefined()
+  })
+})
+
+describe('GetColumns, for the import dialog', () => {
+  it('says which columns are generated, so the dialog leaves them out', async () => {
+    const { columns } = await queryServiceHandlers.getColumns!(
+      new GetColumnsRequest({ connectionId: 'pg', schema: 'public', table: 'imp_ident' }), context(new AbortController().signal))
+    expect(columns?.map((c) => [c.name, c.isPrimaryKey, c.isGenerated])).toEqual([['id', true, false], ['label', false, false], ['shout', false, true]])
   })
 })
 

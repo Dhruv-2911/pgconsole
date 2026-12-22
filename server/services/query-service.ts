@@ -442,7 +442,8 @@ export const queryServiceHandlers: ServiceImpl<typeof QueryService> = {
             false
           ) as is_primary_key,
           pg_catalog.pg_get_expr(d.adbin, d.adrelid) as default_value,
-          col_description(c.oid, a.attnum) as comment
+          col_description(c.oid, a.attnum) as comment,
+          a.attgenerated <> '' as is_generated
         FROM pg_catalog.pg_attribute a
         JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
         JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
@@ -461,6 +462,7 @@ export const queryServiceHandlers: ServiceImpl<typeof QueryService> = {
         is_primary_key: boolean;
         default_value: string | null;
         comment: string | null;
+        is_generated: boolean;
       }) => ({
         name: r.column_name,
         type: r.data_type,
@@ -468,6 +470,7 @@ export const queryServiceHandlers: ServiceImpl<typeof QueryService> = {
         isPrimaryKey: r.is_primary_key,
         defaultValue: r.default_value ?? '',
         comment: r.comment ?? '',
+        isGenerated: r.is_generated,
       }));
     }, user?.email);
 
