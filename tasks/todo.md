@@ -295,10 +295,10 @@ script against the packaged app and the scratch Postgres cluster
 - After a completed import, the object tree lists the new table.
 
 **Acceptance criteria:**
-- [ ] The menu item shows only in the desktop app with `write` and `ddl`
-- [ ] A UI check in the packaged app: a CSV into a new table with the guessed types, one
+- [x] The menu item shows only in the desktop app with `write` and `ddl` (canImportNewTable in ObjectSidebar.tsx: window.pgconsoleDesktop, hasWrite, hasDdl and a selected schema; the server also checks write + ddl for create_table)
+- [x] A UI check in the packaged app: a CSV into a new table with the guessed types, one
       type changed and one column left out; the table appears in the tree with those
-      columns; a failing import leaves no table
+      columns; a failing import leaves no table (ui-check8.mjs 5/5 in release/linux-unpacked: proposed name and types bigint, numeric, date, text, text; empty and duplicate names refused; numeric(10,2) with column 5 left out created orders_2026, which the tree lists, with the columns id bigint, amount numeric(10,2), placed date, note text in the catalog (the tree lists tables, not their columns); a failing import left no table and said to choose text)
 
 **Verification:** `pnpm build`; `npx tsc -b`; lint on the touched files; the UI check
 script

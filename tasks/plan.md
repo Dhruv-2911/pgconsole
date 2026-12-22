@@ -81,7 +81,7 @@ branch as 1fc6dbb) is your call after the review and is not a task here.
 
 ### Phase 3: The UI
 - [x] Task 7: Import into an existing table: Import…, the dialog, the notices
-- [ ] Task 8: Import into a new table: Import into New Table…, names and types
+- [x] Task 8: Import into a new table: Import into New Table…, names and types
 - [ ] Task 9: Smoke checks in the packaged app, LibreOffice's `.xlsx` in the Linux job, docs; dry runs
 
 ### Checkpoint C: Complete

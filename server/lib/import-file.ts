@@ -196,8 +196,9 @@ const parameters = (load: Load[], rows: ImportRow[]) => load.map((c) => rows.map
 
 // A batch failed: its rows are tried one by one to find the first that fails, and that row's
 // values one by one to find the column. Rows tried before it stay, as they would have in
-// order; the transaction is rolled back anyway.
-async function findBadRow(tx: postgres.TransactionSql, sql: string, load: Load[], batch: ImportRow[], batchError: postgres.PostgresError): Promise<Error> {
+// order; the transaction is rolled back anyway. A new table's types were guessed (or typed),
+// so its message suggests text for the column.
+async function findBadRow(tx: postgres.TransactionSql, sql: string, load: Load[], batch: ImportRow[], batchError: postgres.PostgresError, newTable: boolean): Promise<Error> {
   for (const row of batch) {
     try {
       await tx.savepoint((sp) => sp.unsafe(sql, parameters(load, [row])))
@@ -210,7 +211,8 @@ async function findBadRow(tx: postgres.TransactionSql, sql: string, load: Load[]
           await tx.savepoint((sp) => sp.unsafe(`SELECT $1::text::${column.type}`, [value]))
         } catch (castError) {
           if (!(castError instanceof postgres.PostgresError)) return castError as Error
-          return new ImportFileError(`Row ${count(row.row)}, column "${column.name}": ${castError.message}`, row.row, column.name)
+          const hint = newTable ? `. To keep such values, choose the type text for "${column.name}".` : ''
+          return new ImportFileError(`Row ${count(row.row)}, column "${column.name}": ${castError.message}${hint}`, row.row, column.name)
         }
       }
       const column = err.column_name
@@ -282,7 +284,7 @@ export async function importFile(options: ImportFileOptions): Promise<{ rows: nu
           await tx.savepoint((sp) => sp.unsafe(sql, parameters(load, batch)))
         } catch (err) {
           if (signal.aborted || !(err instanceof postgres.PostgresError)) throw err
-          throw await findBadRow(tx, sql, load, batch, err)
+          throw await findBadRow(tx, sql, load, batch, err, target.create)
         }
         progress.rows += batch.length
         if (Date.now() - reported >= PROGRESS_INTERVAL_MS) {

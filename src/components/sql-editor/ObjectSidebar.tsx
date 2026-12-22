@@ -10,7 +10,7 @@ import { Tooltip, TooltipTrigger, TooltipContent } from '../ui/tooltip'
 import { useMaterializedViews, useFunctions, useProcedures, useRefreshSchemaCache, invalidateSchemaQueries, connectionKeys } from '../../hooks/useQuery'
 import { useConnectionPermissions } from '../../hooks/usePermissions'
 import { ExportFileDialog } from './ExportFileDialog'
-import { ImportFileDialog } from './ImportFileDialog'
+import { ImportFileDialog, type ImportTarget } from './ImportFileDialog'
 import type { SelectedObject } from './SQLEditorLayout'
 
 interface ObjectSidebarProps {
@@ -56,11 +56,12 @@ export function ObjectSidebar({
   const [searchQuery, setSearchQuery] = useState('')
   // Exporting a table to a file: the desktop app only, with the export permission
   const [exportTable, setExportTable] = useState<{ schema: string; table: string } | null>(null)
-  // Importing a file into a table: the desktop app only, with the write permission
-  const [importTable, setImportTable] = useState<{ schema: string; table: string } | null>(null)
-  const { hasExport, hasWrite } = useConnectionPermissions(connectionId)
+  // Importing a file: the desktop app only, with the write permission (and ddl for a new table)
+  const [importTarget, setImportTarget] = useState<ImportTarget | null>(null)
+  const { hasExport, hasWrite, hasDdl } = useConnectionPermissions(connectionId)
   const canExportToFile = !!window.pgconsoleDesktop && hasExport
   const canImportFromFile = !!window.pgconsoleDesktop && hasWrite
+  const canImportNewTable = canImportFromFile && hasDdl && !!selectedSchema
   const queryClient = useQueryClient()
   const navigate = useNavigate()
 
@@ -173,7 +174,8 @@ export function ObjectSidebar({
           onViewSchema={onViewSchema}
           onGenerateSQL={onGenerateSQL}
           onExport={canExportToFile ? (schema, table) => setExportTable({ schema, table }) : undefined}
-          onImport={canImportFromFile ? (schema, table) => setImportTable({ schema, table }) : undefined}
+          onImport={canImportFromFile ? (schema, table) => setImportTarget({ kind: 'table', schema, table }) : undefined}
+          onImportNew={canImportNewTable ? (schema) => setImportTarget({ kind: 'new', schema }) : undefined}
           schema={selectedSchema || ''}
           connectionId={connectionId}
         />
@@ -185,11 +187,11 @@ export function ObjectSidebar({
           onClose={() => setExportTable(null)}
         />
       )}
-      {importTable && (
+      {importTarget && (
         <ImportFileDialog
           connectionId={connectionId}
-          target={importTable}
-          onClose={() => setImportTable(null)}
+          target={importTarget}
+          onClose={() => setImportTarget(null)}
         />
       )}
       <div className="flex items-center justify-between border-t border-gray-200 px-2 py-1.5">

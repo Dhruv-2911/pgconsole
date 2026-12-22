@@ -6,6 +6,7 @@ import { Dialog, DialogPopup, DialogHeader, DialogTitle, DialogDescription, Dial
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '@/components/ui/table'
@@ -13,8 +14,10 @@ import { toastManager } from '@/components/ui/toast'
 import { importFromFile, invalidateSchemaQueries, useColumns, useImportPreview, type ImportFileOptions } from '@/hooks/useQuery'
 
 // Desktop app only (SPEC-data-import.md): choose a file in the Open dialog, check how it reads
-// and which file column goes to each table column, then the backend loads it in one
-// transaction while a notice shows the progress.
+// and which file column goes to each table column (or, for a new table, each column's name
+// and type), then the backend loads it in one transaction while a notice shows the progress.
+
+export type ImportTarget = { kind: 'table'; schema: string; table: string } | { kind: 'new'; schema: string }
 
 const FORMATS = [
   { value: 'csv', label: 'CSV' },
@@ -44,10 +47,37 @@ const formatOf = (fileName: string) => {
 }
 const delimiterLabel = (value: string) => DELIMITERS.find((d) => d.value === value)?.label ?? value
 const nameKey = (name: string) => name.trim().toLowerCase()
+const withoutExtension = (fileName: string) => fileName.replace(/\.[^.]*$/, '')
+const bytes = (text: string) => new TextEncoder().encode(text).length
+
+interface NewColumn {
+  fileColumn: number
+  include: boolean
+  name: string
+  type: string
+}
+
+// Postgres cuts a name longer than 63 bytes, and two columns can't share one.
+function newTableProblem(table: string, columns: NewColumn[]): string {
+  if (!table) return 'The table needs a name'
+  if (bytes(table) > 63) return 'The table name is longer than 63 bytes'
+  const included = columns.filter((column) => column.include)
+  if (included.length === 0) return 'Choose at least one column'
+  const seen = new Set<string>()
+  for (const column of included) {
+    const name = column.name.trim()
+    if (!name) return `Column ${column.fileColumn + 1} needs a name`
+    if (bytes(name) > 63) return `The column name "${name}" is longer than 63 bytes`
+    if (seen.has(name)) return `Two columns are named "${name}"`
+    seen.add(name)
+    if (!column.type.trim()) return `Column "${name}" needs a type`
+  }
+  return ''
+}
 
 export function ImportFileDialog({ connectionId, target, onClose }: {
   connectionId: string
-  target: { schema: string; table: string }
+  target: ImportTarget
   onClose: () => void
 }) {
   const queryClient = useQueryClient()
@@ -59,11 +89,14 @@ export function ImportFileDialog({ connectionId, target, onClose }: {
   const [mode, setMode] = useState<ImportMode>('append')
   const [choosing, setChoosing] = useState(false)
   const [chooseError, setChooseError] = useState('')
-  const label = `${target.schema}.${target.table}`
+  const [tableName, setTableName] = useState<string | null>(null)  // null: the file's name
+  const existing = target.kind === 'table' ? target : undefined
+  const newName = (tableName ?? withoutExtension(file?.fileName ?? '')).trim()
+  const label = `${target.schema}.${existing ? existing.table : newName}`
 
   const options: ImportFileOptions = { format, header, delimiter: format === 'csv' ? delimiter : '', sheet: format === 'xlsx' ? sheet : '' }
   const preview = useImportPreview(connectionId, file?.token, options)
-  const { data: tableColumns } = useColumns(connectionId, target.schema, target.table)
+  const { data: tableColumns } = useColumns(connectionId, target.schema, existing?.table ?? '')
   const columns = (tableColumns ?? []).filter((column) => !column.isGenerated)
   const fileColumns = preview.data?.columns ?? []
 
@@ -87,6 +120,23 @@ export function ImportFileDialog({ connectionId, target, onClose }: {
   const matched = columns.filter((column) => matchOf(column.name) !== DEFAULT)
   const previewError = preview.error ? ConnectError.from(preview.error).rawMessage : ''
 
+  // A new table: each file column with its name and guessed type, both changeable, and a box
+  // to leave it out. Changes hold until the file's columns change.
+  const [edits, setEdits] = useState<{ key: string; values: Record<number, Partial<NewColumn>> }>({ key: '', values: {} })
+  const newColumns: NewColumn[] = fileColumns.map((column, i) => ({
+    fileColumn: i,
+    include: true,
+    name: column.name.trim(),
+    type: column.type,
+    ...(edits.key === fileColumnsKey ? edits.values[i] : undefined),
+  }))
+  const editColumn = (i: number, change: Partial<NewColumn>) =>
+    setEdits((current) => {
+      const values = current.key === fileColumnsKey ? current.values : {}
+      return { key: fileColumnsKey, values: { ...values, [i]: { ...values[i], ...change } } }
+    })
+  const problem = existing ? '' : newTableProblem(newName, newColumns)
+
   const handleChoose = async () => {
     setChooseError('')
     setChoosing(true)
@@ -97,6 +147,7 @@ export function ImportFileDialog({ connectionId, target, onClose }: {
       setFormat(formatOf(picked.fileName))
       setDelimiter('')
       setSheet('')
+      setTableName(null)
     } catch (err) {
       setChooseError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -108,15 +159,28 @@ export function ImportFileDialog({ connectionId, target, onClose }: {
     if (!file) return
     onClose()
     void runFileImport({
-      request: {
-        connectionId,
-        fileToken: file.token,
-        options,
-        schema: target.schema,
-        table: target.table,
-        mode: chosenMode,
-        columns: matched.map((column) => ({ name: column.name, fileColumn: Number(matchOf(column.name)) })),
-      },
+      request: existing
+        ? {
+          connectionId,
+          fileToken: file.token,
+          options,
+          schema: target.schema,
+          table: existing.table,
+          mode: chosenMode,
+          columns: matched.map((column) => ({ name: column.name, fileColumn: Number(matchOf(column.name)) })),
+        }
+        : {
+          connectionId,
+          fileToken: file.token,
+          options,
+          schema: target.schema,
+          table: newName,
+          createTable: true,
+          mode: 'append',
+          columns: newColumns
+            .filter((column) => column.include)
+            .map((column) => ({ name: column.name.trim(), fileColumn: column.fileColumn, type: column.type.trim() })),
+        },
       label,
       fileName: file.fileName,
       onImported: () => invalidateSchemaQueries(queryClient, connectionId),
@@ -134,7 +198,7 @@ export function ImportFileDialog({ connectionId, target, onClose }: {
           }}
         >
           <DialogHeader>
-            <DialogTitle>Import into {label}</DialogTitle>
+            <DialogTitle>{existing ? `Import into ${label}` : `Import into a new table in ${target.schema}`}</DialogTitle>
             <DialogDescription>Loads a CSV, TSV, Excel or JSON file in one transaction: all of it, or nothing.</DialogDescription>
           </DialogHeader>
           <DialogPanel className="space-y-4">
@@ -229,6 +293,43 @@ export function ImportFileDialog({ connectionId, target, onClose }: {
                         </TableBody>
                       </Table>
                     </div>
+                    {!existing ? (
+                      <>
+                        <div className="flex flex-col gap-1.5">
+                          <Label htmlFor="import-table-name">Table name</Label>
+                          <Input id="import-table-name" value={tableName ?? withoutExtension(file.fileName)} onChange={(e) => setTableName(e.target.value)} />
+                        </div>
+                        <div className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
+                          <span />
+                          <span className="text-xs font-medium text-gray-500">Column</span>
+                          <span className="text-xs font-medium text-gray-500">Type</span>
+                          {newColumns.map((column) => (
+                            <div key={column.fileColumn} className="contents">
+                              <Checkbox
+                                checked={column.include}
+                                onCheckedChange={(on) => editColumn(column.fileColumn, { include: on === true })}
+                                aria-label={`Import column ${column.fileColumn + 1}`}
+                              />
+                              <Input
+                                value={column.name}
+                                onChange={(e) => editColumn(column.fileColumn, { name: e.target.value })}
+                                disabled={!column.include}
+                                aria-label={`Name of column ${column.fileColumn + 1}`}
+                              />
+                              <Input
+                                value={column.type}
+                                onChange={(e) => editColumn(column.fileColumn, { type: e.target.value })}
+                                disabled={!column.include}
+                                aria-label={`Type of column ${column.fileColumn + 1}`}
+                                className="font-mono"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                        {problem && <p className="text-sm text-red-600">{problem}</p>}
+                      </>
+                    ) : (
+                    <>
                     <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-4 gap-y-2">
                       <span className="text-xs font-medium text-gray-500">Table column</span>
                       <span className="text-xs font-medium text-gray-500">From the file</span>
@@ -265,6 +366,8 @@ export function ImportFileDialog({ connectionId, target, onClose }: {
                         )
                       })}
                     </RadioGroup>
+                    </>
+                    )}
                   </>
                 )}
               </section>
@@ -274,7 +377,7 @@ export function ImportFileDialog({ connectionId, target, onClose }: {
             <Button type="button" variant="outline" onClick={onClose} disabled={choosing}>
               Cancel
             </Button>
-            <Button type="submit" disabled={choosing || !preview.data || !!previewError || matched.length === 0}>
+            <Button type="submit" disabled={choosing || !preview.data || !!previewError || (existing ? matched.length === 0 : !!problem)}>
               <Upload />
               Import
             </Button>

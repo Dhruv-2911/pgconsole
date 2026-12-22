@@ -255,7 +255,7 @@ describe('importFile into a new table', () => {
   it('leaves no table behind when a value is refused', async () => {
     const csv = await file('nb.csv', 'id\n1\nx\n')
     const err = await failure(runImport(csv, { table: 'imp_new', create: true, columns: [{ name: 'id', fileColumn: 0, type: 'int' }] }))
-    expect(err.message).toBe('Row 3, column "id": invalid input syntax for type integer: "x"')
+    expect(err.message).toBe('Row 3, column "id": invalid input syntax for type integer: "x". To keep such values, choose the type text for "id".')
     expect(await tableExists('public.imp_new')).toBe(false)
   })
 
