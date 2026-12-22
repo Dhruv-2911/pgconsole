@@ -26,17 +26,17 @@ Status: **Approved 2026-12-22.**
   column as `text`, so the grid's output doesn't change.
 
 **Acceptance criteria:**
-- [ ] `tests/export.test.ts` passes unchanged. The grid's CSV, TSV, JSON and Markdown are
-      byte-identical to today's, including an empty result.
-- [ ] New tests cover each format with:
+- [x] `tests/export.test.ts` passes unchanged. The grid's CSV, TSV, JSON and Markdown are
+      byte-identical to today's, including an empty result. Today's output for an empty result and for empty, null and quoted values was captured before the change, and new tests pin it. One deliberate difference: a result with a repeated column name now gives `id` and `id_2` in JSON, where the grid's object used to keep one `id`.
+- [x] New tests cover each format with:
   - NULL, empty text, quotes, newlines, `|` and Unicode;
   - text starting with `=` in a text column, and `-5` in an integer column (no guard);
   - a 30-digit `numeric`, NaN in a float column, `bytea` (`\x00ff`), `json` (nested in
     JSON), arrays, `timestamptz`, booleans;
   - repeated column names.
-- [ ] The SQL writer's output for a table of those values, run into PGlite (the same table
-      created empty), inserts rows whose text equals the source rows'
-- [ ] A writer keeps no rows: `row()` returns that row's bytes only
+- [x] The SQL writer's output for a table of those values, run into PGlite (the same table
+      created empty), inserts rows whose text equals the source rows' (numeric, NaN, ±Infinity, `-1.5e-07`, text with `'` and a newline, `bytea`, `jsonb` with `'`, arrays, `timestamptz`, booleans, NULLs)
+- [x] A writer keeps no rows: `row()` returns that row's bytes only. Checks: vitest 873 across 40 files; `tsc -b` and lint on the touched files pass
 
 **Verification:**
 - `pnpm vitest run tests/export.test.ts tests/export-formats.test.ts`

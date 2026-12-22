@@ -70,7 +70,7 @@ tag) is your call after the review and is not a task here.
 ## Task List
 
 ### Phase 1: Formats
-- [ ] Task 1: Streaming writers for CSV, TSV, JSON, Markdown (unchanged output) and SQL `INSERT`
+- [x] Task 1: Streaming writers for CSV, TSV, JSON, Markdown (unchanged output) and SQL `INSERT`
 - [ ] Task 2: Excel writer on `fflate`, and Excel in the grid's Export menu
 
 ### Checkpoint A: Formats
