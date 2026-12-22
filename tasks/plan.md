@@ -72,12 +72,12 @@ branch as 1fc6dbb) is your call after the review and is not a task here.
 ### Phase 2: The engine
 - [x] Task 4: The import engine (`import-file.ts`), tested against PGlite, with the round trip
 - [x] Task 5: `PreviewImportFile` and `ImportFromFile`, read tokens, `auditImport`
-- [ ] Task 6: The desktop bridge: Open dialog and import tokens
+- [x] Task 6: The desktop bridge: Open dialog and import tokens
 
 ### Checkpoint B: Engine
-- [ ] vitest, `pnpm build`, `pnpm test:api`, `tsc -b`, the strict check, touched-file lint
-- [ ] 1,000,000 rows import from CSV and from Excel (shared strings) with the backend's memory growth under 200 MB (scale test, run locally against a scratch Postgres cluster)
-- [ ] In the packaged app, the RPCs called from the page's console with a token from `chooseImportFile()` preview and import the file; the token then is refused
+- [x] vitest, `pnpm build`, `pnpm test:api`, `tsc -b`, the strict check, touched-file lint (vitest 1065 passed; build, test:api, tsc -b, strict check and lint clean)
+- [x] 1,000,000 rows import from CSV and from Excel (shared strings) with the backend's memory growth under 200 MB (scale test, run locally against a scratch Postgres cluster) (scale test on PG16: CSV 105 MB, Excel 129 MB alone (was 359 MB before zlib + UTF-8 shared strings); JSON measured at ~9x its size, so its limit is now 50 MB (49 MB file: 384 MB))
+- [x] In the packaged app, the RPCs called from the page's console with a token from `chooseImportFile()` preview and import the file; the token then is refused
 
 ### Phase 3: The UI
 - [ ] Task 7: Import into an existing table: Import…, the dialog, the notices

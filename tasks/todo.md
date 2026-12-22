@@ -223,11 +223,11 @@ touched files
 - `desktop/preload.ts`, `src/lib/desktop.ts`: `chooseImportFile()`.
 
 **Acceptance criteria:**
-- [ ] Unit tests: `import-file` messages are parsed and acknowledged as the export's are,
+- [x] Unit tests: `import-file` messages are parsed and acknowledged as the export's are,
       and go to the import registry only
-- [ ] In the packaged app (dialog replaced in the test): `chooseImportFile()` → the
+- [x] In the packaged app (dialog replaced in the test): `chooseImportFile()` → the
       preview and the import work from the page's console; the token is refused after
-      the import; a closed Open dialog gives `null`
+      the import; a closed Open dialog gives `null` (bridge check 6/6 on release/linux-unpacked under xvfb-run against a scratch PG16: closed dialog null; token + name; preview twice (NULL apart from ''); import into a new table streams {rows: 3, done}; token then refused by import (not_found) and preview (404))
 
 **Verification:** `pnpm vitest run tests/desktop-backend.test.ts`; `pnpm desktop:pack`
 and a bridge check script under `xvfb-run`; `npx tsc -b`
@@ -243,7 +243,7 @@ and a bridge check script under `xvfb-run`; `npx tsc -b`
 ---
 
 ## Checkpoint B: Engine
-- [ ] All Checkpoint B items in `plan.md`
+- [x] All Checkpoint B items in `plan.md`
 
 ---
 
