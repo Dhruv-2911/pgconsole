@@ -58,6 +58,7 @@ export const EXPORT_FILE_FORMATS: readonly ExportFormat[] = ['csv', 'tsv', 'json
 
 const BATCH_ROWS = 1000
 const PROGRESS_INTERVAL_MS = 500
+const CANCEL_GRACE_MS = 1000
 
 const quoteIdent = (name: string) => `"${name.replaceAll('"', '""')}"`
 
@@ -108,8 +109,10 @@ export async function exportToFile(options: ExportOptions): Promise<{ rows: numb
     if (chunk.length > 0 && !stream!.write(chunk)) await once(stream!, 'drain')
   }
 
-  // Cancel ends the connection, so a query still working on its first batch stops too.
-  const cancel = () => void client.end({ timeout: 0 })
+  // Cancel stops the export at its next batch, inside the transaction, so it rolls back. A
+  // query still working on its first batch gets a second, then its connection is ended.
+  let endTimer: ReturnType<typeof setTimeout> | undefined
+  const cancel = () => { endTimer = setTimeout(() => void client.end({ timeout: 0 }), CANCEL_GRACE_MS) }
   signal.addEventListener('abort', cancel, { once: true })
 
   try {
@@ -165,6 +168,7 @@ export async function exportToFile(options: ExportOptions): Promise<{ rows: numb
     await rm(partPath, { force: true })
     throw signal.aborted ? new ExportCancelledError() : err
   } finally {
+    clearTimeout(endTimer)
     signal.removeEventListener('abort', cancel)
     await client.end({ timeout: 0 })
   }

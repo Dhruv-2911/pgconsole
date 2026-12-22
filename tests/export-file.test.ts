@@ -315,6 +315,8 @@ describe('ExportToFile: cancel', () => {
     expect(sawPart).toBe(true)
     expect(await readdir(tmp)).toEqual(['big.csv'])
     expect(await readFile(filePath, 'utf8')).toBe('the old export')
+    // The read-only transaction was rolled back, not left open (PGlite shares one session).
+    await withDb((db) => db.unsafe('CREATE TABLE after_cancel (x int); DROP TABLE after_cancel'))
   }, 60_000)
 })
 
