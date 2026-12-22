@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ConnectError, Code } from '@connectrpc/connect'
 import { useQueryClient } from '@tanstack/react-query'
-import { FileUp, KeyRound, Upload } from 'lucide-react'
+import { AlertCircle, FileUp, KeyRound, Upload } from 'lucide-react'
 import { Dialog, DialogPopup, DialogHeader, DialogTitle, DialogDescription, DialogPanel, DialogFooter } from '@/components/ui/dialog'
+import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -48,6 +49,11 @@ const formatOf = (fileName: string) => {
 const delimiterLabel = (value: string) => DELIMITERS.find((d) => d.value === value)?.label ?? value
 const nameKey = (name: string) => name.trim().toLowerCase()
 const withoutExtension = (fileName: string) => fileName.replace(/\.[^.]*$/, '')
+
+// The error notice of the last import that failed, while it shows. Notices sit above
+// dialogs, where this one would cover the next import dialog's Import button, so that
+// dialog closes it and shows its message instead.
+let failedImport: { toastId: string; title: string; description: string } | undefined
 const bytes = (text: string) => new TextEncoder().encode(text).length
 
 interface NewColumn {
@@ -81,6 +87,10 @@ export function ImportFileDialog({ connectionId, target, onClose }: {
   onClose: () => void
 }) {
   const queryClient = useQueryClient()
+  const [earlierFailure] = useState(() => failedImport)
+  useEffect(() => {
+    if (earlierFailure) toastManager.close(earlierFailure.toastId)
+  }, [earlierFailure])
   const [file, setFile] = useState<{ token: string; fileName: string } | null>(null)
   const [format, setFormat] = useState('csv')
   const [header, setHeader] = useState(true)
@@ -202,6 +212,13 @@ export function ImportFileDialog({ connectionId, target, onClose }: {
             <DialogDescription>Loads a CSV, TSV, Excel or JSON file in one transaction: all of it, or nothing.</DialogDescription>
           </DialogHeader>
           <DialogPanel className="space-y-4">
+            {earlierFailure && (
+              <Alert variant="error">
+                <AlertCircle />
+                <AlertTitle>{earlierFailure.title}</AlertTitle>
+                <AlertDescription>{earlierFailure.description}</AlertDescription>
+              </Alert>
+            )}
             <section className="space-y-3">
               <h3 className="text-sm font-medium">1. File</h3>
               <div className="flex items-center gap-2">
@@ -391,7 +408,7 @@ export function ImportFileDialog({ connectionId, target, onClose }: {
 const rowsText = (rows: number) => `${rows.toLocaleString('en-US')} row${rows === 1 ? '' : 's'}`
 
 // One notice, updated in place: progress with Cancel, then the result. An error stays until
-// it is dismissed.
+// it is dismissed, or until the next import dialog takes it (see failedImport).
 async function runFileImport({ request, label, fileName, onImported }: {
   request: Parameters<typeof importFromFile>[0]
   label: string
@@ -421,9 +438,22 @@ async function runFileImport({ request, label, fileName, onImported }: {
     })
   } catch (err) {
     const cancelled = controller.signal.aborted || ConnectError.from(err).code === Code.Canceled
-    toastManager.update(toastId, cancelled
-      ? { type: 'info', title: `Import into ${label} cancelled`, description: 'Nothing was changed', timeout: 5_000, actionProps: undefined }
-      : { type: 'error', title: `Couldn't import into ${label}`, description: ConnectError.from(err).rawMessage, timeout: 0, actionProps: undefined })
+    if (cancelled) {
+      toastManager.update(toastId, { type: 'info', title: `Import into ${label} cancelled`, description: 'Nothing was changed', timeout: 5_000, actionProps: undefined })
+      return
+    }
+    const failure = { toastId, title: `Couldn't import into ${label}`, description: ConnectError.from(err).rawMessage }
+    failedImport = failure
+    toastManager.update(toastId, {
+      type: 'error',
+      title: failure.title,
+      description: failure.description,
+      timeout: 0,
+      actionProps: undefined,
+      onClose: () => {
+        if (failedImport === failure) failedImport = undefined
+      },
+    })
   }
 }
 
