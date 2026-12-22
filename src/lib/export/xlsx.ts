@@ -85,15 +85,28 @@ function isExactNumber(text: string): boolean {
 
 const isNumberCategory = (category: ColumnCategory) => category === 'integer' || category === 'float' || category === 'numeric'
 
+// fflate streams each part with its sizes after the data (general-purpose flag bit 3) and
+// says so in the local header only. Its last chunk is the central directory and the end
+// record: set the same bit there, as the zip format expects; LibreOffice (24.x) refuses a
+// file whose local and central headers disagree.
+function markDataDescriptors(chunk: Uint8Array): Uint8Array {
+  const view = new DataView(chunk.buffer, chunk.byteOffset, chunk.byteLength)
+  for (let at = 0; view.getUint32(at, true) === 0x02014b50;) {
+    chunk[at + 8] |= 8
+    at += 46 + view.getUint16(at + 28, true) + view.getUint16(at + 30, true) + view.getUint16(at + 32, true)
+  }
+  return chunk
+}
+
 export function createXlsxWriter(
   columns: ExportColumn[],
   sheet: string,
   rowLimit = EXCEL_ROW_LIMIT,
 ): ExportWriter & { readonly cellsCut: number } {
   const out: Uint8Array[] = []
-  const zip = new Zip((err, data) => {
+  const zip = new Zip((err, data, final) => {
     if (err) throw err
-    out.push(data)
+    out.push(final ? markDataDescriptors(data) : data)
   })
   const sheetFile = new ZipDeflate('xl/worksheets/sheet1.xml', { level: 6 })
   let rows = 0

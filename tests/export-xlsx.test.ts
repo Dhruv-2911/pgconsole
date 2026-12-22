@@ -57,6 +57,29 @@ describe('the .xlsx package', () => {
       + '</sheetData></worksheet>')
   })
 
+  // LibreOffice (24.x) refuses a zip whose local and central headers disagree, and the
+  // streamed parts' sizes come after their data (general-purpose flag bit 3).
+  it("gives each part's central directory entry the same flags as its local header", () => {
+    const file = run(createWriter('xlsx', [{ name: 'a', category: 'text' }], { schema: 'public', table: 't' }), [['x']])
+    const view = new DataView(file.buffer, file.byteOffset, file.byteLength)
+    const eocd = file.length - 22
+    expect(view.getUint32(eocd, true)).toBe(0x06054b50)
+    const count = view.getUint16(eocd + 10, true)
+    let at = view.getUint32(eocd + 16, true)
+    const flags: Array<[number, number]> = []
+    for (let i = 0; i < count; i++) {
+      expect(view.getUint32(at, true)).toBe(0x02014b50)
+      const local = view.getUint32(at + 42, true)
+      flags.push([view.getUint16(at + 8, true), view.getUint16(local + 6, true)])
+      at += 46 + view.getUint16(at + 28, true) + view.getUint16(at + 30, true) + view.getUint16(at + 32, true)
+    }
+    expect(flags).toHaveLength(5)
+    for (const [central, local] of flags) {
+      expect(local & 8).toBe(8)
+      expect(central).toBe(local)
+    }
+  })
+
   it('names the sheet "query" for a query export', () => {
     const file = parts(run(createWriter('xlsx', [{ name: 'a', category: 'text' }]), []))
     expect(file['xl/workbook.xml']).toContain('<sheet name="query" sheetId="1" r:id="rId1"/>')
