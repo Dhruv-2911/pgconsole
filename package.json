@@ -2,7 +2,7 @@
   "name": "@pgplex/pgconsole",
   "productName": "pgconsole",
   "description": "Postgres Editor with Guardrails",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "type": "module",
   "main": "dist/desktop/main.cjs",
   "bin": {
