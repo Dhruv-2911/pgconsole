@@ -25,15 +25,15 @@ Status: **Approved 2026-12-22.**
     followed by optional spaces and `=`, `+`, `-`, `@`, tab or CR is dropped.
 
 **Acceptance criteria:**
-- [ ] Tests cover quotes, `""` inside quotes, empty fields and `""`, line breaks in
+- [x] Tests cover quotes, `""` inside quotes, empty fields and `""`, line breaks in
       quotes, CRLF/LF/CR, a BOM, invalid UTF-8 (refused with the message), delimiter
       detection for each candidate, a given delimiter, ragged records (refused with the
-      line), and the guard (removed only when what follows would be guarded)
-- [ ] Input fed one byte at a time parses the same as whole (chunk boundaries inside
+      line), and the guard (removed only when what follows would be guarded) (37 tests in tests/import-csv.test.ts)
+- [x] Input fed one byte at a time parses the same as whole (chunk boundaries inside
       quotes, CRLF and multi-byte characters)
-- [ ] The CSV and TSV that `createWriter` makes with the file-export options
+- [x] The CSV and TSV that `createWriter` makes with the file-export options
       (`quoteEmptyText`) for a set of tricky values (NULL, empty text, quotes, newlines,
-      `=`/`+`/`-` text, Unicode, a 30-digit `numeric`) read back to the same values
+      `=`/`+`/`-` text, Unicode, a 30-digit `numeric`) read back to the same values (12 rows of tricky values, header `=label` included; tsc -b, the strict check and lint on the touched files pass)
 
 **Verification:** `pnpm vitest run tests/import-csv.test.ts`; `npx tsc -b`; lint on the
 touched files
