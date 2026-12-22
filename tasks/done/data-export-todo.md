@@ -1,6 +1,6 @@
 # Tasks: data-export
 
-Plan: [plan.md](plan.md). Spec: [SPEC-data-export.md](../SPEC-data-export.md).
+Plan: [data-export-plan.md](data-export-plan.md). Spec: [SPEC-data-export.md](../../SPEC-data-export.md).
 Status: **Approved 2026-12-22.**
 
 ---

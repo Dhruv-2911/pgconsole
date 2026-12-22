@@ -1,9 +1,9 @@
 # Implementation Plan: data-export
 
-Active module: `data-export` ([SPEC-data-export.md](../SPEC-data-export.md), approved
-2026-12-22). Index: [CAPABILITY-MAP.md](../CAPABILITY-MAP.md). Previous module:
-[done/release-autoupdate-plan.md](done/release-autoupdate-plan.md).
-Detailed tasks: [todo.md](todo.md). Archive both files to `tasks/done/` when the module is done.
+Active module: `data-export` ([SPEC-data-export.md](../../SPEC-data-export.md), approved
+2026-12-22). Index: [CAPABILITY-MAP.md](../../CAPABILITY-MAP.md). Previous module:
+[done/release-autoupdate-plan.md](release-autoupdate-plan.md).
+Detailed tasks: [data-export-todo.md](data-export-todo.md). Archive both files to `tasks/done/` when the module is done.
 
 Status: **Approved 2026-12-22.** One commit per task on
 `feat/desktop-settings`. Pushes are CI dry runs. Shipping it in a release (a `v0.4.0`
@@ -94,7 +94,7 @@ tag) is your call after the review and is not a task here.
 ### Checkpoint C: Complete
 - [x] A dry run is green on both systems with the new smoke checks and the LibreOffice check (run 50989093771; after decision 8, run 50993564626)
 - [x] All 8 spec success criteria checked, with evidence; `CAPABILITY-MAP.md` and `.claude/CLAUDE.md` updated; branch pushed (criterion 1's NULL and empty text in CSV settled at the review: decision 8)
-- [x] **Human review** (approved 2026-12-22; shipped in `v0.4.0`)
+- [x] **Human review** (approved 2026-12-22; shipped in `v0.4.0`: tag run 51006563265 green, smoke 23/23 and update 7/7 on both systems, `check-deb.sh` on all three images; the draft's packages match their SHA-256 files and `latest.yml` / `latest-linux.yml` their SHA-512s and sizes)
 
 ## Parallelization
 
