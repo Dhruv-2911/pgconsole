@@ -231,6 +231,23 @@ jobs:
       - name: Smoke test the installed app
         run: xvfb-run -a -s "-screen 0 1920x1080x24" node tests/desktop-smoke/smoke.mjs --exe /opt/pgconsole/pgconsole --out smoke
 
+      # A second program opens the smoke test's Excel export: LibreOffice converts it to CSV,
+      # and its header and row count match the app's own CSV export of the same table.
+      - name: LibreOffice reads the Excel export
+        run: |
+          sudo apt-get install -y -qq --no-install-recommends libreoffice-calc-nogui
+          xlsx=$(ls smoke/public_export_check_*.xlsx)
+          csv=$(ls smoke/public_export_check_*.csv)
+          mkdir -p smoke/libreoffice
+          soffice --headless --convert-to 'csv:Text - txt - csv (StarCalc):44,34,76,1' --outdir smoke/libreoffice "$xlsx"
+          python3 - "$csv" "smoke/libreoffice/$(basename "${xlsx%.xlsx}").csv" <<'EOF'
+          import csv, sys
+          ours, theirs = (list(csv.reader(open(name, newline='', encoding='utf-8'))) for name in sys.argv[1:])
+          assert theirs[0] == ours[0], f'LibreOffice header {theirs[0]}, the CSV export {ours[0]}'
+          assert len(theirs) == len(ours), f'LibreOffice read {len(theirs) - 1} rows, the CSV export has {len(ours) - 1}'
+          print(f'LibreOffice read {len(theirs) - 1} rows under {theirs[0]}')
+          EOF
+
       # The updater installs through pkexec, the desktop's password prompt. The runner has
       # neither pkexec (without it the updater would use the runner's password-free sudo) nor
       # anyone to type a password: install pkexec and, on this runner only, let polkit allow

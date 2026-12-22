@@ -7,7 +7,7 @@
 //   node tests/desktop-smoke/smoke.mjs --exe <app> --out <dir> [--pg-database pgc_smoke]
 //     [--pg-host 127.0.0.1] [--pg-port 5432] [--pg-user pgc_user] [--pg-password pgc-user-pw]
 //
-// The database must hold the customers table from seed.sql. The app runs with a fresh
+// The database must hold the customers and export_check tables from seed.sql. The app runs with a fresh
 // temporary data folder, and the AI chat talks to a local stand-in for an
 // OpenAI-compatible endpoint, with a fake key.
 import { _electron as electron } from 'playwright-core'
@@ -275,6 +275,82 @@ await check("the results grid's Export menu writes the rows to Excel", async () 
     expect(sheet.includes(`<t xml:space="preserve">${text}</t>`), `the sheet has no ${text}`)
   }
   return download.filename
+})
+
+// File exports (desktop only). The Save dialog and Show in Folder are replaced in the main
+// process: the dialog answers with its default file name in --out, and Show in Folder is
+// recorded.
+const EXPORT_CSV = [
+  'id,label,amount,data,doc,tags',
+  '1,plain,123456789012345678901234567890,\\x00ff,"{""a"": 1}","{x,y}"',
+  '2,"say ""hi"", then\nleave",,,"[1, ""two""]",{}',
+  "3,'=Grüße 👋,-0.5,\\xdeadbeef,,",
+].join('\r\n')
+const exportsDir = path.resolve(args.out)
+const treeItem = (name) => page.locator('div.group.w-full > span.flex-1').filter({ hasText: new RegExp(`^${name}$`) }).first()
+
+// Picks the format in the export dialog and exports; returns the written file's path.
+async function exportToFile(format, notice) {
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('radio', { name: format }).click()
+  await dialog.getByRole('button', { name: 'Export…' }).click()
+  const text = await page.getByText(notice).first().innerText()
+  return path.join(exportsDir, text.match(notice)[1])
+}
+
+async function exportTable(table, format, notice) {
+  await treeItem(table).click({ button: 'right' })
+  await page.getByRole('button', { name: 'Export…' }).click()
+  return exportToFile(format, notice)
+}
+
+await check('a table exports to CSV from the object tree, and Show in Folder shows the file', async () => {
+  await app.evaluate(({ dialog, shell }, [dir, sep]) => {
+    globalThis.smokeShown = []
+    dialog.showSaveDialog = async (_window, options) => ({ canceled: false, filePath: dir + sep + options.defaultPath.split(/[\\/]/).pop() })
+    shell.showItemInFolder = (file) => globalThis.smokeShown.push(file)
+  }, [exportsDir, path.sep])
+  const file = await exportTable('export_check', 'CSV', /Exported 3 rows to (public_export_check_\d{4}-\d{2}-\d{2}\.csv)/)
+  const csv = await readFile(file, 'utf8')
+  expect(csv === EXPORT_CSV, `the CSV differs: ${JSON.stringify(csv)}`)
+  await page.getByRole('button', { name: 'Show in Folder' }).first().click()
+  await until('Show in Folder', () => app.evaluate(() => globalThis.smokeShown.length > 0), 5000)
+  const shown = await app.evaluate(() => globalThis.smokeShown)
+  expect(shown.length === 1 && shown[0] === file, `Show in Folder showed ${shown.join(', ')}`)
+  return path.basename(file)
+})
+
+await check('the same table exports to Excel', async () => {
+  const file = await exportTable('export_check', 'Excel', /Exported 3 rows to (public_export_check_\d{4}-\d{2}-\d{2}\.xlsx)/)
+  const zip = unzipSync(await readFile(file))
+  expect(strFromU8(zip['xl/workbook.xml']).includes('name="export_check"'), 'the sheet is not named export_check')
+  const sheet = strFromU8(zip['xl/worksheets/sheet1.xml'])
+  for (const text of ['plain', '123456789012345678901234567890', 'say "hi", then\nleave', '=Grüße 👋', '{"a": 1}', '\\x00ff', '{x,y}']) {
+    expect(sheet.includes(`<t xml:space="preserve">${text}</t>`), `the sheet has no ${JSON.stringify(text)}`)
+  }
+  expect(sheet.includes('<v>-0.5</v>'), 'the sheet has no number cell -0.5')
+  return path.basename(file)
+})
+
+await check('Export Query to File… writes a filtered query to JSON', async () => {
+  await page.mouse.move(640, 600)  // off the header's tooltip
+  await runQuery(app, page, 'select id, label, amount from export_check where id >= 2 order by id')
+  await page.getByText('2 rows').first().waitFor()
+  // The menu item appears once the result's SQL has been parsed as one SELECT.
+  await until('Export Query to File…', async () => {
+    await page.getByTitle('Export results').click()
+    await page.getByRole('menuitem').first().waitFor()
+    if (await page.getByRole('menuitem', { name: 'Export Query to File…' }).count()) return true
+    await page.keyboard.press('Escape')
+    await page.getByRole('menuitem').first().waitFor({ state: 'detached' })
+    return false
+  }, 10_000)
+  await page.getByRole('menuitem', { name: 'Export Query to File…' }).click()
+  const file = await exportToFile('JSON', /Exported 2 rows to (query_\d{4}-\d{2}-\d{2}\.json)/)
+  const rows = JSON.parse(await readFile(file, 'utf8'))
+  const expected = [{ id: 2, label: 'say "hi", then\nleave', amount: null }, { id: 3, label: '=Grüße 👋', amount: -0.5 }]
+  expect(JSON.stringify(rows) === JSON.stringify(expected), `the JSON differs: ${JSON.stringify(rows)}`)
+  return path.basename(file)
 })
 
 await check('File → Settings and Ctrl+, open Settings without a reload', async () => {

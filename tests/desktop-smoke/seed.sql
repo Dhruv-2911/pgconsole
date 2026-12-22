@@ -22,3 +22,18 @@ CREATE TABLE orders (
   placed_at timestamptz NOT NULL DEFAULT now()
 );
 INSERT INTO orders (id, customer_id, total) VALUES (1, 1, 120.50), (2, 1, 30.00), (3, 2, 99.99);
+
+-- File exports: the values an export must keep exactly. The Unicode is written as escapes,
+-- so the result doesn't depend on psql's client encoding (Windows).
+CREATE TABLE export_check (
+  id integer PRIMARY KEY,
+  label text,
+  amount numeric,
+  data bytea,
+  doc jsonb,
+  tags text[]
+);
+INSERT INTO export_check VALUES
+  (1, 'plain', 123456789012345678901234567890, '\x00ff', '{"a": 1}', '{x,y}'),
+  (2, E'say "hi", then\nleave', NULL, NULL, '[1, "two"]', '{}'),
+  (3, E'=Gr\u00fc\u00dfe \U0001F44B', -0.5, '\xdeadbeef', NULL, NULL);
