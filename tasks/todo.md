@@ -72,13 +72,13 @@ Status: **Approved 2026-12-22.**
   number cells. `AuditLog.tsx` uses only `exportToCsv`, so it doesn't change.
 
 **Acceptance criteria:**
-- [ ] For a two-row table, unzipping (with `fflate`) gives the five parts, and each one's
+- [x] For a two-row table, unzipping (with `fflate`) gives the five parts, and each one's
       XML equals the expected text
-- [ ] Numbers, long numbers (text), booleans, NULL, text with `<&"` and control characters,
-      over-long text (cut and counted) and sheet names follow the rules
-- [ ] With the limit lowered to 3, the fourth data row throws `ExcelRowLimitError`
-- [ ] The grid's Export menu has Excel, and in the dev app it downloads
-      `export-<timestamp>.xlsx` holding the result's rows
+- [x] Numbers, long numbers (text), booleans, NULL, text with `<&"` and control characters,
+      over-long text (cut and counted) and sheet names follow the rules (also: `_xHHHH_` kept as typed, an emoji never split at the cut, columns past Z, the name History)
+- [x] With the limit lowered to 3, the fourth data row throws `ExcelRowLimitError`
+- [x] The grid's Export menu has Excel, and in the dev app it downloads
+      `export-<timestamp>.xlsx` holding the result's rows. Checked in the packaged app instead of the dev app, as a new smoke check (moved here from Task 7): "the results grid's Export menu writes the rows to Excel" passes, and the smoke test passes 20 of 20 against a local PGlite stand-in (`pglite-smoke-db.mjs` in the scratchpad). Python's `zipfile` and XML parser accept every part, and `openpyxl` opens the file and reads `query` with the three rows. `QueryResults.tsx` needed no change: its menu lists `EXPORT_FORMATS`. Checks: vitest 884; `pnpm build`, `tsc -b` and lint pass
 
 **Verification:**
 - `pnpm vitest run tests/export-xlsx.test.ts tests/export.test.ts`

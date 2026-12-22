@@ -1,18 +1,24 @@
 import Papa from 'papaparse'
 import type { ColumnCategory, ExportColumn, ExportWriter } from './types'
+import { createXlsxWriter } from './xlsx'
 
-export type ExportFormat = 'csv' | 'tsv' | 'json' | 'markdown' | 'sql'
+export type ExportFormat = 'csv' | 'tsv' | 'json' | 'markdown' | 'sql' | 'xlsx'
 
-// The table an SQL export inserts into.
+// The table an SQL export inserts into, and an Excel sheet is named after.
 export interface ExportTarget {
   schema: string
   table: string
 }
 
+export interface WriterOptions {
+  // Lowered in tests; Excel's own limit otherwise.
+  excelRowLimit?: number
+}
+
 const encoder = new TextEncoder()
 const bytes = (text: string) => encoder.encode(text)
 
-export function createWriter(format: ExportFormat, columns: ExportColumn[], target?: ExportTarget): ExportWriter {
+export function createWriter(format: ExportFormat, columns: ExportColumn[], target?: ExportTarget, options: WriterOptions = {}): ExportWriter {
   switch (format) {
     case 'csv':
       return delimitedWriter(columns, ',')
@@ -25,6 +31,8 @@ export function createWriter(format: ExportFormat, columns: ExportColumn[], targ
     case 'sql':
       if (!target) throw new Error('An SQL export needs a table to insert into')
       return sqlWriter(columns, target)
+    case 'xlsx':
+      return createXlsxWriter(columns, target?.table ?? 'query', options.excelRowLimit)
   }
 }
 

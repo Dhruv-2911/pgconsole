@@ -16,6 +16,8 @@ export interface ExportWriter {
   begin(): Uint8Array
   row(values: readonly unknown[]): Uint8Array
   end(): Uint8Array
+  // Excel only: how many values were cut to its cell limit.
+  readonly cellsCut?: number
 }
 
 const OID_CATEGORIES = new Map<number, ColumnCategory>([

@@ -71,7 +71,7 @@ tag) is your call after the review and is not a task here.
 
 ### Phase 1: Formats
 - [x] Task 1: Streaming writers for CSV, TSV, JSON, Markdown (unchanged output) and SQL `INSERT`
-- [ ] Task 2: Excel writer on `fflate`, and Excel in the grid's Export menu
+- [x] Task 2: Excel writer on `fflate`, and Excel in the grid's Export menu
 
 ### Checkpoint A: Formats
 - [ ] vitest (the existing `tests/export.test.ts` unchanged and passing), `pnpm build`, `tsc -b`, touched-file lint

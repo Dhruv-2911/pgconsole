@@ -11,6 +11,7 @@
 // temporary data folder, and the AI chat talks to a local stand-in for an
 // OpenAI-compatible endpoint, with a fake key.
 import { _electron as electron } from 'playwright-core'
+import { strFromU8, unzipSync } from 'fflate'
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { copyFile, mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
@@ -252,6 +253,28 @@ await check(`a query on ${args['pg-database']} runs with Ctrl+Enter`, async () =
   await page.getByText('3 rows').first().waitFor()
   expect(/Asha[\s\S]*Ben[\s\S]*Chen/.test(await page.locator('body').innerText()), 'Asha, Ben and Chen not shown')
   await screenshot(page, '2-query')
+})
+
+await check("the results grid's Export menu writes the rows to Excel", async () => {
+  const file = path.join(args.out, 'grid-export.xlsx')
+  await app.evaluate(({ session }, file) => {
+    globalThis.smokeDownload = undefined
+    session.defaultSession.once('will-download', (_event, item) => {
+      item.setSavePath(file)
+      item.once('done', (_e, state) => { globalThis.smokeDownload = { state, filename: item.getFilename() } })
+    })
+  }, file)
+  await page.getByTitle('Export results').click()
+  await page.getByRole('menuitem', { name: 'Excel' }).click()
+  await until('the Excel file', () => app.evaluate(() => globalThis.smokeDownload))
+  const download = await app.evaluate(() => globalThis.smokeDownload)
+  expect(download.state === 'completed', `the download ended ${download.state}`)
+  expect(/^export-\d{8}-\d{6}\.xlsx$/.test(download.filename), `file name ${download.filename}`)
+  const sheet = strFromU8(unzipSync(await readFile(file))['xl/worksheets/sheet1.xml'])
+  for (const text of ['name', 'country', 'Asha', 'Ben', 'Chen', 'IN']) {
+    expect(sheet.includes(`<t xml:space="preserve">${text}</t>`), `the sheet has no ${text}`)
+  }
+  return download.filename
 })
 
 await check('File → Settings and Ctrl+, open Settings without a reload', async () => {
