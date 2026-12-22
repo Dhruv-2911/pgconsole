@@ -56,3 +56,21 @@ export function updatePrompt(update: { current: string; next: string; sizeBytes?
     buttons: ['Install', 'Remind me later'],
   }
 }
+
+// A password request that fails this fast wasn't cancelled by a person: the desktop couldn't
+// show the prompt. GNOME on Xorg dismisses it when another program holds the keyboard and
+// mouse at that moment, an open menu say.
+const PROMPT_NOT_SHOWN_MS = 1_000
+
+// What the "wasn't updated" message says, and its buttons. On Linux, Try Again asks for the
+// password once more with the package already downloaded.
+export function installFailure(failure: { platform: string; elapsedMs: number; error: string }) {
+  if (failure.platform !== 'linux') return { reason: `Installing failed: ${failure.error}`, buttons: ['OK'] }
+  return {
+    reason:
+      failure.elapsedMs < PROMPT_NOT_SHOWN_MS
+        ? "The password prompt couldn't be shown. Close any open menus, then click Try Again."
+        : 'The password prompt was cancelled, or installing failed.',
+    buttons: ['Try Again', 'Later'],
+  }
+}

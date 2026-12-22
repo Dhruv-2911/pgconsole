@@ -25,7 +25,7 @@ version, with servers, settings and editor tabs kept.
 3. **Install** on Ubuntu or Debian: the update downloads, then the system asks for my
    password; pgconsole installs the new `.deb` and reopens as the new version. If I cancel
    the password prompt, nothing is installed, the current version keeps running, and a
-   message says the update wasn't installed.
+   message says the update wasn't installed, with **Try Again** (decision 9).
 4. **Remind me later**: pgconsole doesn't ask again at startups during the next 7 days.
 5. **Help → Check for Updates…** checks right away, whatever the reminder, and says
    "pgconsole 0.3.0 is the latest version" when there is nothing newer.
@@ -186,6 +186,13 @@ build/release-notes.md           "0.3.0 is the last version you install by hand"
 6. **A native message box** for the prompt.
 7. **Unsigned updates for now;** code signing later.
 8. **`electron-updater`** is approved as a new dependency.
+9. **Try Again on Linux** (2026-12-22, after the first update on your desktop): GNOME on
+   Xorg dismissed the password request without showing a prompt (`polkitAuthenticationAgent:
+   Failed to show modal dialog`, which happens when another program holds the keyboard and
+   mouse). When the request fails in under a second, the message says the prompt couldn't be
+   shown and to close any open menus; otherwise it says the prompt was cancelled or
+   installing failed. Both offer **Try Again**, which asks for the password again with the
+   package already downloaded, and **Later**. Ships with `data-import`.
 
 ## Open Questions
 

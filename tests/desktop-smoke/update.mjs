@@ -258,7 +258,9 @@ await check('after Remind me later, a relaunch neither asks nor checks', async (
 })
 
 await check('Help → Check for Updates… offers it again, and Install downloads it', async () => {
-  await app.evaluate(() => { globalThis.smokeAnswers.push('Install') })
+  // Without --install the stand-ins fail at once: the first "wasn't updated" gets Try Again.
+  const answers = args.install ? ['Install'] : ['Install', 'Try Again', 'Later']
+  await app.evaluate((_, answers) => { globalThis.smokeAnswers.push(...answers) }, answers)
   await clickMenu(app, 'Help', 'Check for Updates…')
   await until('the update prompt', async () => (await boxes(app)).length > 0)
   expect((await boxes(app))[0].message === `pgconsole ${nextVersion} is available`, `the prompt says "${(await boxes(app))[0].message}"`)
@@ -266,14 +268,18 @@ await check('Help → Check for Updates… offers it again, and Install download
 })
 
 if (!args.install) {
-  await check('a cancelled password prompt installs nothing, says so, and keeps the app running', async () => {
-    await until('the message', async () => (await boxes(app)).length > 1, 120_000)
-    const message = (await boxes(app))[1]
-    expect(/wasn't updated/.test(message.message), `the message says "${message.message}"`)
+  await check("a password prompt that fails at once installs nothing, says it couldn't be shown, and Try Again asks again", async () => {
+    await until('the second message', async () => (await boxes(app)).length > 2, 120_000)
+    const [, first, second] = await boxes(app)
+    for (const message of [first, second]) {
+      expect(/wasn't updated/.test(message.message), `the message says "${message.message}"`)
+      expect(/The password prompt couldn't be shown\. Close any open menus, then click Try Again\./.test(message.detail), `the detail says "${message.detail}"`)
+      expect(message.buttons.join() === 'Try Again,Later', `buttons: ${message.buttons.join(', ')}`)
+    }
     const calls = (await readFile(path.join(standIns, 'calls.log'), 'utf8')).trim().split('\n')
-    expect(calls.length === 1, `asked for the password ${calls.length} times: ${calls.join(' | ')}`)
+    expect(calls.length === 2, `asked for the password ${calls.length} times: ${calls.join(' | ')}`)
     expect((await app.evaluate(({ app }) => app.getVersion())) === currentVersion, 'the version changed')
-    return `${message.message}; ${calls[0].split(' ')[0]}`
+    return `${first.message}; ${calls.map((c) => c.split(' ')[0]).join(', ')}`
   })
 } else {
   let old = new Set()

@@ -5,6 +5,7 @@ import path from 'path'
 import { openLog } from './backend'
 import {
   canSelfUpdate,
+  installFailure,
   loadUpdateState,
   remindLater,
   saveUpdateState,
@@ -141,36 +142,40 @@ export async function createUpdater({ dataDir, logsDir, window }: UpdaterOptions
     } finally {
       window()?.setProgressBar(-1)
     }
-    note(`installing ${info.version}`)
     // A failed install (a cancelled password prompt, say) comes as an 'error' event while
     // quitAndInstall runs, and pgconsole keeps running. Otherwise it quits and restarts.
-    let failure: unknown
-    const onError = (err: Error) => {
-      failure = err
-    }
-    autoUpdater.on('error', onError)
-    try {
-      autoUpdater.quitAndInstall(true, true)
-    } finally {
-      autoUpdater.off('error', onError)
-    }
-    if (failure) {
-      note('the install failed')
-      await notUpdated(
-        process.platform === 'linux'
-          ? 'The password prompt was cancelled, or installing failed.'
-          : `Installing failed: ${firstLine(failure)}`,
-      )
+    for (;;) {
+      note(`installing ${info.version}`)
+      let failure: unknown
+      const onError = (err: Error) => {
+        failure = err
+      }
+      const started = Date.now()
+      autoUpdater.on('error', onError)
+      try {
+        autoUpdater.quitAndInstall(true, true)
+      } finally {
+        autoUpdater.off('error', onError)
+      }
+      if (!failure) return
+      const elapsedMs = Date.now() - started
+      note(`the install failed after ${elapsedMs} ms`)
+      const { reason, buttons } = installFailure({ platform: process.platform, elapsedMs, error: firstLine(failure) })
+      const { response } = await notUpdated(reason, buttons)
+      if (buttons[response] !== 'Try Again') return
     }
   }
 
-  const notUpdated = (reason: string) =>
+  const notUpdated = (reason: string, buttons = ['OK']) =>
     box({
       type: 'error',
       title: 'pgconsole',
       message: "pgconsole wasn't updated",
       detail: `${reason} It is offered again the next time pgconsole starts. Details are in ${path.join(logsDir, 'updater.log')}.`,
-      buttons: ['OK'],
+      buttons,
+      defaultId: 0,
+      cancelId: buttons.length - 1,
+      noLink: true,
     })
 
   return {

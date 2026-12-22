@@ -5,6 +5,7 @@ import { describe, it, expect } from 'vitest'
 import {
   DEFAULT_UPDATE_STATE,
   canSelfUpdate,
+  installFailure,
   loadUpdateState,
   remindLater,
   saveUpdateState,
@@ -113,5 +114,34 @@ describe('updatePrompt', () => {
     expect(updatePrompt({ current: '0.3.0', next: '0.3.1', platform: 'win32' }).detail).toBe(
       'You have 0.3.0. Install downloads it and restarts pgconsole.',
     )
+  })
+})
+
+describe('installFailure', () => {
+  it('says on Linux that the prompt could not be shown when the password request fails at once', () => {
+    expect(installFailure({ platform: 'linux', elapsedMs: 70, error: 'Command pkexec exited with code 126' })).toEqual({
+      reason: "The password prompt couldn't be shown. Close any open menus, then click Try Again.",
+      buttons: ['Try Again', 'Later'],
+    })
+  })
+
+  it('says on Linux that the prompt was cancelled or installing failed when it took a person\'s time', () => {
+    expect(installFailure({ platform: 'linux', elapsedMs: 4_000, error: 'Command pkexec exited with code 126' })).toEqual({
+      reason: 'The password prompt was cancelled, or installing failed.',
+      buttons: ['Try Again', 'Later'],
+    })
+  })
+
+  it('counts one second as a person\'s time', () => {
+    expect(installFailure({ platform: 'linux', elapsedMs: 1_000, error: 'x' }).reason).toBe(
+      'The password prompt was cancelled, or installing failed.',
+    )
+  })
+
+  it('gives the error on Windows, with OK only', () => {
+    expect(installFailure({ platform: 'win32', elapsedMs: 70, error: 'spawn EACCES' })).toEqual({
+      reason: 'Installing failed: spawn EACCES',
+      buttons: ['OK'],
+    })
   })
 })
