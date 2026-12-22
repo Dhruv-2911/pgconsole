@@ -55,7 +55,7 @@ export function ExportFileDialog({ connectionId, source, onClose }: { connection
             <RadioGroup value={format} onValueChange={(value) => setFormat(value as ExportFormat)} aria-label="Format">
               {formatsFor(source).map((f) => (
                 <label key={f.value} className="flex cursor-pointer items-center gap-2 text-sm">
-                  <RadioGroupItem value={f.value} />
+                  <RadioGroupItem value={f.value} aria-label={f.label} />
                   {f.label}
                   <span className="text-gray-500">.{f.extension}</span>
                 </label>

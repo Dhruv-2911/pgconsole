@@ -151,6 +151,11 @@ export function EditorArea({ editorTabs, connectionId, selectedSchema, rightPane
     try {
       const statements = await splitStatements(sql)
 
+      // Build search_path: selected schema first, then public (if not already public)
+      const searchPath = selectedSchema
+        ? (selectedSchema === 'public' ? 'public' : `${selectedSchema}, public`)
+        : undefined
+
       // Execute each statement and collect results
       const results: QueryResult[] = []
       for (const { text: stmt, offsetInSql } of statements) {
@@ -160,11 +165,6 @@ export function EditorArea({ editorTabs, connectionId, selectedSchema, rightPane
         }
 
         try {
-          // Build search_path: selected schema first, then public (if not already public)
-          const searchPath = selectedSchema
-            ? (selectedSchema === 'public' ? 'public' : `${selectedSchema}, public`)
-            : undefined
-
           const result = await executeSQL.mutateAsync({
             connectionId,
             sql: stmt,
@@ -224,7 +224,7 @@ export function EditorArea({ editorTabs, connectionId, selectedSchema, rightPane
         }
       }
 
-      setTabResults(activeTabId, results, { isExecuting: false, sql })
+      setTabResults(activeTabId, results, { isExecuting: false, sql, searchPath })
 
       // Refresh schema if any DDL statement executed successfully
       if (ddlExecutedSuccessfully) {

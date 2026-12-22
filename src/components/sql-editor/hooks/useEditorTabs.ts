@@ -44,6 +44,7 @@ export interface ResultTab {
   title: string // e.g., "10:30:45" or "10:30:45 (1)" for multi-statement
   result: QueryResult
   sql?: string // Original SQL query for refresh
+  searchPath?: string // The search_path it ran with (Export Query to File runs it again)
 }
 
 export interface TabState {
@@ -421,7 +422,7 @@ export function useEditorTabs(connectionId: string) {
     })
   }
 
-  const setTabResults = useCallback((id: string, results: QueryResult[], options?: { isExecuting?: boolean; sql?: string }) => {
+  const setTabResults = useCallback((id: string, results: QueryResult[], options?: { isExecuting?: boolean; sql?: string; searchPath?: string }) => {
     const timeStr = formatTimestamp()
 
     const newResultTabs: ResultTab[] = results.map((result, index) => {
@@ -435,6 +436,7 @@ export function useEditorTabs(connectionId: string) {
         title,
         result,
         sql: options?.sql,
+        searchPath: options?.searchPath,
       }
     })
 

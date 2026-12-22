@@ -8,7 +8,9 @@ import { Button } from '../ui/button'
 import { Tooltip, TooltipTrigger, TooltipContent } from '../ui/tooltip'
 import type { QueryResult, ResultTab } from './hooks/useEditorTabs'
 import { EXPORT_FORMATS, exportRows, type ExportFormat } from '@/lib/export-csv'
-import { Menu, MenuTrigger, MenuPopup, MenuItem } from '../ui/menu'
+import { Menu, MenuTrigger, MenuPopup, MenuItem, MenuSeparator } from '../ui/menu'
+import { parseSql } from '@/lib/sql/core'
+import { ExportFileDialog } from './ExportFileDialog'
 import { queryClient } from '@/lib/connect-client'
 import { RowDetailPanel } from './RowDetailPanel'
 import { JsonExpandModal } from './JsonExpandModal'
@@ -839,6 +841,22 @@ export function QueryResults({
     return trimmed.startsWith('EXPLAIN')
   }, [activeResult?.sql])
 
+  // Export Query to File… (desktop app, with export): only for a result of a single SELECT,
+  // because the backend runs its SQL again. parseSql is async, so its answer is kept by SQL.
+  const [exportQuery, setExportQuery] = useState<{ sql: string; searchPath: string } | null>(null)
+  const [singleSelect, setSingleSelect] = useState<{ sql: string; ok: boolean } | null>(null)
+  const resultSql = activeResult?.sql
+  useEffect(() => {
+    if (!resultSql || !window.pgconsoleDesktop || !hasExport) return
+    let current = true
+    parseSql(resultSql).then(
+      (parsed) => current && setSingleSelect({ sql: resultSql, ok: parsed.statements.length === 1 && parsed.statements[0].kind === 'select' }),
+      () => current && setSingleSelect({ sql: resultSql, ok: false }),
+    )
+    return () => { current = false }
+  }, [resultSql, hasExport])
+  const canExportQueryToFile = !!window.pgconsoleDesktop && hasExport && !!resultSql && singleSelect?.sql === resultSql && singleSelect.ok
+
   // Initialize displayRows for new result tabs (preserves existing tabs' state)
   useEffect(() => {
     if (!activeResult) return
@@ -1531,8 +1549,19 @@ export function QueryResults({
                     {format.label}
                   </MenuItem>
                 ))}
+                {canExportQueryToFile && (
+                  <>
+                    <MenuSeparator />
+                    <MenuItem onClick={() => setExportQuery({ sql: activeResult!.sql!, searchPath: activeResult!.searchPath ?? '' })}>
+                      Export Query to File…
+                    </MenuItem>
+                  </>
+                )}
               </MenuPopup>
             </Menu>
+          )}
+          {exportQuery && (
+            <ExportFileDialog connectionId={connectionId} source={{ kind: 'query', ...exportQuery }} onClose={() => setExportQuery(null)} />
           )}
         </div>
       </div>

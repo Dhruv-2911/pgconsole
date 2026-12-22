@@ -322,12 +322,28 @@ and the strict check pass.
   "Query results" as the title.
 
 **Acceptance criteria:**
-- [ ] In the packaged app, a filtered query
+- [x] In the packaged app, a filtered query
       (`SELECT * FROM orders WHERE total > 50`) → Export Query to File… → JSON writes
       exactly those rows, with numbers as numbers and real NULLs
-- [ ] A result from an `INSERT … RETURNING`, or from two statements, doesn't offer it
-- [ ] With another schema selected, the query export uses the `search_path` the result
+- [x] A result from an `INSERT … RETURNING`, or from two statements, doesn't offer it
+- [x] With another schema selected, the query export uses the `search_path` the result
       ran with
+
+Evidence: packaged app (Xvfb, PGlite stand-in,
+`/tmp/claude-1001/s/972782579924/scratchpad/ui-query-check.mjs`) 9/9. The seed's `orders`
+has no NULLs, so the filtered query joins `customers` and adds `NULLIF(country, 'US')`:
+`… WHERE o.total > 50` → Export Query to File… → JSON gives exactly
+`[{"id":1,"total":120.5,"name":"Asha","not_us":"IN"},{"id":3,"total":99.99,"name":"Ben","not_us":null}]`,
+with `"total": 120.50` as written by Postgres (the grid shows that NULL as "(empty)"). The
+dialog offers five formats, no SQL `INSERT`. An `INSERT … RETURNING` result and a
+two-statement result offer only the grid's formats. With schema `other` selected,
+`SELECT label FROM things` exports `other.things`' rows. Screenshots in
+`/tmp/claude-1001/s/972782579924/scratchpad/query-out/`. `tsc -b`, vitest 928, and lint
+(no new messages in the touched files; they had 81 before) pass.
+Found here: Base UI renders each radio as a `<span role="radio">`, which a wrapping
+`<label>` doesn't name, so the format radios had no accessible names; each now has an
+`aria-label` (checked: names CSV…Excel, and clicking a label's text still picks it). The
+Chat panel's schema radios have the same gap; left as they are.
 
 **Verification:**
 - `pnpm build`, `npx tsc -b`, lint

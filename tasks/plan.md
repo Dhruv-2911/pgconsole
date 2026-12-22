@@ -88,7 +88,7 @@ tag) is your call after the review and is not a task here.
 
 ### Phase 3: The UI
 - [x] Task 5: Table export: Export… in the object tree, the dialog, the notices
-- [ ] Task 6: Query export: Export Query to File… in the grid
+- [x] Task 6: Query export: Export Query to File… in the grid
 - [ ] Task 7: Smoke checks in the packaged app, LibreOffice in the Linux job; dry runs
 
 ### Checkpoint C: Complete
