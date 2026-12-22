@@ -190,13 +190,13 @@ touched files
   `ExportToFile`; progress streamed; every import audited.
 
 **Acceptance criteria:**
-- [ ] Through the RPCs: the preview returns columns, guessed types, rows (NULL apart from
+- [x] Through the RPCs: the preview returns columns, guessed types, rows (NULL apart from
       empty text), sheets and delimiter; the import streams progress and a final count
-- [ ] The preview doesn't use up the token and the import does; unknown, used and expired
+- [x] The preview doesn't use up the token and the import does; unknown, used and expired
       tokens are refused; an export token doesn't work for an import
-- [ ] Without the registry both RPCs are refused; an IAM denial (TOML config, as the
+- [x] Without the registry both RPCs are refused; an IAM denial (TOML config, as the
       export tests do) refuses before anything changes, and keeps the token
-- [ ] Completed, failed and cancelled imports are audited with their fields
+- [x] Completed, failed and cancelled imports are audited with their fields
 
 **Verification:** `pnpm gen`; `pnpm vitest run tests/import-file.test.ts`; `pnpm build`;
 `pnpm test:api`; `npx tsc -b`; lint on the touched files

@@ -131,7 +131,7 @@ export interface ImportFileOptions {
   mode: ImportMode
   columns: ImportColumn[]
   signal: AbortSignal
-  // Updated after every batch; onProgress is called at most twice a second.
+  // Updated after every batch; onProgress is called after the first, then at most twice a second.
   progress: { rows: number }
   onProgress: () => void
   batchLimits?: BatchLimits
@@ -275,7 +275,7 @@ export async function importFile(options: ImportFileOptions): Promise<{ rows: nu
       if (mode === 'replace') await tx.unsafe(`DELETE FROM ${table}`)
 
       const sql = insertSql(table, load, overriding, upsertKeys)
-      let reported = Date.now()
+      let reported = 0 // so the first batch is reported at once
       for await (const batch of inBatches(file.source.rows, limits)) {
         if (signal.aborted) throw new ImportCancelledError()
         try {

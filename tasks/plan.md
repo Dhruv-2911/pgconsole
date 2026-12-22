@@ -71,7 +71,7 @@ branch as 1fc6dbb) is your call after the review and is not a task here.
 
 ### Phase 2: The engine
 - [x] Task 4: The import engine (`import-file.ts`), tested against PGlite, with the round trip
-- [ ] Task 5: `PreviewImportFile` and `ImportFromFile`, read tokens, `auditImport`
+- [x] Task 5: `PreviewImportFile` and `ImportFromFile`, read tokens, `auditImport`
 - [ ] Task 6: The desktop bridge: Open dialog and import tokens
 
 ### Checkpoint B: Engine

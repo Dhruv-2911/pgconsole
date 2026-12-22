@@ -8,11 +8,14 @@ import { getUserFromContext } from "../connect";
 import { hasPermission, requirePermission, requirePermissions, requireAnyPermission } from "../lib/iam";
 import { detectRequiredPermissions } from "../lib/sql-permissions";
 import { buildExecutableSql, formatExecutionError } from "../lib/execute-sql";
-import { auditSQL, auditExport, listAuditEvents, listSystemAuditEvents, type AuditEvent } from "../lib/audit";
+import { auditSQL, auditExport, auditImport, listAuditEvents, listSystemAuditEvents, type AuditEvent } from "../lib/audit";
 import { AUDIT_LOG_FETCH_LIMIT, AUDIT_LOG_DEFAULT_LIMIT } from "../../src/lib/constants";
 import path from "node:path";
 import type { Permission } from "../lib/config";
-import { EXPORT_FILE_FORMATS, ExportCancelledError, exportToFile, getExportFileRegistry, isSingleSelect, sourceSql, type ExportSource } from "../lib/export-file";
+import { EXPORT_FILE_FORMATS, ExportCancelledError, exportToFile, getExportFileRegistry, getImportFileRegistry, isSingleSelect, sourceSql, type ExportSource } from "../lib/export-file";
+import { ImportCancelledError, importFile, previewImport, type ImportMode } from "../lib/import-file";
+import { IMPORT_FORMATS, ImportFileError, type ImportFormat, type ImportOptions } from "../lib/import/types";
+import type { ImportFileOptions as ImportFileOptionsMessage } from "../../src/gen/query_pb";
 import type { ExportFormat } from "../../src/lib/export/formats";
 import { ExcelRowLimitError } from "../../src/lib/export/xlsx";
 
@@ -28,7 +31,7 @@ function toAuditLogEntry(event: AuditEvent) {
     action: event.action,
     connection: 'connection' in event ? event.connection : '',
     database: 'database' in event ? event.database : '',
-    sql: 'sql' in event ? event.sql : '',
+    sql: 'sql' in event ? event.sql : event.action === 'data.import' ? `${event.mode} ${event.table} from ${event.file}` : '',
     success: 'success' in event ? event.success : true,
     durationMs: 'duration_ms' in event ? event.duration_ms : undefined,
     rowCount: 'row_count' in event && event.row_count !== undefined ? event.row_count : undefined,
@@ -1360,4 +1363,144 @@ export const queryServiceHandlers: ServiceImpl<typeof QueryService> = {
       auditExport(user.email, req.connectionId, details.database, sourceSql(source), progress.rows, format);
     }
   },
+
+  // Desktop app only (SPEC-data-import.md): the backend reads the file the app's Open dialog
+  // chose, named here by a token. The preview may read it any number of times.
+  async previewImportFile(req, context) {
+    const registry = getImportFileRegistry();
+    if (!registry) {
+      throw new ConnectError(IMPORT_DESKTOP_ONLY, Code.FailedPrecondition);
+    }
+    if (!req.connectionId) {
+      throw new ConnectError("connection_id is required", Code.InvalidArgument);
+    }
+    const options = importOptions(req.options);
+
+    const user = await getUserFromContext(context.values);
+    if (!user) {
+      throw new ConnectError('Authentication required', Code.Unauthenticated);
+    }
+    requirePermissions(user, req.connectionId, new Set<Permission>(['write']), 'import from a file');
+
+    const filePath = registry.peek(req.fileToken);
+    if (!filePath) {
+      throw new ConnectError(IMPORT_FILE_GONE, Code.NotFound);
+    }
+    try {
+      const preview = await previewImport(filePath, options);
+      return {
+        columns: preview.columns,
+        rows: preview.rows.map((values) => ({ values: values.map((text) => ({ text: text ?? undefined })) })),
+        sheets: preview.sheets,
+        delimiter: preview.delimiter ?? '',
+      };
+    } catch (err) {
+      throw importError(err);
+    }
+  },
+
+  // The import takes the token, so it runs once; it loads the file in one transaction.
+  async *importFromFile(req, context) {
+    const registry = getImportFileRegistry();
+    if (!registry) {
+      throw new ConnectError(IMPORT_DESKTOP_ONLY, Code.FailedPrecondition);
+    }
+    if (!req.connectionId) {
+      throw new ConnectError("connection_id is required", Code.InvalidArgument);
+    }
+    if (!req.schema || !req.table) {
+      throw new ConnectError("schema and table are required", Code.InvalidArgument);
+    }
+    const options = importOptions(req.options);
+    const mode = (req.createTable ? 'append' : req.mode) as ImportMode;
+    if (!['append', 'replace', 'upsert'].includes(mode)) {
+      throw new ConnectError(`Unknown import mode: ${req.mode}`, Code.InvalidArgument);
+    }
+
+    const user = await getUserFromContext(context.values);
+    if (!user) {
+      throw new ConnectError('Authentication required', Code.Unauthenticated);
+    }
+    requirePermissions(user, req.connectionId, new Set<Permission>(req.createTable ? ['write', 'ddl'] : ['write']), 'import from a file');
+    const details = getConnectionDetails(req.connectionId);
+
+    const filePath = registry.take(req.fileToken);
+    if (!filePath) {
+      throw new ConnectError(IMPORT_FILE_GONE, Code.NotFound);
+    }
+
+    // The import runs on its own; this loop wakes on its progress and on its end.
+    const progress = { rows: 0 };
+    let wake: (() => void) | undefined;
+    let settled = false;
+    const run = importFile({
+      details, appUser: user.email, filePath, options,
+      target: { schema: req.schema, table: req.table, create: req.createTable },
+      mode,
+      columns: req.columns.map((column) => ({ name: column.name, fileColumn: column.fileColumn, type: column.type })),
+      signal: context.signal, progress,
+      onProgress: () => wake?.(),
+    }).finally(() => {
+      settled = true;
+      wake?.();
+    });
+    run.catch(() => {});
+
+    try {
+      let reported = 0;
+      while (!settled) {
+        await new Promise<void>((resolve) => { wake = resolve; });
+        wake = undefined;
+        if (!settled && progress.rows !== reported) {
+          reported = progress.rows;
+          yield { rows: BigInt(reported) };
+        }
+      }
+      const result = await run;
+      yield { rows: BigInt(result.rows), done: true };
+    } catch (err) {
+      if (err instanceof ImportCancelledError || context.signal.aborted) {
+        throw new ConnectError("The import was cancelled", Code.Canceled);
+      }
+      throw importError(err);
+    } finally {
+      // Wait for the import to stop (a closed stream returns here early) before recording it.
+      const end = await run.then(
+        () => ({ outcome: 'completed' as const }),
+        (err: unknown) => err instanceof ImportCancelledError
+          ? { outcome: 'cancelled' as const }
+          : { outcome: 'failed' as const, error: err instanceof Error ? err.message : String(err) },
+      );
+      auditImport(user.email, req.connectionId, details.database, {
+        table: `${req.schema}.${req.table}`,
+        mode: req.createTable ? 'create' : mode,
+        format: options.format,
+        file: path.basename(filePath),
+        row_count: progress.rows,
+        ...end,
+      });
+    }
+  },
 };
+
+const IMPORT_DESKTOP_ONLY = "Importing a file is only available in the desktop app";
+const IMPORT_FILE_GONE = "The file chosen for this import is no longer available; choose the file again";
+
+function importOptions(options: ImportFileOptionsMessage | undefined): ImportOptions {
+  const format = options?.format as ImportFormat;
+  if (!IMPORT_FORMATS.includes(format)) {
+    throw new ConnectError(`Unknown import format: ${options?.format ?? ''}`, Code.InvalidArgument);
+  }
+  const delimiter = options?.delimiter ?? '';
+  if (delimiter.length > 1 || ['"', '\r', '\n'].includes(delimiter)) {
+    throw new ConnectError("The delimiter must be one character, not a quote or a line break", Code.InvalidArgument);
+  }
+  return { format, header: options?.header ?? false, delimiter: delimiter || undefined, sheet: options?.sheet || undefined };
+}
+
+// A problem with the file, or a value Postgres refused, is shown as it is.
+function importError(err: unknown): ConnectError {
+  if (err instanceof ConnectError) return err;
+  if (err instanceof ImportFileError) return new ConnectError(err.message, Code.InvalidArgument);
+  return new ConnectError(err instanceof Error ? err.message : String(err), Code.Unknown);
+}

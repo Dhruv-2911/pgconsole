@@ -1,10 +1,19 @@
 import { mkdtemp, rm, writeFile } from 'fs/promises'
+import { randomBytes } from 'crypto'
 import os from 'os'
 import path from 'path'
 import postgres from 'postgres'
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'vitest'
+import { Code, ConnectError, type HandlerContext } from '@connectrpc/connect'
+import type { PartialMessage } from '@bufbuild/protobuf'
+import { GetAuditLogEntriesRequest, ImportFromFileRequest, PreviewImportFileRequest, type ImportFromFileResponse } from '../src/gen/query_pb'
+// server/connect.ts registers the services as it loads, and query-service imports it: load it first.
+import '../server/connect'
+import { queryServiceHandlers } from '../server/services/query-service'
 import { importFile, inBatches, previewImport, ImportCancelledError, type ImportColumn, type ImportMode } from '../server/lib/import-file'
-import { exportToFile } from '../server/lib/export-file'
+import { createExportFileRegistry, exportToFile, setExportFileRegistry, setImportFileRegistry, IMPORT_TOKEN_TTL_MS, type ExportFileRegistry } from '../server/lib/export-file'
+import { loadConfigFromString } from '../server/lib/config'
+import { clearAuditEventsForTest, listAuditEvents } from '../server/lib/audit'
 import { ImportFileError, type ImportFormat, type ImportRow } from '../server/lib/import/types'
 import { startDemoDatabase, stopDemoDatabase } from '../server/lib/demo'
 import { createWriter } from '../src/lib/export/formats'
@@ -15,6 +24,21 @@ const LIMITS = { rows: 50, bytes: 64_000 }
 
 let port: number
 let tmp: string
+let registry: ExportFileRegistry
+
+function connectionToml(extra = '') {
+  return `${extra}
+[[connections]]
+id = "pg"
+name = "PGlite"
+host = "127.0.0.1"
+port = ${port}
+database = "postgres"
+username = "postgres"
+ssl_mode = "disable"
+lazy = true
+`
+}
 
 // The PGlite socket serves one connection at a time, so every check opens and closes its own.
 async function withDb<T>(fn: (sql: postgres.Sql) => Promise<T>): Promise<T> {
@@ -101,6 +125,10 @@ afterAll(async () => {
 })
 
 beforeEach(async () => {
+  await loadConfigFromString(connectionToml())
+  registry = createExportFileRegistry(Date.now, IMPORT_TOKEN_TTL_MS)
+  setImportFileRegistry(registry)
+  clearAuditEventsForTest()
   tmp = await mkdtemp(path.join(os.tmpdir(), 'pgconsole-import-'))
   await withDb((db) => db.unsafe(`
     DROP TABLE IF EXISTS public.imp_orders, public.imp_ident, public.imp_plain, public.imp_new;
@@ -112,6 +140,8 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  setImportFileRegistry(undefined)
+  setExportFileRegistry(undefined)
   await rm(tmp, { recursive: true, force: true })
 })
 
@@ -371,3 +401,221 @@ describe('inBatches', () => {
     expect(await sizes([], { rows: 2, bytes: 8 })).toEqual([])
   })
 })
+
+// ---- Through the RPCs
+
+const GUEST = { email: 'guest', name: 'Guest' }
+const ALICE = { email: 'alice@example.com', name: 'Alice' }
+const CSV_OPTIONS = { format: 'csv', header: true }
+
+function context(signal: AbortSignal, user = GUEST): HandlerContext {
+  return { values: new Map([['user', user]]), signal } as unknown as HandlerContext
+}
+
+// A token for a file, as the desktop app's Open dialog would send it.
+function choose(filePath: string, files: ExportFileRegistry = registry): string {
+  const token = randomBytes(32).toString('base64url')
+  files.add(token, filePath)
+  return token
+}
+
+async function rpcPreview(req: PartialMessage<PreviewImportFileRequest>, user = GUEST) {
+  return await queryServiceHandlers.previewImportFile!(new PreviewImportFileRequest(req), context(new AbortController().signal, user))
+}
+
+async function rpcImport(
+  req: PartialMessage<ImportFromFileRequest>,
+  options: { signal?: AbortSignal; user?: typeof GUEST; onResponse?: (res: PartialMessage<ImportFromFileResponse>) => void } = {},
+) {
+  const responses: PartialMessage<ImportFromFileResponse>[] = []
+  const stream = queryServiceHandlers.importFromFile!(new ImportFromFileRequest(req), context(options.signal ?? new AbortController().signal, options.user))
+  for await (const res of stream) {
+    responses.push(res)
+    options.onResponse?.(res)
+  }
+  return responses
+}
+
+async function rpcFailure(promise: Promise<unknown>): Promise<ConnectError> {
+  try {
+    await promise
+  } catch (err) {
+    return ConnectError.from(err)
+  }
+  throw new Error('expected the call to fail')
+}
+
+const ORDERS = { connectionId: 'pg', options: CSV_OPTIONS, schema: 'public', table: 'imp_orders', mode: 'append', columns: ORDER_COLUMNS }
+const FILE_GONE = 'The file chosen for this import is no longer available; choose the file again'
+const bigCsv = () => ['id,amount,note', ...Array.from({ length: 30_000 }, (_, i) => `${i + 10},${i % 1000}.5,note ${i}`)].join('\n')
+
+describe('PreviewImportFile', () => {
+  it('returns the columns, guessed types, rows with NULL apart from empty text, and the delimiter; the token stays', async () => {
+    const token = choose(await file('p.csv', 'id;note\n1;""\n2;\n'))
+    const expected = {
+      columns: [{ name: 'id', type: 'bigint' }, { name: 'note', type: 'text' }],
+      rows: [{ values: [{ text: '1' }, { text: '' }] }, { values: [{ text: '2' }, { text: undefined }] }],
+      sheets: [],
+      delimiter: ';',
+    }
+    expect(await rpcPreview({ connectionId: 'pg', fileToken: token, options: CSV_OPTIONS })).toEqual(expected)
+    expect(await rpcPreview({ connectionId: 'pg', fileToken: token, options: CSV_OPTIONS })).toEqual(expected)
+  })
+
+  it('returns an Excel file\'s sheets', async () => {
+    const token = choose(await file('p.xlsx', written('xlsx', [{ name: 'id', category: 'integer' }], [['1']])))
+    expect(await rpcPreview({ connectionId: 'pg', fileToken: token, options: { format: 'xlsx', header: true } }))
+      .toMatchObject({ columns: [{ name: 'id', type: 'bigint' }], sheets: ['sheet'], delimiter: '' })
+  })
+
+  it('gives the file\'s problem as it is', async () => {
+    const token = choose(await file('bad.csv', 'a,b\n1\n'))
+    const err = await rpcFailure(rpcPreview({ connectionId: 'pg', fileToken: token, options: CSV_OPTIONS }))
+    expect(err.code).toBe(Code.InvalidArgument)
+    expect(err.rawMessage).toBe('Row 2 has 1 field; the header has 2')
+  })
+})
+
+describe('ImportFromFile', () => {
+  it('streams progress, then the count; the token works once', async () => {
+    const token = choose(await file('big.csv', bigCsv()))
+    const responses = await rpcImport({ ...ORDERS, fileToken: token })
+    expect(responses.at(-1)).toEqual({ rows: 30_000n, done: true })
+    const progress = responses.slice(0, -1).map((res) => res.rows as bigint)
+    expect(progress.length).toBeGreaterThan(0)
+    expect(progress).toEqual([...progress].sort((a, b) => (a < b ? -1 : 1)))
+    expect(await rowsOf('imp_orders')).toHaveLength(30_002)
+
+    const again = await rpcFailure(rpcImport({ ...ORDERS, fileToken: token }))
+    expect(again.code).toBe(Code.NotFound)
+    expect(again.rawMessage).toBe(FILE_GONE)
+  }, 60_000)
+
+  it('creates a new table', async () => {
+    const token = choose(await file('n.json', '[{"id": 1, "tags": ["a"]}, {"id": 2, "tags": null}]'))
+    await rpcImport({
+      connectionId: 'pg', fileToken: token, options: { format: 'json' }, schema: 'public', table: 'imp_new', createTable: true,
+      columns: [{ name: 'id', fileColumn: 0, type: 'bigint' }, { name: 'tags', fileColumn: 1, type: 'jsonb' }],
+    })
+    expect(await rowsOf('imp_new')).toEqual(['(1,"[""a""]")', '(2,)'])
+  })
+
+  it('refuses unknown and expired tokens, and an export\'s token', async () => {
+    const filePath = await file('t.csv', 'id\n3\n')
+    for (const err of [
+      await rpcFailure(rpcPreview({ connectionId: 'pg', fileToken: 'unknown', options: CSV_OPTIONS })),
+      await rpcFailure(rpcImport({ ...ORDERS, fileToken: 'unknown' })),
+    ]) {
+      expect(err.code).toBe(Code.NotFound)
+      expect(err.rawMessage).toBe(FILE_GONE)
+    }
+
+    let now = 0
+    const clocked = createExportFileRegistry(() => now, IMPORT_TOKEN_TTL_MS)
+    setImportFileRegistry(clocked)
+    const token = choose(filePath, clocked)
+    now = IMPORT_TOKEN_TTL_MS
+    expect(await rpcPreview({ connectionId: 'pg', fileToken: token, options: CSV_OPTIONS })).toMatchObject({ columns: [{ name: 'id' }] })
+    now += 1
+    expect((await rpcFailure(rpcPreview({ connectionId: 'pg', fileToken: token, options: CSV_OPTIONS }))).code).toBe(Code.NotFound)
+
+    const exports = createExportFileRegistry()
+    setExportFileRegistry(exports)
+    expect((await rpcFailure(rpcImport({ ...ORDERS, fileToken: choose(filePath, exports) }))).code).toBe(Code.NotFound)
+  })
+
+  it('is refused outside the desktop app', async () => {
+    const token = choose(await file('d.csv', 'id\n3\n'))
+    setImportFileRegistry(undefined)
+    for (const err of [
+      await rpcFailure(rpcPreview({ connectionId: 'pg', fileToken: token, options: CSV_OPTIONS })),
+      await rpcFailure(rpcImport({ ...ORDERS, fileToken: token })),
+    ]) {
+      expect(err.code).toBe(Code.FailedPrecondition)
+      expect(err.rawMessage).toBe('Importing a file is only available in the desktop app')
+    }
+  })
+
+  it('refuses an unknown format or mode', async () => {
+    const token = choose(await file('f.csv', 'id\n3\n'))
+    expect((await rpcFailure(rpcImport({ ...ORDERS, fileToken: token, options: { format: 'xml' } }))).code).toBe(Code.InvalidArgument)
+    expect((await rpcFailure(rpcImport({ ...ORDERS, fileToken: token, mode: 'merge' }))).code).toBe(Code.InvalidArgument)
+    expect(registry.peek(token)).toBeDefined()
+  })
+})
+
+describe('ImportFromFile: permissions', () => {
+  async function asAlice(permissions: string) {
+    await loadConfigFromString(connectionToml(`
+[auth]
+jwt_secret = "test-secret-key-at-least-32-characters-long"
+
+[[users]]
+email = "alice@example.com"
+password = "pw"
+
+[[iam]]
+connection = "pg"
+permissions = ${permissions}
+members = ["user:alice@example.com"]
+`))
+  }
+
+  it('refuses a user without write before anything changes, and keeps the token', async () => {
+    await asAlice('["read"]')
+    const filePath = await file('w.csv', 'id,amount,note\n3,1,a\n')
+    const token = choose(filePath)
+    for (const err of [
+      await rpcFailure(rpcPreview({ connectionId: 'pg', fileToken: token, options: CSV_OPTIONS }, ALICE)),
+      await rpcFailure(rpcImport({ ...ORDERS, fileToken: token, mode: 'replace' }, { user: ALICE })),
+    ]) {
+      expect(err.code).toBe(Code.PermissionDenied)
+      expect(err.rawMessage).toContain("'write'")
+    }
+    expect(registry.peek(token)).toBe(filePath)
+    expect(await rowsOf('imp_orders')).toEqual(['(2026-01-01,"old one",10.00,1)', '(2026-01-01,"old two",20.00,2)'])
+  })
+
+  it('needs ddl too for a new table', async () => {
+    await asAlice('["read", "write"]')
+    const token = choose(await file('ddl.csv', 'id\n1\n'))
+    const err = await rpcFailure(rpcImport({
+      connectionId: 'pg', fileToken: token, options: CSV_OPTIONS, schema: 'public', table: 'imp_new', createTable: true,
+      columns: [{ name: 'id', fileColumn: 0, type: 'int' }],
+    }, { user: ALICE }))
+    expect(err.code).toBe(Code.PermissionDenied)
+    expect(err.rawMessage).toContain("'ddl'")
+    expect(await tableExists('public.imp_new')).toBe(false)
+    expect(registry.peek(token)).toBeDefined()
+  })
+})
+
+describe('ImportFromFile: audit', () => {
+  it('records each completed, failed and cancelled import', async () => {
+    await rpcImport({ ...ORDERS, fileToken: choose(await file('done.csv', 'id,amount,note\n3,1,a\n4,2,b\n')) })
+    await rpcFailure(rpcImport({ ...ORDERS, fileToken: choose(await file('failed.csv', 'id,amount,note\n5,1,a\n6,"12,5",b\n')), mode: 'upsert' }))
+    const controller = new AbortController()
+    const cancelled = await rpcFailure(rpcImport(
+      { ...ORDERS, fileToken: choose(await file('cancelled.csv', bigCsv())), mode: 'replace' },
+      { signal: controller.signal, onResponse: () => controller.abort() },
+    ))
+    expect(cancelled.code).toBe(Code.Canceled)
+
+    const events = listAuditEvents('pg', 10).reverse()
+    expect(events).toHaveLength(3)
+    expect(events[0]).toMatchObject({
+      action: 'data.import', actor: 'guest', connection: 'pg', database: 'postgres', table: 'public.imp_orders',
+      mode: 'append', format: 'csv', file: 'done.csv', row_count: 2, outcome: 'completed', success: true,
+    })
+    expect(events[1]).toMatchObject({
+      mode: 'upsert', file: 'failed.csv', row_count: 0, outcome: 'failed', success: false,
+      error: 'Row 3, column "amount": invalid input syntax for type numeric: "12,5"',
+    })
+    expect(events[2]).toMatchObject({ mode: 'replace', file: 'cancelled.csv', outcome: 'cancelled', success: false })
+    expect(await rowsOf('imp_orders')).toHaveLength(4)
+
+    const { entries } = await queryServiceHandlers.getAuditLogEntries!(new GetAuditLogEntriesRequest({ connectionId: 'pg' }), context(new AbortController().signal))
+    expect(entries?.at(-1)).toMatchObject({ action: 'data.import', sql: 'append public.imp_orders from done.csv', rowCount: 2, format: 'csv', success: true })
+  }, 60_000)
+})
+

@@ -27,6 +27,11 @@ service QueryService {
   // Desktop app only: writes a table, or a single SELECT's rows, to the file chosen in the
   // app's Save dialog. Streams progress, then the result.
   rpc ExportToFile(ExportToFileRequest) returns (stream ExportToFileResponse);
+  // Desktop app only: reads the file chosen in the app's Open dialog, for the import dialog.
+  rpc PreviewImportFile(PreviewImportFileRequest) returns (PreviewImportFileResponse);
+  // Desktop app only: loads the file chosen in the app's Open dialog into a table, in one
+  // transaction. Streams progress, then the result.
+  rpc ImportFromFile(ImportFromFileRequest) returns (stream ImportFromFileResponse);
 }
 
 message ExecuteSQLRequest {
@@ -423,4 +428,59 @@ message ExportToFileResponse {
   bool done = 2;           // the last message: the file is complete
   string file_name = 3;    // when done
   int32 cells_cut = 4;     // when done: Excel values cut to its 32,767-character limit
+}
+
+message ImportFileOptions {
+  string format = 1;     // csv, tsv, xlsx or json
+  bool header = 2;       // the first row holds the column names (CSV, TSV and Excel)
+  string delimiter = 3;  // CSV: detected when empty
+  string sheet = 4;      // Excel: the first sheet when empty
+}
+
+message PreviewImportFileRequest {
+  string connection_id = 1;
+  string file_token = 2;  // from the desktop app's Open dialog; the preview doesn't use it up
+  ImportFileOptions options = 3;
+}
+
+message ImportPreviewColumn {
+  string name = 1;
+  string type = 2;  // guessed from the first 1,000 rows, for a new table
+}
+
+message ImportValue {
+  optional string text = 1;  // unset for NULL
+}
+
+message ImportPreviewRow {
+  repeated ImportValue values = 1;
+}
+
+message PreviewImportFileResponse {
+  repeated ImportPreviewColumn columns = 1;
+  repeated ImportPreviewRow rows = 2;  // the first 20
+  repeated string sheets = 3;          // Excel
+  string delimiter = 4;                // CSV: the one detected or given
+}
+
+message ImportColumn {
+  string name = 1;         // the table's column
+  int32 file_column = 2;   // the file column it takes, counted from 0
+  string type = 3;         // a new table's column type
+}
+
+message ImportFromFileRequest {
+  string connection_id = 1;
+  string file_token = 2;    // from the desktop app's Open dialog; the import uses it up
+  ImportFileOptions options = 3;
+  string schema = 4;
+  string table = 5;
+  bool create_table = 6;    // create the table, with the columns below
+  string mode = 7;          // append, replace or upsert (an existing table)
+  repeated ImportColumn columns = 8;
+}
+
+message ImportFromFileResponse {
+  int64 rows = 1;  // rows loaded so far
+  bool done = 2;   // the last message: the import is committed
 }

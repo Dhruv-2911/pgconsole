@@ -14,20 +14,28 @@ import { categoryForOid } from '../../src/lib/export/types'
 // ---- The files the desktop app's Save dialog chose
 
 // The main process sends each chosen path with a one-time token; the page only ever has
-// the token. A token works once, within 10 minutes.
+// the token. A token works once, within 10 minutes. The import's Open dialog uses a second
+// registry (SPEC-data-import.md): its preview peeks any number of times, the import takes
+// the token, within 30 minutes.
 const TOKEN_TTL_MS = 10 * 60_000
+export const IMPORT_TOKEN_TTL_MS = 30 * 60_000
 
 export interface ExportFileRegistry {
   add(token: string, filePath: string): void
+  peek(token: string): string | undefined
   take(token: string): string | undefined
 }
 
-export function createExportFileRegistry(now: () => number = Date.now): ExportFileRegistry {
+export function createExportFileRegistry(now: () => number = Date.now, ttlMs = TOKEN_TTL_MS): ExportFileRegistry {
   const files = new Map<string, { filePath: string; expires: number }>()
   return {
     add(token, filePath) {
       for (const [key, file] of files) if (file.expires < now()) files.delete(key)
-      files.set(token, { filePath, expires: now() + TOKEN_TTL_MS })
+      files.set(token, { filePath, expires: now() + ttlMs })
+    },
+    peek(token) {
+      const file = files.get(token)
+      return file && file.expires >= now() ? file.filePath : undefined
     },
     take(token) {
       const file = files.get(token)
@@ -46,6 +54,17 @@ export function setExportFileRegistry(value: ExportFileRegistry | undefined): vo
 
 export function getExportFileRegistry(): ExportFileRegistry | undefined {
   return registry
+}
+
+// The files the import's Open dialog chose; set only in the desktop backend too.
+let importRegistry: ExportFileRegistry | undefined
+
+export function setImportFileRegistry(value: ExportFileRegistry | undefined): void {
+  importRegistry = value
+}
+
+export function getImportFileRegistry(): ExportFileRegistry | undefined {
+  return importRegistry
 }
 
 // ---- The export

@@ -48,7 +48,22 @@ interface DataExportEvent extends BaseEvent {
   source: 'web'
 }
 
-export type AuditEvent = AuthLoginEvent | AuthLogoutEvent | SQLExecuteEvent | DataExportEvent
+interface DataImportEvent extends BaseEvent {
+  action: 'data.import'
+  connection: string
+  database: string
+  table: string // schema.table
+  mode: 'append' | 'replace' | 'upsert' | 'create'
+  format: string
+  file: string // the file's name
+  row_count: number
+  outcome: 'completed' | 'failed' | 'cancelled'
+  success: boolean
+  error?: string
+  source: 'web'
+}
+
+export type AuditEvent = AuthLoginEvent | AuthLogoutEvent | SQLExecuteEvent | DataExportEvent | DataImportEvent
 
 const auditEvents: AuditEvent[] = []
 
@@ -166,6 +181,25 @@ export function auditExport(
     sql,
     row_count,
     format,
+    source: 'web',
+  })
+}
+
+export function auditImport(
+  actor: string,
+  connection: string,
+  database: string,
+  details: Pick<DataImportEvent, 'table' | 'mode' | 'format' | 'file' | 'row_count' | 'outcome' | 'error'>
+): void {
+  emit({
+    type: 'audit',
+    ts: now(),
+    action: 'data.import',
+    actor,
+    connection,
+    database,
+    ...details,
+    success: details.outcome === 'completed',
     source: 'web',
   })
 }
