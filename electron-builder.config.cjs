@@ -63,5 +63,7 @@ module.exports = {
     createStartMenuShortcut: true,
     runAfterFinish: true,
     deleteAppDataOnUninstall: false,
+    // Grants Chromium's sandboxed processes read access to the install folder.
+    include: 'build/installer.nsh',
   },
 }

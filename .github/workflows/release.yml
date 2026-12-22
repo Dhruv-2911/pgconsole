@@ -104,7 +104,8 @@ jobs:
       # package (another program put it there), and the install folder inherits it. Windows
       # then lets Chromium's sandboxed processes read the folder only if it also grants ALL
       # APPLICATION PACKAGES; without that, Electron stops at startup before any window. The
-      # installer must grant it. This gives the runner such an entry, with a made-up package SID.
+      # installer grants it (build/installer.nsh). This gives the runner such an entry, with a
+      # made-up package SID.
       - name: Give AppData\Local\Programs an AppContainer entry, as some PCs have
         run: |
           $PSNativeCommandUseErrorActionPreference = $true

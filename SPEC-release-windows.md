@@ -154,6 +154,13 @@ Screenshots of the main states go to the output folder.
   an antivirus, has the file open. If the run shows it, a short retry is the fix.
 - **Quit:** on Windows, `kill()` ends the backend at once, with no graceful SIGTERM. The
   backend only has to close its HTTP server, so that's acceptable; it's documented.
+- **Install folder access** (found after `v0.4.0`, on your PC): when
+  `AppData\Local\Programs` has an inheritable entry for an AppContainer package SID, the
+  install folder inherits it, Windows denies Chromium's sandboxed processes read access,
+  and Electron stops at startup with no window ("Sandboxed processes cannot read …").
+  `build/installer.nsh` grants ALL APPLICATION PACKAGES (`S-1-15-2-1`) read access to the
+  install folder on every install and update; the Windows job gives the runner such an
+  entry before installing.
 
 ## Tech Stack
 
