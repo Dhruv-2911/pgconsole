@@ -54,6 +54,16 @@ describe('CSV and TSV', () => {
     expect(write('tsv', typed.slice(0, 3), [typedRows[1]])).toBe('id\tnote\tn\r\n2\t\t')
   })
 
+  it('writes empty text as "" for a file export, so it differs from NULL, as COPY does', () => {
+    const columns = typed.slice(0, 2)
+    const decoder = new TextDecoder()
+    for (const [format, separator] of [['csv', ','], ['tsv', '\t']] as const) {
+      const writer = createWriter(format, columns, undefined, { quoteEmptyText: true })
+      const text = [writer.begin(), writer.row(['1', null]), writer.row(['2', '']), writer.end()].map((c) => decoder.decode(c)).join('')
+      expect(text).toBe(`id${separator}note\r\n1${separator}\r\n2${separator}""`)
+    }
+  })
+
   it('ends an empty export with a line break after the header, as before', () => {
     expect(write('csv', typed.slice(0, 2), [])).toBe('id,note\r\n')
   })

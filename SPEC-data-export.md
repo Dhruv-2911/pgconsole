@@ -98,7 +98,7 @@ app before they can be exported, and the grid can't tell NULL from empty text.
 
 | Format | Rules |
 |---|---|
-| CSV / TSV | Header row; RFC 4180 quoting (papaparse), comma or tab; NULL empty. Text starting with `=`, `+`, `-`, `@`, tab or CR gets a leading `'`, as the grid's export does now. |
+| CSV / TSV | Header row; RFC 4180 quoting (papaparse), comma or tab; NULL an empty field and empty text `""`, as `COPY … CSV` writes them (decision 8; the grid's own export writes both empty, as it can't tell them apart). Text starting with `=`, `+`, `-`, `@`, tab or CR gets a leading `'`, as the grid's export does now. |
 | JSON | One array of objects, streamed. Repeated column names (`id`, `id`) become `id`, `id_2`. Integers and floats are numbers (NaN and ±Infinity become strings); `numeric` is written as a number with all its digits; booleans are `true`/`false`; `json`/`jsonb` are nested; everything else is a string; NULL is `null`. |
 | Markdown | The grid's table format: header, `---` row, `\|` escaped, newlines as spaces, NULL as `null`. |
 | Excel (`.xlsx`) | One sheet named after the table, or `query` (31 characters at most), with a header row. Numbers are number cells when Excel keeps them exact (15 significant digits), otherwise text. Booleans are TRUE/FALSE. Everything else is text, NULL an empty cell. Characters XML can't hold are removed. A value over Excel's 32,767-character cell limit is cut to it, and the completion notice says how many were cut. |
@@ -282,6 +282,10 @@ tests/desktop-smoke/smoke.mjs                    + table and query exports in th
 7. **`fflate` writes Excel**, with our own streaming sheet writer: it scales at any row
    count and adds no dependencies of its own. The Excel reader is chosen in
    `data-import`'s spec (`fflate` with `saxes`, or `exceljs`'s streaming reader).
+8. **NULL and empty text in CSV/TSV files** (2026-12-22, at the Checkpoint C review):
+   empty text is written as `""` and NULL as an empty field, as `COPY … CSV` does, so a
+   file export keeps them apart. The grid's own export is unchanged, and Excel keeps no
+   cell for either.
 
 ## Open Questions
 

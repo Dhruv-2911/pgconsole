@@ -408,12 +408,14 @@ the same header. In the artifact, its CSV has every value as written (the 30-dig
 - [ ] All Checkpoint C items in `plan.md` (all but the human review are done)
 
 ### The spec's success criteria
-1. **Whole tables, every format:** met, with one open point. `tests/export-file.test.ts`
-   exports a 10,000-row table in all six formats through the RPC, and the packaged app
-   exports whole tables (smoke: `export_check` to CSV and Excel). The CSV's values equal
-   Postgres's text for each value apart from the formula guard. Open: CSV and TSV write
-   NULL and empty text the same way (an empty field; Excel writes no cell for either),
-   where `COPY … CSV` writes `""` for empty text. See the review notes.
+1. **Whole tables, every format:** met. `tests/export-file.test.ts` exports a 10,000-row
+   table in all six formats through the RPC, and the packaged app exports whole tables
+   (smoke: `export_check` to CSV and Excel). The CSV's values equal Postgres's text for
+   each value apart from the formula guard. At the review, CSV and TSV wrote NULL and
+   empty text alike; you chose `COPY`'s way (decision 8): empty text is now `""` and NULL
+   an empty field, and a test checks our CSV against PGlite's own `COPY … TO STDOUT WITH
+   (FORMAT csv, HEADER)` for NULL, empty text, a comma, quotes and padded text (same
+   fields; COPY ends lines with `\n` and leaves padded text unquoted).
 2. **SQL round trip:** met. The SQL file of a 200-row slice of the all-types table, run
    into an empty copy, gives back the same rows (`::text` of every row compared).
 3. **Scale:** met. 1,000,000 rows: CSV with RSS growth 87 MB (first export's warm-up
@@ -436,6 +438,6 @@ the same header. In the artifact, its CSV has every value as written (the 30-dig
 7. **Safety:** met. The backend writes only paths the main process received from the
    Save dialog, by one-time token (unknown, used and expired tokens refused: vitest and
    the packaged app); without the desktop registry the RPC is refused.
-8. **No regressions:** met. vitest 929, `pnpm build`, `pnpm test:api`, `tsc -b`, the
+8. **No regressions:** met. vitest 931, `pnpm build`, `pnpm test:api`, `tsc -b`, the
    strict check, touched-file lint (`pnpm lint`'s 42 errors are all in files this module
    doesn't touch), and smoke on both systems; the release workflow is green.

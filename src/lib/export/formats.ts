@@ -13,6 +13,9 @@ export interface ExportTarget {
 export interface WriterOptions {
   // Lowered in tests; Excel's own limit otherwise.
   excelRowLimit?: number
+  // CSV and TSV: write empty text as "" so it differs from NULL (an empty field), as
+  // COPY … CSV does. For values with real NULLs (file exports); the grid's NULLs are ''.
+  quoteEmptyText?: boolean
 }
 
 const encoder = new TextEncoder()
@@ -21,9 +24,9 @@ const bytes = (text: string) => encoder.encode(text)
 export function createWriter(format: ExportFormat, columns: ExportColumn[], target?: ExportTarget, options: WriterOptions = {}): ExportWriter {
   switch (format) {
     case 'csv':
-      return delimitedWriter(columns, ',')
+      return delimitedWriter(columns, ',', options.quoteEmptyText)
     case 'tsv':
-      return delimitedWriter(columns, '\t')
+      return delimitedWriter(columns, '\t', options.quoteEmptyText)
     case 'json':
       return jsonWriter(columns)
     case 'markdown':
@@ -47,8 +50,10 @@ function guardFormula(value: string): string {
   return /^[\s]*[=+\-@\t\r]/.test(value) ? `'${value}` : value
 }
 
-function delimitedWriter(columns: ExportColumn[], delimiter: ',' | '\t'): ExportWriter {
-  const line = (cells: unknown[]) => Papa.unparse([cells], { delimiter })
+function delimitedWriter(columns: ExportColumn[], delimiter: ',' | '\t', quoteEmptyText = false): ExportWriter {
+  // papaparse writes null as an empty field and never passes it to quotes().
+  const quotes = quoteEmptyText ? (value: unknown) => value === '' : false
+  const line = (cells: unknown[]) => Papa.unparse([cells], { delimiter, quotes })
   let rows = 0
   return {
     begin: () => bytes(line(columns.map((column) => guardFormula(column.name)))),

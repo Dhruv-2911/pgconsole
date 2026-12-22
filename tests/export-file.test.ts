@@ -163,6 +163,26 @@ describe('ExportToFile: a whole table', () => {
     expect(parsed[1][7]).toBe('\\x00ff')
   })
 
+  it("writes NULL and empty text as Postgres's own COPY … CSV does", async () => {
+    await withDb((db) => db.unsafe(`
+      CREATE TABLE public.exp_empty (id int4, t text);
+      INSERT INTO public.exp_empty VALUES (1, NULL), (2, ''), (3, 'a,b'), (4, 'say "hi"'), (5, ' padded ')`))
+    const { token, filePath } = chooseFile('exp_empty.csv')
+
+    await runExport({ connectionId: 'pg', source: tableSource('public', 'exp_empty'), format: 'csv', fileToken: token })
+
+    const copy = await withDb(async (db) => {
+      const chunks: Buffer[] = []
+      for await (const chunk of await db.unsafe('COPY (SELECT * FROM public.exp_empty ORDER BY id) TO STDOUT WITH (FORMAT csv, HEADER)').readable()) chunks.push(chunk)
+      await db.unsafe('DROP TABLE public.exp_empty')
+      return Buffer.concat(chunks).toString('utf8')
+    })
+    const ours = await readFile(filePath, 'utf8')
+    expect(ours).toBe('id,t\r\n1,\r\n2,""\r\n3,"a,b"\r\n4,"say ""hi"""\r\n5," padded "')
+    // The same fields: COPY ends lines with \n, and doesn't quote padded text.
+    expect(ours.replaceAll('\r\n', '\n').replace('" padded "', ' padded ') + '\n').toBe(copy)
+  })
+
   it('writes TSV, JSON, Markdown and Excel', async () => {
     const files = Object.fromEntries(['tsv', 'json', 'markdown', 'xlsx'].map((format) => [format, chooseFile(`exp_mixed.${format}`)]))
 

@@ -134,6 +134,7 @@ export async function exportToFile(options: ExportOptions): Promise<{ rows: numb
       const { columns } = await tx.unsafe(sql).describe()
       const writer = createWriter(format, columns.map((column) => ({ name: column.name, category: categoryForOid(column.type) })), target, {
         excelRowLimit: options.excelRowLimit,
+        quoteEmptyText: true,
       })
       await write(writer.begin())
       let reported = Date.now()
