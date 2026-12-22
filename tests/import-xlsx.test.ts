@@ -88,6 +88,15 @@ describe('readXlsx', () => {
     expect((await read(workbook(SHEET1, { sheetFirst: true, stored: true }))).rows).toEqual(EXPECTED)
   })
 
+  it('reads many shared strings, multi-byte ones too, on both sides of each batch', async () => {
+    const strings = Array.from({ length: 25_001 }, (_, i) => (i % 3 === 0 ? `Grüße ${i} 👋` : `s${i}`))
+    const shared = `${XML}<sst xmlns="${MAIN}">${strings.map((text) => `<si><t>${text}</t></si>`).join('')}</sst>`
+    const picks = [0, 1, 9_999, 10_000, 10_001, 19_999, 20_000, 25_000]
+    const sheet = picks.map((index, i) => `<row r="${i + 1}"><c r="A${i + 1}" t="s"><v>${index}</v></c></row>`).join('')
+    const { rows } = await read(workbook(sheet, { parts: { 'xl/sharedStrings.xml': shared } }), { header: false })
+    expect(rows.map((r) => r.values[0])).toEqual(picks.map((index) => strings[index]))
+  })
+
   it('reads the sheet it is given, without a header', async () => {
     const sheet2 = '<row r="1"><c r="A1" t="inlineStr"><is><t>x</t></is></c><c r="B1"><v>10</v></c></row><row r="2"><c r="B2"><v>11</v></c></row>'
     expect(await read(workbook(SHEET1, { sheet2 }), { sheet: 'Other', header: false })).toMatchObject({

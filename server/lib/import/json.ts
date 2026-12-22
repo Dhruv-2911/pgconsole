@@ -4,7 +4,10 @@ import { ImportFileError, type ImportRow, type ImportSource } from './types'
 // JSON as Export writes it: one array of objects, read whole. Numbers keep the digits the
 // file has, nested ones too, through JSON.parse's source text and JSON.rawJSON (Node 21+).
 
-export const JSON_MAX_BYTES = 200 * 1024 * 1024
+// Parsed whole, JSON takes about nine times its size in memory (the scale test measured a
+// 51 MB file at 430 MB), so bigger files are refused with a hint to use CSV.
+const JSON_MAX_MB = 50
+export const JSON_MAX_BYTES = JSON_MAX_MB * 1024 * 1024
 
 interface RawJson {
   readonly rawJSON: string
@@ -25,16 +28,20 @@ function cell(value: unknown): string | null {
   return JSON.stringify(value)
 }
 
-export async function readJson(filePath: string, options: { maxBytes?: number } = {}): Promise<ImportSource> {
-  const { size } = await stat(filePath)
-  if (size > (options.maxBytes ?? JSON_MAX_BYTES)) throw new ImportFileError('This JSON file is over 200 MB. Import it as CSV instead.')
+// The file's bytes are let go once decoded, so they aren't held while the text is parsed.
+async function readText(filePath: string): Promise<string> {
   const bytes = await readFile(filePath)
-  let text: string
   try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes) // drops a byte-order mark
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes) // drops a byte-order mark
   } catch {
     throw new ImportFileError("This file isn't UTF-8 text")
   }
+}
+
+export async function readJson(filePath: string, options: { maxBytes?: number } = {}): Promise<ImportSource> {
+  const { size } = await stat(filePath)
+  if (size > (options.maxBytes ?? JSON_MAX_BYTES)) throw new ImportFileError(`This JSON file is over ${JSON_MAX_MB} MB. Import it as CSV instead.`)
+  const text = await readText(filePath)
   let data: unknown
   try {
     data = JSON.parse(text, keepDigits)

@@ -1,9 +1,12 @@
 import { open, type FileHandle } from 'fs/promises'
-import { Inflate } from 'fflate'
+import { Readable, pipeline } from 'stream'
+import { createInflateRaw } from 'zlib'
 
 // A zip read through its central directory, so its parts can be read in any order: an
 // .xlsx may store a sheet before the shared strings it needs. Each part is inflated as it
-// is read, so a big sheet is never held whole.
+// is read, so a big sheet is never held whole, by Node's zlib in 16 KB pieces (fflate's
+// streaming inflate allocates a fresh buffer of up to a megabyte for every chunk, which left
+// over 100 MB of freed memory in the process at a million rows).
 
 const EOCD = 0x06054b50
 const EOCD64_LOCATOR = 0x07064b50
@@ -127,22 +130,22 @@ async function* readEntry(file: FileHandle, entry: ZipEntry): AsyncGenerator<Uin
   if (entry.method !== 0 && entry.method !== 8) throw new ZipFormatError(`compression method ${entry.method}`)
   const local = await readAt(file, entry.localOffset, 30)
   if (local.length < 30 || local.readUInt32LE(0) !== LOCAL) throw new ZipFormatError('bad local header')
-  let position = entry.localOffset + 30 + local.readUInt16LE(26) + local.readUInt16LE(28)
-  let remaining = entry.compressedSize
-  const out: Uint8Array[] = []
-  const inflater = entry.method === 8 ? new Inflate((data) => out.push(data)) : undefined
-  if (inflater && remaining === 0) inflater.push(new Uint8Array(0), true)
-  while (remaining > 0) {
-    const chunk = await readAt(file, position, Math.min(READ_SIZE, remaining))
-    if (chunk.length === 0) throw new ZipFormatError('truncated part')
-    position += chunk.length
-    remaining -= chunk.length
-    if (!inflater) {
+  const start = entry.localOffset + 30 + local.readUInt16LE(26) + local.readUInt16LE(28)
+
+  async function* stored(): AsyncGenerator<Uint8Array> {
+    for (let position = start, remaining = entry.compressedSize; remaining > 0;) {
+      const chunk = await readAt(file, position, Math.min(READ_SIZE, remaining))
+      if (chunk.length === 0) throw new ZipFormatError('truncated part')
+      position += chunk.length
+      remaining -= chunk.length
       yield chunk
-      continue
     }
-    inflater.push(chunk, remaining === 0)
-    yield* out.splice(0)
   }
-  yield* out.splice(0)
+  if (entry.method === 0) {
+    yield* stored()
+    return
+  }
+  if (entry.compressedSize === 0) return
+  // Ends the stream if the consumer stops early, and passes on a read or inflate error.
+  yield* pipeline(Readable.from(stored()), createInflateRaw(), () => {})
 }

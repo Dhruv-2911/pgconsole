@@ -104,7 +104,7 @@ the UI needs both. Tasks 7 and 8 share the dialog.
 | Shared strings dominate memory on big workbooks (LibreOffice and Excel store all text there) | Med | The scale test uses a shared-strings workbook, so the 200 MB criterion covers it |
 | PGlite crashes on statements over about 1,000 rows and can't run `COPY` | Med | Batch limits are a parameter and the PGlite tests use small ones; the scale test and the CI smoke test run against real Postgres |
 | A savepoint per batch slows big imports | Low | Measured in the scale test; one savepoint per 1,000 rows |
-| A JSON file near 200 MB uses a lot of memory when parsed whole | Med | The limit is checked before reading; the scale test measures a 200 MB JSON and the result is reported (the limit drops if it's too costly) |
+| A JSON file near 200 MB uses a lot of memory when parsed whole | Med | The limit is checked before reading; the scale test measures a 200 MB JSON and the result is reported (the limit drops if it's too costly). **Measured:** about 9× the file (177 MB → 1.75 GB), so the limit is now 50 MB (about 430 MB) |
 | The guessed type is wrong for a row after the first 1,000 | Low | Types are editable; the error names the row and column and suggests `text` |
 | Upsert with one key twice in a batch | Low | The message gives the batch's rows and Postgres's text, as the spec says |
 | Local runs of the packaged app need a real database | Med | A scratch Postgres 16 cluster from the installed packages, in the scratchpad on its own port (55440), stopped after each use; your system clusters aren't touched |

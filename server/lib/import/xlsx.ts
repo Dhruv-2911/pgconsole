@@ -20,7 +20,7 @@ interface Workbook {
   sheets: { name: string; part: string }[]
   date1904: boolean
   styles: (DateFormat | undefined)[] // by cell style index
-  shared: string[]
+  shared: SharedStrings
 }
 
 interface SheetRow {
@@ -143,7 +143,7 @@ async function readWorkbook(zip: ZipFile): Promise<Workbook> {
     sheets,
     date1904,
     styles: stylesPart && zip.has(stylesPart) ? await readStyles(zip, stylesPart) : [],
-    shared: sharedPart && zip.has(sharedPart) ? await readSharedStrings(zip, sharedPart) : [],
+    shared: sharedPart && zip.has(sharedPart) ? await readSharedStrings(zip, sharedPart) : { get: () => undefined },
   }
 }
 
@@ -184,8 +184,22 @@ export function dateFormat(id: number, code: string | undefined): DateFormat | u
   return date && time ? 'datetime' : date ? 'date' : time ? 'time' : undefined
 }
 
-async function readSharedStrings(zip: ZipFile, part: string): Promise<string[]> {
-  const strings: string[] = []
+// Every shared string as UTF-8 in one buffer, with where each ends. A million short strings
+// take about 20 MB this way, outside the JavaScript heap; as separate strings they take
+// several times that, and a bigger heap lets the garbage of reading the sheet pile up higher
+// before it is collected. They are joined in batches, so the XML text is let go as it is read.
+interface SharedStrings {
+  get(index: number): string | undefined
+}
+
+const SHARED_BATCH = 10_000
+
+async function readSharedStrings(zip: ZipFile, part: string): Promise<SharedStrings> {
+  const blocks: Buffer[] = []
+  let batch: string[] = []
+  let ends = new Uint32Array(SHARED_BATCH)
+  let count = 0
+  let size = 0
   let current = ''
   let inT = false
   let phonetic = 0 // inside <rPh>: reading hints, not the text
@@ -196,15 +210,32 @@ async function readSharedStrings(zip: ZipFile, part: string): Promise<string[]> 
       else if (tag.local === 't') inT = true
     },
     close: (tag) => {
-      if (tag.local === 'si') strings.push(unescapeXstring(current))
-      else if (tag.local === 'rPh') phonetic--
+      if (tag.local === 'si') {
+        const text = unescapeXstring(current)
+        batch.push(text)
+        size += Buffer.byteLength(text)
+        if (count === ends.length) {
+          const grown = new Uint32Array(ends.length * 2)
+          grown.set(ends)
+          ends = grown
+        }
+        ends[count++] = size
+        if (batch.length === SHARED_BATCH) {
+          blocks.push(Buffer.from(batch.join('')))
+          batch = []
+        }
+      } else if (tag.local === 'rPh') phonetic--
       else if (tag.local === 't') inT = false
     },
     text: (text) => {
       if (inT && phonetic === 0) current += text
     },
   })
-  return strings
+  blocks.push(Buffer.from(batch.join('')))
+  const all = Buffer.concat(blocks)
+  return {
+    get: (index) => (Number.isInteger(index) && index >= 0 && index < count ? all.toString('utf8', index === 0 ? 0 : ends[index - 1], ends[index]) : undefined),
+  }
 }
 
 // Excel writes characters XML can't hold as _xHHHH_ (a CR as _x000D_).
@@ -316,7 +347,7 @@ function cellValue(
 ): string | null {
   switch (type) {
     case 's': {
-      const text = v === undefined ? undefined : book.shared[Number(v)]
+      const text = v === undefined ? undefined : book.shared.get(Number(v))
       return text ?? null
     }
     case 'inlineStr':

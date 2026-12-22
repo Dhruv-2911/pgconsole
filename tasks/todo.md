@@ -92,7 +92,7 @@ touched files
 ## Task 3: JSON reader and type guessing
 
 **Description:**
-- `server/lib/import/json.ts`: refuse files over 200 MB before reading; `JSON.parse` with
+- `server/lib/import/json.ts`: refuse files over 200 MB (now 50 MB, see Checkpoint B) before reading; `JSON.parse` with
   a reviver that keeps each number's source text; the top level must be an array of
   objects; columns in order of first appearance; a missing key is NULL; `true`/`false`
   as text; nested objects and arrays as JSON text (numbers inside keep their digits too).

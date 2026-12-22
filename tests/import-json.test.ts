@@ -73,7 +73,7 @@ describe('readJson', () => {
   })
 
   it('refuses a file over the limit before reading it', async () => {
-    await expect(read('[{"a": 1}]', { maxBytes: 5 })).rejects.toThrow(new ImportFileError('This JSON file is over 200 MB. Import it as CSV instead.'))
+    await expect(read('[{"a": 1}]', { maxBytes: 5 })).rejects.toThrow(new ImportFileError('This JSON file is over 50 MB. Import it as CSV instead.'))
     expect((await read('[{"a": 1}]', { maxBytes: 10 })).rows).toHaveLength(1)
   })
 

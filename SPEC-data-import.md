@@ -28,7 +28,7 @@ written by hand.
    changed (a new table isn't created), and the message names the row and the column.
    Cancel changes nothing either.
 7. A file of any size imports: CSV and Excel are read as they stream, so memory stays
-   flat. JSON is read whole, up to 200 MB.
+   flat. JSON is read whole, up to 50 MB.
 8. A file Export wrote comes back as the same rows: NULL stays NULL and empty text stays
    empty text (CSV, TSV and JSON), and text Export guarded against spreadsheet formulas
    comes back without the guard.
@@ -89,15 +89,15 @@ written by hand.
 |---|---|
 | CSV / TSV | RFC 4180, as Export writes it: fields quoted with `"`, `""` inside quotes for a quote, line breaks inside quotes kept; CRLF, LF or CR between rows. Our own small streaming parser: papaparse doesn't say whether a field was quoted, so it can't tell `""` from an empty field. The CSV delimiter is detected from the first lines (`,` `;` tab `\|`) and can be changed; TSV uses tab. A row with more or fewer fields than the header stops the import, as `COPY` does. The `'` Export puts before text starting with `=`, `+`, `-`, `@`, tab or CR (its formula guard) is removed, header names included (decision 8). |
 | Excel (`.xlsx`) | The first sheet, or the one chosen. Shared strings, inline strings and formula results are text; numbers keep the digits the file stores; TRUE/FALSE become `true`/`false`; a number with a date format becomes `yyyy-mm-dd` or `yyyy-mm-dd hh:mm:ss`, in the 1900 or 1904 date system the workbook uses; an error cell (`#N/A`) stops the import. Empty and missing cells are NULL; rows with no values are skipped. |
-| JSON | One array of objects, as Export writes it, read whole (up to 200 MB; a bigger file is refused with a hint to use CSV). Keys become columns in the order they first appear; a key an object lacks is NULL. Numbers keep all their digits (`JSON.parse` with the number's source text); `true`/`false` as they are; nested objects and arrays as JSON text; strings as they are. Anything else is refused. |
+| JSON | One array of objects, as Export writes it, read whole (up to 50 MB; a bigger file is refused with a hint to use CSV). Keys become columns in the order they first appear; a key an object lacks is NULL. Numbers keep all their digits (`JSON.parse` with the number's source text); `true`/`false` as they are; nested objects and arrays as JSON text; strings as they are. Anything else is refused. |
 
 - **Encoding:** UTF-8, with or without a byte-order mark. A file that isn't UTF-8 is
   refused: "This file isn't UTF-8 text. In Excel, save it as CSV UTF-8."
 - **Header row:** on by default for CSV, TSV and Excel; can be turned off.
 - **Excel without loading the sheet into memory:** the zip's central directory gives each
   part's place in the file, so the parts are read in the order needed (workbook, styles,
-  shared strings, then the sheet), each inflated by `fflate` as it streams and parsed by
-  `saxes`. Only the shared strings are held in memory.
+  shared strings, then the sheet), each inflated by Node's `zlib` as it streams and parsed
+  by `saxes`. Only the shared strings are held in memory, as UTF-8 in one buffer.
 - **Row numbers in messages** are where the user finds the row: the sheet's row number
   in Excel, the line in a CSV or TSV (a quoted line break makes a record span lines; the
   record's first line is given), the object's position in JSON.
@@ -191,8 +191,8 @@ choosing `text` for the column.
   since; its one dependency `xmlchars`, by the same author, is MIT, 59 KB, with none of its
   own), the streaming XML parser for Excel sheets (decision 4, approved). `exceljs` uses it
   inside.
-- Everything else exists: `fflate` (data-export), postgres.js, ConnectRPC streaming, the
-  export's token registry, and Electron's `dialog`.
+- Everything else exists: Node's `zlib`, postgres.js, ConnectRPC streaming, the export's
+  token registry, and Electron's `dialog`.
 
 ## Commands
 
@@ -264,7 +264,7 @@ tests/desktop-smoke/smoke.mjs                + imports in the packaged app
   - read a path the user didn't choose in the Open dialog, or write to the chosen file;
   - commit part of an import;
   - build SQL from file values or unquoted names;
-  - hold a whole CSV file or Excel sheet in memory (JSON, up to 200 MB, is read whole).
+  - hold a whole CSV file or Excel sheet in memory (JSON, up to 50 MB, is read whole).
 
 ## Success Criteria
 
@@ -301,11 +301,15 @@ tests/desktop-smoke/smoke.mjs                + imports in the packaged app
    `COPY` 600,000 rows/s, batched `INSERT` 250,000–285,000 rows/s. No dependency change.
 2. **Three modes:** Append, Replace, Upsert (by primary key).
 3. **New tables,** with types guessed from the data and editable, as Navicat does.
-4. **Excel read with `fflate` and `saxes`** (new dependency, approved) by our own
-   streaming reader; values as stored, dates as ISO text.
+4. **Excel read with `saxes`** (new dependency, approved) by our own streaming reader;
+   values as stored, dates as ISO text. (Planned with `fflate`'s inflate; Node's `zlib`
+   replaced it after the scale test: `fflate` allocates a new buffer of up to a megabyte
+   per chunk, which left over 100 MB of freed memory in the process at a million rows.)
 5. **A small set of file options:** header row, CSV delimiter (detected, changeable),
    Excel sheet; UTF-8 only.
-6. **JSON read whole,** up to 200 MB, with no new dependency.
+6. **JSON read whole,** up to 50 MB, with no new dependency. (Planned as 200 MB; the scale
+   test measured JSON at about nine times its size in memory, 1.75 GB for 177 MB, so the
+   limit came down, as the plan's risk table said it would.)
 7. **Our own CSV parser** (no dependency), so `""` and an empty field stay apart, as
    decision 8 of data-export requires.
 8. **The formula guard is removed on import** (CSV and TSV): a `'` followed by what Export
