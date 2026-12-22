@@ -256,7 +256,7 @@ await check(`a query on ${args['pg-database']} runs with Ctrl+Enter`, async () =
 })
 
 await check("the results grid's Export menu writes the rows to Excel", async () => {
-  const file = path.join(args.out, 'grid-export.xlsx')
+  const file = path.resolve(args.out, 'grid-export.xlsx')  // Windows refuses a relative download path
   await app.evaluate(({ session }, file) => {
     globalThis.smokeDownload = undefined
     session.defaultSession.once('will-download', (_event, item) => {
