@@ -9,6 +9,9 @@ export interface PgconsoleDesktop {
   chooseExportFile(options: { defaultName: string; format: ExportFormat }): Promise<{ token: string; fileName: string } | null>
   // Shows a chosen file in the system's file manager.
   showInFolder(token: string): Promise<void>
+  // Shows the Open dialog; the token names the chosen file to PreviewImportFile and
+  // ImportFromFile. Null: cancelled.
+  chooseImportFile(): Promise<{ token: string; fileName: string } | null>
 }
 
 declare global {

@@ -13,8 +13,8 @@ import { defaultDataDir, ensureDataDir } from './lib/settings/data-dir'
 import { initSettingsStore } from './lib/settings/store'
 import { loopbackHostGuard } from './lib/settings/host-guard'
 import { createKeyfileCipher, setSecretCipher } from './lib/settings/secrets'
-import { waitForInit, postReady, acceptExportFiles, type ParentPort } from './lib/settings/desktop'
-import { createExportFileRegistry, setExportFileRegistry } from './lib/export-file'
+import { waitForInit, postReady, acceptChosenFiles, type ParentPort } from './lib/settings/desktop'
+import { createExportFileRegistry, setExportFileRegistry, setImportFileRegistry, IMPORT_TOKEN_TTL_MS } from './lib/export-file'
 import { desktopTokenGate } from './lib/settings/token-gate'
 
 // __dirname is provided by esbuild banner
@@ -112,10 +112,14 @@ async function start() {
         const init = await waitForInit(parentPort)
         setSecretCipher(createKeyfileCipher(init.dataKey))
         desktopGate = desktopTokenGate(init.token)
-        // Exports write only files the app's Save dialog chose (SPEC-data-export.md).
+        // Exports write only files the app's Save dialog chose (SPEC-data-export.md), and
+        // imports read only files its Open dialog chose (SPEC-data-import.md).
         const exportFiles = createExportFileRegistry()
         setExportFileRegistry(exportFiles)
-        acceptExportFiles(parentPort, exportFiles)
+        acceptChosenFiles(parentPort, 'export-file', exportFiles)
+        const importFiles = createExportFileRegistry(Date.now, IMPORT_TOKEN_TTL_MS)
+        setImportFileRegistry(importFiles)
+        acceptChosenFiles(parentPort, 'import-file', importFiles)
       } catch (error) {
         console.error(`Error: ${error instanceof Error ? error.message : error}`)
         process.exit(1)

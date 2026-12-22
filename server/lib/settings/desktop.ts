@@ -49,22 +49,25 @@ export function postReady(port: ParentPort, listeningPort: number): void {
   port.postMessage({ type: 'ready', port: listeningPort })
 }
 
-// A file the user chose in the app's Save dialog, named by a one-time token.
-export function parseExportFile(data: unknown): { token: string; path: string } | undefined {
+// A file the user chose in the app's Save dialog (export-file) or Open dialog (import-file),
+// named by a token.
+export type ChosenFileMessage = 'export-file' | 'import-file'
+
+export function parseChosenFile(data: unknown, expected: ChosenFileMessage): { token: string; path: string } | undefined {
   if (typeof data !== 'object' || data === null) return undefined
   const { type, token, path: filePath } = data as Record<string, unknown>
-  if (type !== 'export-file' || typeof token !== 'string' || typeof filePath !== 'string') return undefined
+  if (type !== expected || typeof token !== 'string' || typeof filePath !== 'string') return undefined
   if (token.length < MIN_TOKEN_LENGTH || !path.isAbsolute(filePath)) return undefined
   return { token, path: filePath }
 }
 
 // Adds each chosen file to the registry and says so, so the app hands the page its token
-// only once an export with it can start.
-export function acceptExportFiles(port: ParentPort, registry: ExportFileRegistry): void {
+// only once an export or import with it can start.
+export function acceptChosenFiles(port: ParentPort, type: ChosenFileMessage, registry: ExportFileRegistry): void {
   port.on('message', ({ data }) => {
-    const file = parseExportFile(data)
+    const file = parseChosenFile(data, type)
     if (!file) return
     registry.add(file.token, file.path)
-    port.postMessage({ type: 'export-file-added', token: file.token })
+    port.postMessage({ type: `${type}-added`, token: file.token })
   })
 }

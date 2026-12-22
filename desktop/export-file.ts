@@ -45,7 +45,7 @@ export function registerExportFiles({ window, backend }: Options): void {
     const child = backend()
     if (!child) throw new Error("pgconsole's backend isn't running")
     const token = randomBytes(32).toString('base64url')
-    await giveToBackend(child, token, filePath)
+    await giveToBackend(child, 'export-file', token, filePath)
     chosen.set(token, filePath)
     return { token, fileName: path.basename(filePath) }
   })
@@ -59,26 +59,26 @@ export function registerExportFiles({ window, backend }: Options): void {
 }
 
 // The app window's own page: not another window, not a frame inside it.
-function fromAppPage(event: IpcMainInvokeEvent, win: BrowserWindow): boolean {
+export function fromAppPage(event: IpcMainInvokeEvent, win: BrowserWindow): boolean {
   const frame = event.senderFrame
   return event.sender === win.webContents && frame !== null && frame === win.webContents.mainFrame &&
     navigationDecision(frame.url, APP_ORIGIN) === 'app'
 }
 
-// Resolves once the backend has the file, so an export with the token can start at once.
-function giveToBackend(child: UtilityProcess, token: string, filePath: string): Promise<void> {
+// Resolves once the backend has the file, so an export or import with the token can start at once.
+export function giveToBackend(child: UtilityProcess, type: 'export-file' | 'import-file', token: string, filePath: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const answered = (message: { type?: string; token?: string }) => {
-      if (message?.type !== 'export-file-added' || message.token !== token) return
+      if (message?.type !== `${type}-added` || message.token !== token) return
       clearTimeout(timer)
       child.off('message', answered)
       resolve()
     }
     const timer = setTimeout(() => {
       child.off('message', answered)
-      reject(new Error("pgconsole's backend didn't answer; export again"))
+      reject(new Error("pgconsole's backend didn't answer; try again"))
     }, BACKEND_ANSWER_TIMEOUT_MS)
     child.on('message', answered)
-    child.postMessage({ type: 'export-file', token, path: filePath })
+    child.postMessage({ type, token, path: filePath })
   })
 }

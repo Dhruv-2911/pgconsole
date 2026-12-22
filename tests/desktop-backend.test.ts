@@ -7,7 +7,7 @@ import type { AddressInfo } from 'net'
 import express from 'express'
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { parseArgs, selectStartupMode } from '../server/lib/settings/startup'
-import { waitForInit, postReady, parseExportFile, acceptExportFiles, type ParentPort } from '../server/lib/settings/desktop'
+import { waitForInit, postReady, parseChosenFile, acceptChosenFiles, type ParentPort } from '../server/lib/settings/desktop'
 import { createExportFileRegistry } from '../server/lib/export-file'
 import { desktopTokenGate, DESKTOP_TOKEN_HEADER } from '../server/lib/settings/token-gate'
 
@@ -97,7 +97,7 @@ describe('export files from the desktop app', () => {
   const FILE = path.resolve('/home/me/Downloads/public_orders_2026-12-22.csv')
 
   it('parses a file chosen in the Save dialog', () => {
-    expect(parseExportFile({ type: 'export-file', token: FILE_TOKEN, path: FILE })).toEqual({ token: FILE_TOKEN, path: FILE })
+    expect(parseChosenFile({ type: 'export-file', token: FILE_TOKEN, path: FILE }, 'export-file')).toEqual({ token: FILE_TOKEN, path: FILE })
   })
 
   it.each([
@@ -109,13 +109,13 @@ describe('export files from the desktop app', () => {
     ['a path that is not a string', { type: 'export-file', token: FILE_TOKEN, path: 42 }],
     ['a value that is not an object', 'export-file'],
   ])('refuses %s', (_label, message) => {
-    expect(parseExportFile(message)).toBeUndefined()
+    expect(parseChosenFile(message, 'export-file')).toBeUndefined()
   })
 
   it('adds each chosen file to the registry, then tells the app', () => {
     const port = new FakeParentPort()
     const registry = createExportFileRegistry()
-    acceptExportFiles(port, registry)
+    acceptChosenFiles(port, 'export-file', registry)
 
     port.send({ type: 'export-file', token: FILE_TOKEN, path: FILE })
 
@@ -126,12 +126,33 @@ describe('export files from the desktop app', () => {
   it('ignores an invalid message, and answers nothing', () => {
     const port = new FakeParentPort()
     const registry = createExportFileRegistry()
-    acceptExportFiles(port, registry)
+    acceptChosenFiles(port, 'export-file', registry)
 
     port.send({ type: 'export-file', token: FILE_TOKEN, path: 'relative.csv' })
 
     expect(port.posted).toEqual([])
     expect(registry.take(FILE_TOKEN)).toBeUndefined()
+  })
+
+  it('parses a file chosen in the Open dialog as an import-file message, refused like the export\'s', () => {
+    expect(parseChosenFile({ type: 'import-file', token: FILE_TOKEN, path: FILE }, 'import-file')).toEqual({ token: FILE_TOKEN, path: FILE })
+    expect(parseChosenFile({ type: 'import-file', token: FILE_TOKEN, path: 'orders.csv' }, 'import-file')).toBeUndefined()
+    expect(parseChosenFile({ type: 'import-file', token: 'short', path: FILE }, 'import-file')).toBeUndefined()
+    expect(parseChosenFile({ type: 'import-file', token: FILE_TOKEN, path: FILE }, 'export-file')).toBeUndefined()
+  })
+
+  it('sends each kind of file to its own registry only, and acknowledges it in kind', () => {
+    const port = new FakeParentPort()
+    const exports = createExportFileRegistry()
+    const imports = createExportFileRegistry()
+    acceptChosenFiles(port, 'export-file', exports)
+    acceptChosenFiles(port, 'import-file', imports)
+
+    port.send({ type: 'import-file', token: FILE_TOKEN, path: FILE })
+
+    expect(port.posted).toEqual([{ type: 'import-file-added', token: FILE_TOKEN }])
+    expect(exports.peek(FILE_TOKEN)).toBeUndefined()
+    expect(imports.peek(FILE_TOKEN)).toBe(FILE)
   })
 })
 
