@@ -132,23 +132,38 @@ Status: **Approved 2026-12-22.**
   process's RSS. It runs only with `PGCONSOLE_SCALE_TEST=1`.
 
 **Acceptance criteria (against PGlite, through the RPC):**
-- [ ] A 10,000-row table exports in all six formats. The CSV's values equal the text
+- [x] A 10,000-row table exports in all six formats. The CSV's values equal the text
       Postgres gives for each value; the file appears only on completion, and no `.part`
-      is left.
-- [ ] A query with a `WHERE` and a join exports exactly its rows: real NULLs in JSON,
+      is left. (The SQL round trip uses a 200-row slice of the same all-types table:
+      PGlite crashed running 10,000 `INSERT`s as one script.)
+- [x] A query with a `WHERE` and a join exports exactly its rows: real NULLs in JSON,
       repeated names renamed, and the `search_path` used
-- [ ] `INSERT`, `UPDATE`, two statements, and the `sql` format for a query are refused
-      before anything runs
-- [ ] A `DELETE` in a `WITH`, `nextval()` and `SELECT … INTO` fail in the read-only
-      transaction: the table and the sequence are unchanged, and there is no file
-- [ ] Cancel (an aborted call) leaves no `.part`, and a file already at the path is
+- [x] `INSERT`, `UPDATE`, two statements, and the `sql` format for a query are refused
+      before anything runs (and SQL that doesn't parse); the token stays usable
+- [x] A `DELETE` in a `WITH`, `nextval()` and `SELECT … INTO` fail in the read-only
+      transaction: the table and the sequence are unchanged, and there is no file. The
+      parser already refuses the `WITH` (not kind `select`); an engine-level test shows
+      the read-only transaction stops it too ("cannot execute SELECT in a read-only
+      transaction")
+- [x] Cancel (an aborted call) leaves no `.part`, and a file already at the path is
       untouched
-- [ ] An unknown, used or expired token is refused, and nothing is written; with no
+- [x] An unknown, used or expired token is refused, and nothing is written; with no
       registry the RPC is refused
-- [ ] With the Excel limit lowered, the export stops with the message and leaves no file
-- [ ] Each export (completed, failed, cancelled) leaves one `data.export` audit event with
+- [x] With the Excel limit lowered, the export stops with the message and leaves no file
+- [x] Each export (completed, failed, cancelled) leaves one `data.export` audit event with
       its row count and format
-- [ ] Scale (local): 1,000,000 rows to CSV and to Excel, with RSS growth under 200 MB
+- [x] Scale (local): 1,000,000 rows to CSV and to Excel, with RSS growth under 200 MB.
+      CSV: 73.2 MB in 9.3 s, RSS 97 → 183 MB (growth 87 MB, first export's warm-up
+      included); Excel: 34.1 MB in 19.0 s, growth 4 MB. PGlite ran in a child process.
+
+Evidence: `tests/export-file.test.ts` 27/27 against PGlite through the handler; two
+mutations (`read write` instead of `read only`; no `.part` cleanup) fail 5 and 6 of them.
+`pnpm test --run` 911 passed (2 skipped: the scale test), `pnpm build`, `pnpm test:api`
+(3/3), `tsc -b`, the strict check and lint on the touched files pass (`pnpm lint` still
+reports 42 errors in files this module doesn't touch). Beyond the plan's files:
+`scripts/build-server.mjs`'s banner imports `createRequire` under an alias, because
+fflate's Node entry, now in the server bundle, imports `createRequire` too and the
+duplicate stopped `dist/server.mjs` from loading (found by `pnpm test:api`).
 
 **Verification:**
 - `pnpm gen`, then `pnpm vitest run tests/export-file.test.ts`

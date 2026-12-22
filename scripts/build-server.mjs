@@ -31,8 +31,8 @@ const buildConfig = {
   ],
   banner: {
     js: `#!/usr/bin/env node
-import { createRequire } from 'module';
-const require = createRequire(import.meta.url);
+import { createRequire as __bannerCreateRequire } from 'module';
+const require = __bannerCreateRequire(import.meta.url);
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 import { fileURLToPath } from 'url';

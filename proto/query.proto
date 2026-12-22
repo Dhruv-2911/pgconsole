@@ -24,6 +24,9 @@ service QueryService {
   rpc GetAuditLogEntries(GetAuditLogEntriesRequest) returns (GetAuditLogEntriesResponse);
   rpc GetSystemAuditLogEntries(GetSystemAuditLogEntriesRequest) returns (GetSystemAuditLogEntriesResponse);
   rpc AuditExport(AuditExportRequest) returns (AuditExportResponse);
+  // Desktop app only: writes a table, or a single SELECT's rows, to the file chosen in the
+  // app's Save dialog. Streams progress, then the result.
+  rpc ExportToFile(ExportToFileRequest) returns (stream ExportToFileResponse);
 }
 
 message ExecuteSQLRequest {
@@ -394,3 +397,30 @@ message AuditExportRequest {
 }
 
 message AuditExportResponse {}
+
+message ExportToFileRequest {
+  string connection_id = 1;
+  oneof source {
+    ExportTableSource table = 2;
+    ExportQuerySource query = 3;
+  }
+  string format = 4;      // csv, tsv, json, markdown, xlsx, or sql (tables only)
+  string file_token = 5;  // from the desktop app's Save dialog; works once
+}
+
+message ExportTableSource {
+  string schema = 1;
+  string table = 2;
+}
+
+message ExportQuerySource {
+  string sql = 1;          // a single SELECT
+  string search_path = 2;  // as the editor ran it (e.g., "myschema, public")
+}
+
+message ExportToFileResponse {
+  int64 rows = 1;          // rows written so far
+  bool done = 2;           // the last message: the file is complete
+  string file_name = 3;    // when done
+  int32 cells_cut = 4;     // when done: Excel values cut to its 32,767-character limit
+}

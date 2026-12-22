@@ -84,8 +84,8 @@ app before they can be exported, and the grid can't tell NULL from empty text.
 - **Batches:** a server-side cursor (postgres.js `.cursor(1000)`), 1,000 rows a batch.
   Memory doesn't depend on the table's size.
 - **Read-only:** the export runs in a `READ ONLY` transaction, so Postgres itself refuses
-  any write, `nextval()` or `SELECT INTO` that a query might hide (a data-modifying `WITH`
-  is still parsed as a `SELECT`).
+  any write, `nextval()` or `SELECT INTO` that a query might hide. (A data-modifying
+  `WITH` is refused even earlier: `parseSql` doesn't give it kind `select`.)
 - **Queries:** the SQL must parse (`parseSql`) as exactly one statement of kind
   `select`. Anything else is refused before it runs.
 - **Values as Postgres prints them:** rows are read unparsed (postgres.js `.raw()`), as the
@@ -216,8 +216,9 @@ tests/desktop-smoke/smoke.mjs                    + table and query exports in th
   - the tab's `search_path` is used;
   - `INSERT`, `UPDATE`, two statements and SQL `INSERT` as the format are refused before
     anything runs;
-  - `WITH d AS (DELETE … RETURNING *) SELECT …`, `SELECT nextval(…)` and `SELECT … INTO`
-    fail in the read-only transaction, change nothing and leave no file.
+  - `SELECT nextval(…)` and `SELECT … INTO` fail in the read-only transaction, change
+    nothing and leave no file; `WITH d AS (DELETE … RETURNING *) SELECT …` is refused
+    before it runs, and the read-only transaction stops it too (an engine-level test).
 - **Scale:** 1,000,000 rows to CSV and to Excel while the backend's memory is measured.
 - **Smoke (packaged app, Linux and Windows in CI):** right-click the smoke table →
   Export… → CSV and Excel, with the Save dialog replaced by a fixed path. Check the files,

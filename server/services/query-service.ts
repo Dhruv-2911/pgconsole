@@ -10,6 +10,11 @@ import { detectRequiredPermissions } from "../lib/sql-permissions";
 import { buildExecutableSql, formatExecutionError } from "../lib/execute-sql";
 import { auditSQL, auditExport, listAuditEvents, listSystemAuditEvents, type AuditEvent } from "../lib/audit";
 import { AUDIT_LOG_FETCH_LIMIT, AUDIT_LOG_DEFAULT_LIMIT } from "../../src/lib/constants";
+import path from "node:path";
+import type { Permission } from "../lib/config";
+import { EXPORT_FILE_FORMATS, ExportCancelledError, exportToFile, getExportFileRegistry, isSingleSelect, sourceSql, type ExportSource } from "../lib/export-file";
+import type { ExportFormat } from "../../src/lib/export/formats";
+import { ExcelRowLimitError } from "../../src/lib/export/xlsx";
 
 // Track active queries by queryId -> { pid, connectionDetails, email }
 const activeQueries = new Map<string, { pid: number; details: ConnectionDetails; email: string }>();
@@ -1264,5 +1269,95 @@ export const queryServiceHandlers: ServiceImpl<typeof QueryService> = {
     auditExport(user.email, req.connectionId, conn.database, req.sql, req.rowCount, req.format);
 
     return {};
+  },
+
+  // Desktop app only (SPEC-data-export.md): the backend writes the file the app's Save
+  // dialog chose, named here by a one-time token.
+  async *exportToFile(req, context) {
+    const registry = getExportFileRegistry();
+    if (!registry) {
+      throw new ConnectError("Exporting to a file is only available in the desktop app", Code.FailedPrecondition);
+    }
+    if (!req.connectionId) {
+      throw new ConnectError("connection_id is required", Code.InvalidArgument);
+    }
+    const format = req.format as ExportFormat;
+    if (!EXPORT_FILE_FORMATS.includes(format)) {
+      throw new ConnectError(`Unknown export format: ${req.format}`, Code.InvalidArgument);
+    }
+
+    const user = await getUserFromContext(context.values);
+    if (!user) {
+      throw new ConnectError('Authentication required', Code.Unauthenticated);
+    }
+
+    let source: ExportSource;
+    let permissions: Set<Permission>;
+    if (req.source.case === 'table') {
+      const { schema, table } = req.source.value;
+      if (!schema || !table) {
+        throw new ConnectError("schema and table are required", Code.InvalidArgument);
+      }
+      source = { kind: 'table', schema, table };
+      permissions = new Set<Permission>(['read', 'export']);
+    } else if (req.source.case === 'query') {
+      const { sql, searchPath } = req.source.value;
+      if (format === 'sql') {
+        throw new ConnectError("A query can't be exported as SQL INSERT statements; choose another format", Code.InvalidArgument);
+      }
+      if (!(await isSingleSelect(sql))) {
+        throw new ConnectError("Only a single SELECT can be exported to a file", Code.InvalidArgument);
+      }
+      const analysis = await detectRequiredPermissions(sql);
+      source = { kind: 'query', sql, searchPath };
+      permissions = new Set<Permission>([...analysis.permissions, 'export']);
+    } else {
+      throw new ConnectError("source is required", Code.InvalidArgument);
+    }
+    requirePermissions(user, req.connectionId, permissions, 'export to a file');
+    const details = getConnectionDetails(req.connectionId);
+
+    const filePath = registry.take(req.fileToken);
+    if (!filePath) {
+      throw new ConnectError("The file chosen for this export is no longer available; export again and choose the file", Code.NotFound);
+    }
+
+    // The export runs on its own; this loop wakes on its progress and on its end.
+    const progress = { rows: 0 };
+    let wake: (() => void) | undefined;
+    let settled = false;
+    const run = exportToFile({
+      details, appUser: user.email, source, format, filePath, signal: context.signal, progress,
+      onProgress: () => wake?.(),
+    }).finally(() => {
+      settled = true;
+      wake?.();
+    });
+    run.catch(() => {});
+
+    try {
+      let reported = 0;
+      while (!settled) {
+        await new Promise<void>((resolve) => { wake = resolve; });
+        wake = undefined;
+        if (!settled && progress.rows !== reported) {
+          reported = progress.rows;
+          yield { rows: BigInt(reported) };
+        }
+      }
+      const result = await run;
+      yield { rows: BigInt(result.rows), done: true, fileName: path.basename(filePath), cellsCut: result.cellsCut };
+    } catch (err) {
+      if (err instanceof ExportCancelledError || context.signal.aborted) {
+        throw new ConnectError("The export was cancelled", Code.Canceled);
+      }
+      if (err instanceof ExcelRowLimitError) throw new ConnectError(err.message, Code.ResourceExhausted);
+      if (err instanceof ConnectError) throw err;
+      throw new ConnectError(err instanceof Error ? err.message : String(err), Code.Unknown);
+    } finally {
+      // Wait for the export to stop (a closed stream returns here early) before recording it.
+      await run.catch(() => {});
+      auditExport(user.email, req.connectionId, details.database, sourceSql(source), progress.rows, format);
+    }
   },
 };

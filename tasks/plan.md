@@ -78,12 +78,12 @@ tag) is your call after the review and is not a task here.
 - [x] The SQL output, run into PGlite, gives back the source rows; the `.xlsx` unzips into well-formed XML; the grid's Excel export downloads in the dev app (checked in the packaged app: smoke 20/20 against the PGlite stand-in, and `openpyxl` reads the file)
 
 ### Phase 2: The engine
-- [ ] Task 3: `export-file.ts` and the `ExportToFile` RPC, tested against PGlite
+- [x] Task 3: `export-file.ts` and the `ExportToFile` RPC, tested against PGlite
 - [ ] Task 4: The desktop bridge: Save dialog, one-time tokens, Show in Folder
 
 ### Checkpoint B: Engine
 - [ ] vitest, `pnpm build`, `pnpm test:api`, `tsc -b`, the strict check, touched-file lint
-- [ ] 1,000,000 rows to CSV and Excel with the backend's memory growth under 200 MB (the scale test, run locally)
+- [x] 1,000,000 rows to CSV and Excel with the backend's memory growth under 200 MB (the scale test, run locally: CSV growth 87 MB, Excel 4 MB)
 - [ ] In the packaged app, `ExportToFile` called from the page's console with a token from `chooseExportFile()` writes the file; a second call with the same token is refused
 
 ### Phase 3: The UI
