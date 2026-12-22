@@ -100,11 +100,25 @@ jobs:
           & "$env:PGBIN\pg_isready.exe" -h 127.0.0.1 -p 5432 -t 60
           & "$env:PGBIN\psql.exe" -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d postgres -f tests/desktop-smoke/seed.sql
 
+      # On some PCs, AppData\Local\Programs has an inheritable entry for an AppContainer
+      # package (another program put it there), and the install folder inherits it. Windows
+      # then lets Chromium's sandboxed processes read the folder only if it also grants ALL
+      # APPLICATION PACKAGES; without that, Electron stops at startup before any window. The
+      # installer must grant it. This gives the runner such an entry, with a made-up package SID.
+      - name: Give AppData\Local\Programs an AppContainer entry, as some PCs have
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $programs = "$env:LOCALAPPDATA\Programs"
+          New-Item -ItemType Directory -Force $programs | Out-Null
+          icacls $programs /grant '*S-1-15-2-1111111111-2222222222-3333333333-1444444444-1555555555-1666666666-1777777777:(OI)(CI)(RX)' /Q
+          icacls $programs
+
       - name: Install silently
         run: |
           Start-Process -FilePath $env:INSTALLER -ArgumentList '/S' -Wait
           $exe = "$env:LOCALAPPDATA\Programs\pgconsole\pgconsole.exe"
           if (-not (Test-Path $exe)) { throw "The installer didn't put pgconsole.exe in $exe" }
+          icacls (Split-Path $exe)
           "APP_EXE=$exe" >> $env:GITHUB_ENV
 
       - name: Smoke test the installed app
