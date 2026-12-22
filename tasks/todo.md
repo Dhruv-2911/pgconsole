@@ -123,7 +123,7 @@ touched files
 ---
 
 ## Checkpoint A: Readers
-- [ ] All Checkpoint A items in `plan.md`
+- [x] All Checkpoint A items in `plan.md`
 
 ---
 
@@ -149,20 +149,20 @@ touched files
     the connection; `onProgress` at most twice a second.
 
 **Acceptance criteria:**
-- [ ] Append, Replace and Upsert into existing tables give the rows the spec says
+- [x] Append, Replace and Upsert into existing tables give the rows the spec says
       (Upsert updates matched keys, adds the rest, and `DO NOTHING` when only keys match)
-- [ ] Unmatched columns get their defaults; a matched `GENERATED ALWAYS` identity column
+- [x] Unmatched columns get their defaults; a matched `GENERATED ALWAYS` identity column
       keeps the file's ids; a generated column can't be matched
-- [ ] A new table is created with the given names and types, and doesn't exist after a
+- [x] A new table is created with the given names and types, and doesn't exist after a
       failed or cancelled import
-- [ ] **Round trip:** the all-types sample table (`exp_sample`, 200 rows), written by the
+- [x] **Round trip:** the all-types sample table (`exp_sample`, 200 rows), written by the
       export writers to CSV, TSV, JSON and Excel files, imports into empty copies with
       the same `::text` rows (Excel: empty text comes back NULL)
-- [ ] A bad value gives "Row N, column "c": <Postgres's message>" with the right row for
+- [x] A bad value gives "Row N, column "c": <Postgres's message>" with the right row for
       each format, and the table is unchanged; an Upsert file with a key twice in one
       batch gives the batch's rows and Postgres's text
-- [ ] Cancel between batches rolls back, and the connection is usable afterwards
-- [ ] Batches respect both limits (checked with small limits)
+- [x] Cancel between batches rolls back, and the connection is usable afterwards
+- [x] Batches respect both limits (checked with small limits)
 
 **Verification:** `pnpm vitest run tests/import-file.test.ts`; `npx tsc -b`; lint on the
 touched files

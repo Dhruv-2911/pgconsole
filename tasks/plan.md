@@ -66,11 +66,11 @@ branch as 1fc6dbb) is your call after the review and is not a task here.
 - [x] Task 3: JSON reader and type guessing
 
 ### Checkpoint A: Readers
-- [ ] vitest, `pnpm build`, `tsc -b`, touched-file lint
-- [ ] Every file the export writers produce (CSV, TSV, JSON, Excel) reads back to the values written; Excel-like and LibreOffice-like workbooks read as the spec says
+- [x] vitest, `pnpm build`, `tsc -b`, touched-file lint
+- [x] Every file the export writers produce (CSV, TSV, JSON, Excel) reads back to the values written; Excel-like and LibreOffice-like workbooks read as the spec says (vitest 1014 passed; pnpm build OK; real LibreOffice files are checked in CI by Task 9 (not installed locally))
 
 ### Phase 2: The engine
-- [ ] Task 4: The import engine (`import-file.ts`), tested against PGlite, with the round trip
+- [x] Task 4: The import engine (`import-file.ts`), tested against PGlite, with the round trip
 - [ ] Task 5: `PreviewImportFile` and `ImportFromFile`, read tokens, `auditImport`
 - [ ] Task 6: The desktop bridge: Open dialog and import tokens
 
