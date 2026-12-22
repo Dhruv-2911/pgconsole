@@ -405,7 +405,7 @@ the same header. In the artifact, its CSV has every value as written (the 30-dig
 ---
 
 ## Checkpoint C: Complete
-- [ ] All Checkpoint C items in `plan.md` (all but the human review are done)
+- [x] All Checkpoint C items in `plan.md` (human review: approved 2026-12-22)
 
 ### The spec's success criteria
 1. **Whole tables, every format:** met. `tests/export-file.test.ts` exports a 10,000-row

@@ -94,7 +94,7 @@ tag) is your call after the review and is not a task here.
 ### Checkpoint C: Complete
 - [x] A dry run is green on both systems with the new smoke checks and the LibreOffice check (run 50989093771; after decision 8, run 50993564626)
 - [x] All 8 spec success criteria checked, with evidence; `CAPABILITY-MAP.md` and `.claude/CLAUDE.md` updated; branch pushed (criterion 1's NULL and empty text in CSV settled at the review: decision 8)
-- [ ] **Human review**
+- [x] **Human review** (approved 2026-12-22; shipped in `v0.4.0`)
 
 ## Parallelization
 

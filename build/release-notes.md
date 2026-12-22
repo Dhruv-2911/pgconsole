@@ -1,4 +1,4 @@
-pgconsole is a desktop app for PostgreSQL: add your servers, browse and edit data, run SQL, and ask an AI provider of your choice for help. It runs on Windows 10 and 11, Ubuntu 22.04 and later, and Debian 12 and later (64-bit).
+pgconsole is a desktop app for PostgreSQL: add your servers, browse and edit data, run SQL, export whole tables and query results to CSV, Excel and other formats, and ask an AI provider of your choice for help. It runs on Windows 10 and 11, Ubuntu 22.04 and later, and Debian 12 and later (64-bit).
 
 To check a download, compare its SHA-256 with the one above: in PowerShell, `Get-FileHash .\<file>`; on Linux, `sha256sum <file>`.
 
