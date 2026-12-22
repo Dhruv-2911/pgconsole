@@ -6,6 +6,7 @@ import { APP_DIR_NAME } from '../server/lib/settings/data-dir'
 import { APP_ORIGIN, APP_SCHEME, forwardToBackend } from './app-protocol'
 import { startBackend, type Backend } from './backend'
 import { loadDataKey, type OsEncryption } from './data-key'
+import { registerExportFiles } from './export-file'
 import { menuTemplate, OPEN_SETTINGS_CHANNEL } from './menu'
 import { createUpdater } from './updater'
 import { createMainWindow, restrictPermissions } from './window'
@@ -107,6 +108,7 @@ async function start(): Promise<void> {
   protocol.handle(APP_SCHEME, (request) => forwardToBackend(request, backend, (url, init) => net.fetch(url, init)))
 
   restrictPermissions()
+  registerExportFiles({ window: () => mainWindow, backend: () => backend?.child })
   const updater = await createUpdater({ dataDir, logsDir, window: () => mainWindow })
   Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate({
     openSettings: () => mainWindow?.webContents.send(OPEN_SETTINGS_CHANNEL),

@@ -201,16 +201,32 @@ duplicate stopped `dist/server.mjs` from loading (found by `pnpm test:api`).
   `export-file` message to it.
 
 **Acceptance criteria:**
-- [ ] Unit: `parseExportFile` accepts a valid message, and refuses relative paths, short
+- [x] Unit: `parseExportFile` accepts a valid message, and refuses relative paths, short
       tokens, other types and missing fields
-- [ ] In the packaged app (`pnpm desktop:pack`, Xvfb, with `dialog.showSaveDialog`
+- [x] In the packaged app (`pnpm desktop:pack`, Xvfb, with `dialog.showSaveDialog`
       replaced in the main process):
   - `chooseExportFile()` returns a token and a file name, and `ExportToFile` with it
     writes the file;
   - the same token again is refused;
   - a call from the page with a made-up token is refused.
-- [ ] The preload exposes only the two new functions besides `onOpenSettings`, and no IPC
+- [x] The preload exposes only the two new functions besides `onOpenSettings`, and no IPC
       event object reaches the page
+
+Evidence: `tests/desktop-backend.test.ts` 29/29 (new: `parseExportFile` accepts a valid
+message and refuses 7 bad ones; `acceptExportFiles` adds a valid file and acknowledges it,
+and ignores an invalid one). Packaged app (`pnpm desktop:pack`, Xvfb, PGlite stand-in,
+`/tmp/claude-1001/s/972782579924/scratchpad/bridge-check.mjs`) 12/12: the preload exposes
+`chooseExportFile`, `onOpenSettings`, `showInFolder` only; the Save dialog opens on the
+window in Downloads with the default name and a CSV filter; `ExportToFile` with the token
+writes `customers.csv` (3 rows, no `.part`); the same token again and a made-up token get
+`not_found`; a cancelled dialog gives `null`; an unknown format is refused; Show in Folder
+shows the chosen file and nothing for an unknown token. Smoke 20/20 on the same package.
+`pnpm test --run` 921 passed, `pnpm test:api` 3/3, `tsc -b`, the strict check and lint on
+the touched files pass.
+Beyond the plan: the main process waits for the backend's `export-file-added` answer
+before giving the page its token, so `ExportToFile` (HTTP) can never arrive before the
+token (message port); the channel names are in `desktop/export-channels.ts`, which imports
+nothing, because the sandboxed preload can only require `electron`.
 
 **Verification:**
 - `pnpm vitest run tests/desktop-backend.test.ts`, `npx tsc -b`, lint
@@ -228,7 +244,7 @@ duplicate stopped `dist/server.mjs` from loading (found by `pnpm test:api`).
 ---
 
 ## Checkpoint B: Engine
-- [ ] All Checkpoint B items in `plan.md`
+- [x] All Checkpoint B items in `plan.md`
 
 ---
 

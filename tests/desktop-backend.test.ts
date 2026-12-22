@@ -7,7 +7,8 @@ import type { AddressInfo } from 'net'
 import express from 'express'
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { parseArgs, selectStartupMode } from '../server/lib/settings/startup'
-import { waitForInit, postReady, type ParentPort } from '../server/lib/settings/desktop'
+import { waitForInit, postReady, parseExportFile, acceptExportFiles, type ParentPort } from '../server/lib/settings/desktop'
+import { createExportFileRegistry } from '../server/lib/export-file'
 import { desktopTokenGate, DESKTOP_TOKEN_HEADER } from '../server/lib/settings/token-gate'
 
 const defaultDir = () => '/home/me/.config/pgconsole'
@@ -88,6 +89,49 @@ describe('postReady', () => {
     const port = new FakeParentPort()
     postReady(port, 41234)
     expect(port.posted).toEqual([{ type: 'ready', port: 41234 }])
+  })
+})
+
+describe('export files from the desktop app', () => {
+  const FILE_TOKEN = 'b'.repeat(43)
+  const FILE = path.resolve('/home/me/Downloads/public_orders_2026-12-22.csv')
+
+  it('parses a file chosen in the Save dialog', () => {
+    expect(parseExportFile({ type: 'export-file', token: FILE_TOKEN, path: FILE })).toEqual({ token: FILE_TOKEN, path: FILE })
+  })
+
+  it.each([
+    ['a relative path', { type: 'export-file', token: FILE_TOKEN, path: 'Downloads/orders.csv' }],
+    ['a short token', { type: 'export-file', token: 'short', path: FILE }],
+    ['another message type', { type: 'init', token: FILE_TOKEN, path: FILE }],
+    ['a missing token', { type: 'export-file', path: FILE }],
+    ['a missing path', { type: 'export-file', token: FILE_TOKEN }],
+    ['a path that is not a string', { type: 'export-file', token: FILE_TOKEN, path: 42 }],
+    ['a value that is not an object', 'export-file'],
+  ])('refuses %s', (_label, message) => {
+    expect(parseExportFile(message)).toBeUndefined()
+  })
+
+  it('adds each chosen file to the registry, then tells the app', () => {
+    const port = new FakeParentPort()
+    const registry = createExportFileRegistry()
+    acceptExportFiles(port, registry)
+
+    port.send({ type: 'export-file', token: FILE_TOKEN, path: FILE })
+
+    expect(port.posted).toEqual([{ type: 'export-file-added', token: FILE_TOKEN }])
+    expect(registry.take(FILE_TOKEN)).toBe(FILE)
+  })
+
+  it('ignores an invalid message, and answers nothing', () => {
+    const port = new FakeParentPort()
+    const registry = createExportFileRegistry()
+    acceptExportFiles(port, registry)
+
+    port.send({ type: 'export-file', token: FILE_TOKEN, path: 'relative.csv' })
+
+    expect(port.posted).toEqual([])
+    expect(registry.take(FILE_TOKEN)).toBeUndefined()
   })
 })
 

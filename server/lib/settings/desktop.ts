@@ -1,10 +1,14 @@
 // Handshake with the pgconsole desktop app, which runs this server in an Electron utility
 // process. The app sends the settings key and the per-launch token over the process's
 // message port (never argv or the environment); the server answers with its port.
+// Later, the app sends each file chosen in its Save dialog for an export, the same way.
+import path from 'path'
+import type { ExportFileRegistry } from '../export-file'
 
 // Electron's process.parentPort, typed here so the server never imports Electron.
 export interface ParentPort {
   once(event: 'message', listener: (event: { data: unknown }) => void): unknown
+  on(event: 'message', listener: (event: { data: unknown }) => void): unknown
   postMessage(message: unknown): void
 }
 
@@ -43,4 +47,24 @@ function parseInit(data: unknown): DesktopInit | undefined {
 
 export function postReady(port: ParentPort, listeningPort: number): void {
   port.postMessage({ type: 'ready', port: listeningPort })
+}
+
+// A file the user chose in the app's Save dialog, named by a one-time token.
+export function parseExportFile(data: unknown): { token: string; path: string } | undefined {
+  if (typeof data !== 'object' || data === null) return undefined
+  const { type, token, path: filePath } = data as Record<string, unknown>
+  if (type !== 'export-file' || typeof token !== 'string' || typeof filePath !== 'string') return undefined
+  if (token.length < MIN_TOKEN_LENGTH || !path.isAbsolute(filePath)) return undefined
+  return { token, path: filePath }
+}
+
+// Adds each chosen file to the registry and says so, so the app hands the page its token
+// only once an export with it can start.
+export function acceptExportFiles(port: ParentPort, registry: ExportFileRegistry): void {
+  port.on('message', ({ data }) => {
+    const file = parseExportFile(data)
+    if (!file) return
+    registry.add(file.token, file.path)
+    port.postMessage({ type: 'export-file-added', token: file.token })
+  })
 }

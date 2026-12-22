@@ -79,12 +79,12 @@ tag) is your call after the review and is not a task here.
 
 ### Phase 2: The engine
 - [x] Task 3: `export-file.ts` and the `ExportToFile` RPC, tested against PGlite
-- [ ] Task 4: The desktop bridge: Save dialog, one-time tokens, Show in Folder
+- [x] Task 4: The desktop bridge: Save dialog, one-time tokens, Show in Folder
 
 ### Checkpoint B: Engine
-- [ ] vitest, `pnpm build`, `pnpm test:api`, `tsc -b`, the strict check, touched-file lint
+- [x] vitest, `pnpm build`, `pnpm test:api`, `tsc -b`, the strict check, touched-file lint (vitest 921)
 - [x] 1,000,000 rows to CSV and Excel with the backend's memory growth under 200 MB (the scale test, run locally: CSV growth 87 MB, Excel 4 MB)
-- [ ] In the packaged app, `ExportToFile` called from the page's console with a token from `chooseExportFile()` writes the file; a second call with the same token is refused
+- [x] In the packaged app, `ExportToFile` called from the page's console with a token from `chooseExportFile()` writes the file; a second call with the same token is refused (12/12 bridge checks; smoke 20/20)
 
 ### Phase 3: The UI
 - [ ] Task 5: Table export: Export… in the object tree, the dialog, the notices

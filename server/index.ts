@@ -13,7 +13,8 @@ import { defaultDataDir, ensureDataDir } from './lib/settings/data-dir'
 import { initSettingsStore } from './lib/settings/store'
 import { loopbackHostGuard } from './lib/settings/host-guard'
 import { createKeyfileCipher, setSecretCipher } from './lib/settings/secrets'
-import { waitForInit, postReady, type ParentPort } from './lib/settings/desktop'
+import { waitForInit, postReady, acceptExportFiles, type ParentPort } from './lib/settings/desktop'
+import { createExportFileRegistry, setExportFileRegistry } from './lib/export-file'
 import { desktopTokenGate } from './lib/settings/token-gate'
 
 // __dirname is provided by esbuild banner
@@ -111,6 +112,10 @@ async function start() {
         const init = await waitForInit(parentPort)
         setSecretCipher(createKeyfileCipher(init.dataKey))
         desktopGate = desktopTokenGate(init.token)
+        // Exports write only files the app's Save dialog chose (SPEC-data-export.md).
+        const exportFiles = createExportFileRegistry()
+        setExportFileRegistry(exportFiles)
+        acceptExportFiles(parentPort, exportFiles)
       } catch (error) {
         console.error(`Error: ${error instanceof Error ? error.message : error}`)
         process.exit(1)
