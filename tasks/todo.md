@@ -269,13 +269,31 @@ nothing, because the sandboxed preload can only require `electron`.
   `hasExport`.
 
 **Acceptance criteria:**
-- [ ] Unit tests for the helpers
-- [ ] In the packaged app: right-click a table → Export… → CSV → (stubbed Save dialog) →
+- [x] Unit tests for the helpers
+- [x] In the packaged app: right-click a table → Export… → CSV → (stubbed Save dialog) →
       the progress notice, then "Exported N rows to <file>" with Show in Folder; the file
       holds the whole table
-- [ ] Cancel during a large export (100,000 rows) stops it, says so, and leaves no file
-- [ ] Views, materialized views, functions and procedures have no Export…; nor does the
+- [x] Cancel during a large export (100,000 rows) stops it, says so, and leaves no file
+- [x] Views, materialized views, functions and procedures have no Export…; nor does the
       browser version
+
+Evidence: `tests/export-files.test.ts` 7/7 (file names, unsafe characters, formats per
+source, the Excel limit and its warning). Packaged app (Xvfb, PGlite stand-in,
+`/tmp/claude-1001/s/972782579924/scratchpad/ui-export-check.mjs`) 14/14: a table's menu has
+Export…, a view, materialized view, function and procedure don't; the dialog lists six
+formats; CSV of `customers` → "Exported 3 rows to public_customers_2026-12-22.csv" with
+Show in Folder (shows that file), and the file has all 3 rows; `export_big` (300,000
+rows) shows "Exporting public.export_big: 108,000 rows", Cancel → "Export of
+public.export_big cancelled", no file and no `.part`; a window without the preload (the
+browser version's page) has no Export…. Screenshots in
+`/tmp/claude-1001/s/972782579924/scratchpad/ui-out/` (1-dialog, 2-progress, 3-done,
+4-cancelled). Aborting the stream in the page reaches the backend through `app://` (the
+cancel probe: the `.part` goes, and the audit has the rows written). Found here and
+fixed separately: cancel dropped the connection without a rollback, which left PGlite's
+shared session inside the read-only transaction; it now stops at the next batch and
+rolls back (regression check in `tests/export-file.test.ts`; four cancels in a row, then
+a write, on the stand-in). `pnpm test --run` 928 passed, `tsc -b`, `pnpm test:api`, lint
+and the strict check pass.
 
 **Verification:**
 - `pnpm vitest run tests/export-files.test.ts`, `pnpm build`, `npx tsc -b`, lint

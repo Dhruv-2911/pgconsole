@@ -8,6 +8,8 @@ import { ObjectTree, type ObjectType } from './ObjectTree'
 import { Button } from '../ui/button'
 import { Tooltip, TooltipTrigger, TooltipContent } from '../ui/tooltip'
 import { useMaterializedViews, useFunctions, useProcedures, useRefreshSchemaCache, invalidateSchemaQueries, connectionKeys } from '../../hooks/useQuery'
+import { useConnectionPermissions } from '../../hooks/usePermissions'
+import { ExportFileDialog } from './ExportFileDialog'
 import type { SelectedObject } from './SQLEditorLayout'
 
 interface ObjectSidebarProps {
@@ -51,6 +53,10 @@ export function ObjectSidebar({
   tablesError,
 }: ObjectSidebarProps) {
   const [searchQuery, setSearchQuery] = useState('')
+  // Exporting a table to a file: the desktop app only, with the export permission
+  const [exportTable, setExportTable] = useState<{ schema: string; table: string } | null>(null)
+  const { hasExport } = useConnectionPermissions(connectionId)
+  const canExportToFile = !!window.pgconsoleDesktop && hasExport
   const queryClient = useQueryClient()
   const navigate = useNavigate()
 
@@ -162,8 +168,16 @@ export function ObjectSidebar({
           onObjectDoubleClick={onObjectDoubleClick}
           onViewSchema={onViewSchema}
           onGenerateSQL={onGenerateSQL}
+          onExport={canExportToFile ? (schema, table) => setExportTable({ schema, table }) : undefined}
           schema={selectedSchema || ''}
           connectionId={connectionId}
+        />
+      )}
+      {exportTable && (
+        <ExportFileDialog
+          connectionId={connectionId}
+          source={{ kind: 'table', ...exportTable }}
+          onClose={() => setExportTable(null)}
         />
       )}
       <div className="flex items-center justify-between border-t border-gray-200 px-2 py-1.5">

@@ -87,7 +87,7 @@ tag) is your call after the review and is not a task here.
 - [x] In the packaged app, `ExportToFile` called from the page's console with a token from `chooseExportFile()` writes the file; a second call with the same token is refused (12/12 bridge checks; smoke 20/20)
 
 ### Phase 3: The UI
-- [ ] Task 5: Table export: Export… in the object tree, the dialog, the notices
+- [x] Task 5: Table export: Export… in the object tree, the dialog, the notices
 - [ ] Task 6: Query export: Export Query to File… in the grid
 - [ ] Task 7: Smoke checks in the packaged app, LibreOffice in the Linux job; dry runs
 

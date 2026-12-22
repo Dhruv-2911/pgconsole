@@ -27,6 +27,8 @@ interface ObjectTreeProps {
   onObjectDoubleClick: (schema: string, objectName: string, objectType: ObjectType, args?: string) => void
   onViewSchema: (schema: string, objectName: string, objectType: ObjectType, args?: string) => void
   onGenerateSQL?: (schema: string, objectName: string, objectType: ObjectType, sqlType: 'select' | 'insert' | 'update' | 'delete' | 'create_table' | 'alter_add_column') => void
+  // Tables only; passed only when exporting to a file is available
+  onExport?: (schema: string, table: string) => void
   schema: string
   connectionId: string
 }
@@ -51,7 +53,7 @@ type ObjectSectionProps = Omit<ObjectTreeProps, 'tables' | 'views' | 'materializ
   objectType: ObjectType
 }
 
-function ObjectSection({ title, icon: Icon, objects, searchQuery, selectedObject, onObjectSelect, onObjectDoubleClick, onViewSchema, onGenerateSQL, schema, objectType }: ObjectSectionProps) {
+function ObjectSection({ title, icon: Icon, objects, searchQuery, selectedObject, onObjectSelect, onObjectDoubleClick, onViewSchema, onGenerateSQL, onExport, schema, objectType }: ObjectSectionProps) {
   const [sectionOpen, setSectionOpen] = useState(true)
 
   const filteredObjects = objects.filter((obj) =>
@@ -95,6 +97,7 @@ function ObjectSection({ title, icon: Icon, objects, searchQuery, selectedObject
                 onDoubleClick={() => onObjectDoubleClick(schema, obj.name, objectType, obj.arguments)}
                 onViewSchema={() => onViewSchema(schema, obj.name, objectType, obj.arguments)}
                 onGenerateSQL={onGenerateSQL ? (sqlType) => onGenerateSQL(schema, obj.name, objectType, sqlType) : undefined}
+                onExport={onExport && objectType === 'table' ? () => onExport(schema, obj.name) : undefined}
                 objectType={objectType}
               />
             )
@@ -113,6 +116,7 @@ function ObjectItem({
   onDoubleClick,
   onViewSchema,
   onGenerateSQL,
+  onExport,
   objectType,
 }: {
   objectName: string
@@ -122,6 +126,7 @@ function ObjectItem({
   onDoubleClick: () => void
   onViewSchema: () => void
   onGenerateSQL?: (sqlType: 'select' | 'insert' | 'update' | 'delete' | 'create_table' | 'alter_add_column') => void
+  onExport?: () => void
   objectType: ObjectType
 }) {
   const isFunction = objectType === 'function' || objectType === 'procedure'
@@ -276,6 +281,20 @@ function ObjectItem({
                 </div>
               </>
             )}
+            {onExport && (
+              <>
+                <div className="mx-2 my-1 h-px bg-border" />
+                <button
+                  className="flex w-full min-h-7 cursor-default select-none items-center gap-2 rounded-sm px-2 py-1 text-sm outline-none hover:bg-accent hover:text-accent-foreground"
+                  onClick={() => {
+                    onExport()
+                    closeMenu()
+                  }}
+                >
+                  Export…
+                </button>
+              </>
+            )}
           </div>
           {/* Invisible backdrop to close menu when clicking outside */}
           <div
@@ -305,6 +324,7 @@ export function ObjectTree(props: ObjectTreeProps) {
     onObjectDoubleClick,
     onViewSchema,
     onGenerateSQL,
+    onExport,
     schema,
   } = props
   const shared = {
@@ -314,6 +334,7 @@ export function ObjectTree(props: ObjectTreeProps) {
     onObjectDoubleClick,
     onViewSchema,
     onGenerateSQL,
+    onExport,
     schema,
   }
 

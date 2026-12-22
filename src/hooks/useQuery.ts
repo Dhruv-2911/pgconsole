@@ -276,6 +276,24 @@ export function useExecuteSQL() {
   });
 }
 
+// Desktop app: writes a table or a query's rows to the file a chooseExportFile() token names.
+// Streams progress (rows so far); aborting the signal cancels the export on the backend.
+export async function exportToFile(
+  request: {
+    connectionId: string
+    source: { case: 'table'; value: { schema: string; table: string } } | { case: 'query'; value: { sql: string; searchPath: string } }
+    format: string
+    fileToken: string
+  },
+  { signal, onProgress }: { signal: AbortSignal; onProgress: (rows: number) => void },
+): Promise<{ rows: number; fileName: string; cellsCut: number }> {
+  for await (const response of queryClient.exportToFile(request, { signal })) {
+    if (response.done) return { rows: Number(response.rows), fileName: response.fileName, cellsCut: response.cellsCut }
+    onProgress(Number(response.rows))
+  }
+  throw new Error('The export ended before it finished')
+}
+
 // Cancel a running query
 export function useCancelQuery() {
   return useMutation({
