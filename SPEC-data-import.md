@@ -183,7 +183,9 @@ choosing `text` for the column.
   3. **Import** closes the dialog and starts the import.
 - **Progress notice:** "Importing into public.orders: 120,000 rows" with **Cancel**.
 - **When it finishes:** "Imported 1,204,331 rows into public.orders" (and the object tree
-  and an open view of the table refresh), or the error, which stays until dismissed.
+  and an open view of the table refresh), or the error, which stays until dismissed. The
+  next import dialog closes an error notice still showing and shows its message at the top
+  (notices sit above dialogs, where it would cover the Import button).
 
 ## Tech Stack
 
