@@ -17,7 +17,7 @@ a settings UI instead of `pgconsole.toml`, and it ships as an installable Window
 | `release-autoupdate` (phase 3) | In-app update from GitHub Releases (electron-updater) | `release-windows` |
 | `connection-transfer` | Export servers to a file and import them back, Navicat-style; passwords optional and protected by a passphrase chosen at export (OS encryption is machine-bound) | `server-connections` |
 | `data-export` | Right-click a table to export all of it (read server-side, not limited to the loaded grid rows); add Excel (`.xlsx`) and SQL `INSERT` to the existing CSV / TSV / JSON / Markdown formats | — |
-| `data-import` | Import wizard: CSV, Excel or JSON into a new or existing table; column mapping; append, replace, or update-existing-rows modes; loads with Postgres `COPY` | `data-export` (shared file-format layer) |
+| `data-import` | Import wizard: CSV, TSV, Excel or JSON into a new or existing table; column mapping; append, replace, or update-existing-rows (upsert) modes; loads in batches in one transaction (spec decision 1: not `COPY`) | `data-export` (shared file-format layer) |
 | `sql-files` | Open, save and run `.sql` files from the editor; dump a schema or database as SQL (structure and data) | `desktop-shell` (native file dialogs; may bundle `pg_dump`) |
 
 Build order (proposed):
@@ -50,5 +50,5 @@ Each module gets a `SPEC-<module-id>.md` next to this file. This table is the in
 | `release-autoupdate` | [SPEC-release-autoupdate.md](SPEC-release-autoupdate.md) | Implemented 2026-12-21 on `feat/desktop-settings` (moved ahead of `data-export` at your request); the CI update test installs 0.3.1 over 0.3.0 on Windows and Linux (run 50802182324); `v0.3.0` released, and the published release checks as the latest version from an installed 0.3.0. First real-desktop update (0.4.0 → 0.4.1 on your Ubuntu) worked on the second try: GNOME on Xorg once dismissed the password request unseen; Try Again for that (decision 9) ships with `data-import` |
 | `connection-transfer` | [SPEC-connection-transfer.md](SPEC-connection-transfer.md) | Implemented 2026-12-21 on `feat/desktop-settings` (834 tests; smoke 19/19 on Linux and Windows); released in `v0.3.0`; your review not reported |
 | `data-export` | [SPEC-data-export.md](SPEC-data-export.md) | Implemented 2026-12-22 on `feat/desktop-settings` (whole tables and query results to file in the desktop app; Excel in the grid); CI run 50993564626 green on Windows and Linux, with LibreOffice opening the Excel export; empty text in CSV/TSV written as `""` like `COPY` (decision 8, at your review); approved 2026-12-22; tag `v0.4.0` run 51006563265 green (smoke 23/23, update 7/7 on both; `check-deb.sh` on all three images), draft release checked, waiting for you to publish it |
-| `data-import` | — | Not started |
+| `data-import` | [SPEC-data-import.md](SPEC-data-import.md) | Spec approved 2026-12-22 (batched `INSERT`, three modes, new tables, `saxes` for Excel, formula guard removed on import); plan next |
 | `sql-files` | — | Not started |
