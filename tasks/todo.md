@@ -65,16 +65,16 @@ touched files
   - `kinds` set from the cell types, for guessing.
 
 **Acceptance criteria:**
-- [ ] Files from our own Excel writer read back to the values written (text, numbers kept
+- [x] Files from our own Excel writer read back to the values written (text, numbers kept
       exact, booleans as `true`/`false`, NULL as empty cells)
-- [ ] Workbooks built in the tests the way Excel and LibreOffice write them: shared
+- [x] Workbooks built in the tests the way Excel and LibreOffice write them: shared
       strings (plain and rich text), formula results (`t="str"` and numbers), booleans,
       error cells (refused with "Row 7, column C holds an Excel error (#N/A)"), dates with
       built-in and custom formats, the 1904 system, missing cells, blank rows, a second
       sheet chosen by name, and the parts stored after the sheet in the zip
-- [ ] A file that isn't a zip, or a zip without a workbook, is refused: "This file isn't an
+- [x] A file that isn't a zip, or a zip without a workbook, is refused: "This file isn't an
       Excel workbook (.xlsx)"
-- [ ] `saxes` and `xmlchars` are the only new packages in `pnpm-lock.yaml`
+- [x] `saxes` and `xmlchars` are the only new packages in `pnpm-lock.yaml`
 
 **Verification:** `pnpm vitest run tests/import-xlsx.test.ts`; `npx tsc -b`; lint on the
 touched files

@@ -62,7 +62,7 @@ branch as 1fc6dbb) is your call after the review and is not a task here.
 
 ### Phase 1: Readers
 - [x] Task 1: CSV/TSV reader (our own streaming parser), with the formula guard removed
-- [ ] Task 2: Excel reader on `fflate` + `saxes` (adds `saxes`)
+- [x] Task 2: Excel reader on `fflate` + `saxes` (adds `saxes`)
 - [ ] Task 3: JSON reader and type guessing
 
 ### Checkpoint A: Readers
