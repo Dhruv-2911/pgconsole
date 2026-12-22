@@ -33,9 +33,9 @@ branch as 1fc6dbb) is your call after the review and is not a task here.
 ## Architecture Decisions
 
 - **One row model for every reader:** a header (names) and rows of
-  `{ row: number, values: (string | null)[], kinds?: ValueKind[] }`. Values are the text
-  Postgres will convert (as `COPY` would). `kinds` carries Excel's and JSON's own types
-  (`number`, `boolean`, `date`, `datetime`, `json`) for type guessing only.
+  `{ row: number, values: (string | null)[] }`. Values are the text Postgres will convert
+  (as `COPY` would). Excel's and JSON's own types are written as text the guesser
+  recognises (dates as `yyyy-mm-dd`, booleans as `true`/`false`, nested JSON as JSON text).
 - **Readers live on the server** (`server/lib/import/`): only the backend reads files.
   The preview reaches the page through its RPC.
 - **Excel without unzipping in order:** a small `zip.ts` reads the end-of-central-directory
@@ -63,7 +63,7 @@ branch as 1fc6dbb) is your call after the review and is not a task here.
 ### Phase 1: Readers
 - [x] Task 1: CSV/TSV reader (our own streaming parser), with the formula guard removed
 - [x] Task 2: Excel reader on `fflate` + `saxes` (adds `saxes`)
-- [ ] Task 3: JSON reader and type guessing
+- [x] Task 3: JSON reader and type guessing
 
 ### Checkpoint A: Readers
 - [ ] vitest, `pnpm build`, `tsc -b`, touched-file lint

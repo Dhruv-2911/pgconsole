@@ -1,7 +1,7 @@
 import path from 'path'
 import { SaxesParser, type SaxesTagNS } from 'saxes'
 import { openZip, type ZipFile } from './zip'
-import { ImportFileError, numberedColumns, type ImportRow, type ImportSource, type ValueKind } from './types'
+import { ImportFileError, numberedColumns, type ImportRow, type ImportSource } from './types'
 
 // Excel workbooks (.xlsx) as Excel, LibreOffice and our own export write them: the small
 // parts (relationships, workbook, styles, shared strings) are read first, then the sheet
@@ -26,7 +26,6 @@ interface Workbook {
 interface SheetRow {
   row: number
   values: (string | null)[] // by column index, sparse
-  kinds: (ValueKind | undefined)[]
 }
 
 export async function readXlsx(filePath: string, options: { header: boolean; sheet?: string }): Promise<XlsxSource> {
@@ -55,11 +54,7 @@ export async function readXlsx(filePath: string, options: { header: boolean; she
           sheetRow.row,
         )
       }
-      return {
-        row: sheetRow.row,
-        values: Array.from({ length: width }, (_, i) => sheetRow.values[i] ?? null),
-        kinds: Array.from({ length: width }, (_, i) => sheetRow.kinds[i]),
-      }
+      return { row: sheetRow.row, values: Array.from({ length: width }, (_, i) => sheetRow.values[i] ?? null) }
     }
     const rows = async function* (): AsyncGenerator<ImportRow> {
       try {
@@ -238,7 +233,7 @@ async function* sheetRows(zip: ZipFile, part: string, book: Workbook): AsyncGene
       case 'row': {
         const r = Number(attr(tag, 'r'))
         lastRow = Number.isInteger(r) && r > 0 ? r : lastRow + 1
-        row = { row: lastRow, values: [], kinds: [] }
+        row = { row: lastRow, values: [] }
         column = -1
         break
       }
@@ -290,10 +285,7 @@ async function* sheetRows(zip: ZipFile, part: string, book: Workbook): AsyncGene
       case 'c': {
         if (!row) break
         const cell = cellValue(row.row, column, type, style, hasValue ? value : undefined, inline, book)
-        if (cell.value !== null) {
-          row.values[column] = cell.value
-          row.kinds[column] = cell.kind
-        }
+        if (cell !== null) row.values[column] = cell
         break
       }
       case 'row':
@@ -321,31 +313,31 @@ function cellValue(
   v: string | undefined,
   inline: string,
   book: Workbook,
-): { value: string | null; kind?: ValueKind } {
+): string | null {
   switch (type) {
     case 's': {
       const text = v === undefined ? undefined : book.shared[Number(v)]
-      return text === undefined ? { value: null } : { value: text, kind: 'text' }
+      return text ?? null
     }
     case 'inlineStr':
-      return { value: unescapeXstring(inline), kind: 'text' }
+      return unescapeXstring(inline)
     case 'str':
-      return v === undefined ? { value: null } : { value: unescapeXstring(v), kind: 'text' }
+      return v === undefined ? null : unescapeXstring(v)
     case 'b':
-      return v === undefined ? { value: null } : { value: v.trim() === '1' ? 'true' : 'false', kind: 'boolean' }
+      return v === undefined ? null : v.trim() === '1' ? 'true' : 'false'
     case 'e':
       throw new ImportFileError(`Row ${row}, column ${columnLetters(column)} holds an Excel error (${v ?? ''})`, row, columnLetters(column))
     case 'd':
-      return v === undefined ? { value: null } : isoDate(v)
+      return v === undefined ? null : isoDate(v)
     default: {
-      if (v === undefined || v.trim() === '') return { value: null }
+      if (v === undefined || v.trim() === '') return null
       const format = book.styles[style]
       const serial = Number(v)
       if (format && Number.isFinite(serial)) {
         const date = excelDate(serial, book.date1904, format)
         if (date) return date
       }
-      return { value: v.trim(), kind: 'number' }
+      return v.trim()
     }
   }
 }
@@ -359,23 +351,23 @@ function clock(ms: number): string {
 
 // A serial day number as Excel shows it. In the 1900 system Excel counts a 29 February
 // 1900 that never was, so serials before 61 are one day off from those after.
-function excelDate(serial: number, date1904: boolean, format: DateFormat): { value: string; kind: ValueKind } | undefined {
+function excelDate(serial: number, date1904: boolean, format: DateFormat): string | undefined {
   const ms = Math.round(serial * 86_400_000)
-  if (format === 'time' && serial >= 0 && serial < 1) return { value: clock(ms), kind: 'text' }
+  if (format === 'time' && serial >= 0 && serial < 1) return clock(ms)
   const base = date1904 ? Date.UTC(1904, 0, 1) : serial < 61 ? Date.UTC(1899, 11, 31) : Date.UTC(1899, 11, 30)
   const when = new Date(base + ms)
   if (!Number.isFinite(when.getTime()) || when.getUTCFullYear() > 9999) return undefined
   const day = `${pad(when.getUTCFullYear(), 4)}-${pad(when.getUTCMonth() + 1)}-${pad(when.getUTCDate())}`
   const msOfDay = ((ms % 86_400_000) + 86_400_000) % 86_400_000
-  if (format === 'date' && msOfDay === 0) return { value: day, kind: 'date' }
-  return { value: `${day} ${clock(msOfDay)}`, kind: 'datetime' }
+  if (format === 'date' && msOfDay === 0) return day
+  return `${day} ${clock(msOfDay)}`
 }
 
 // t="d" cells hold ISO 8601 text.
-function isoDate(text: string): { value: string; kind: ValueKind } {
+function isoDate(text: string): string {
   const [day, time] = text.trim().replace(/Z$/, '').split('T')
-  if (!time || /^00:00(:00(\.0+)?)?$/.test(time)) return { value: day, kind: 'date' }
-  return { value: `${day} ${time}`, kind: 'datetime' }
+  if (!time || /^00:00(:00(\.0+)?)?$/.test(time)) return day
+  return `${day} ${time}`
 }
 
 // "C5" → 2

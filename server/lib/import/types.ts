@@ -11,14 +11,10 @@ export interface ImportOptions {
   sheet?: string // Excel: the first sheet when not given
 }
 
-// Excel's and JSON's own types, used only to guess a new table's column types.
-export type ValueKind = 'number' | 'boolean' | 'date' | 'datetime' | 'json' | 'text'
-
 export interface ImportRow {
   // Where the user finds the row: its line (CSV, TSV), its sheet row (Excel), its position (JSON).
   row: number
   values: (string | null)[]
-  kinds?: (ValueKind | undefined)[]
 }
 
 export interface ImportSource {

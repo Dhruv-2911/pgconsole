@@ -36,11 +36,11 @@ const SHEET1 = `${HEADER}
 <row r="8"><c r="A8"><v>5</v></c><c r="B8" t="s"><v>5</v></c><c r="D8"><v>1.0000000000000001E-3</v></c></row>`
 
 const EXPECTED: ImportRow[] = [
-  { row: 2, values: ['1', 'Grüße 👋', '2026-12-22', '1234.5', 'true'], kinds: ['number', 'text', 'date', 'number', 'boolean'] },
-  { row: 3, values: ['2', 'bold part', '2026-12-22 12:00:00', '2', 'false'], kinds: ['number', 'text', 'datetime', 'number', 'boolean'] },
-  { row: 6, values: ['3', 'inline', null, null, null], kinds: ['number', 'text', undefined, undefined, undefined] },
-  { row: 7, values: ['4', 'from formula', '2026-12-22', '5', '18:00:00'], kinds: ['number', 'text', 'date', 'number', 'text'] },
-  { row: 8, values: ['5', 'line\r\nbreak', null, '1.0000000000000001E-3', null], kinds: ['number', 'text', undefined, 'number', undefined] },
+  { row: 2, values: ['1', 'Grüße 👋', '2026-12-22', '1234.5', 'true'] },
+  { row: 3, values: ['2', 'bold part', '2026-12-22 12:00:00', '2', 'false'] },
+  { row: 6, values: ['3', 'inline', null, null, null] },
+  { row: 7, values: ['4', 'from formula', '2026-12-22', '5', '18:00:00'] },
+  { row: 8, values: ['5', 'line\r\nbreak', null, '1.0000000000000001E-3', null] },
 ]
 
 function workbook(sheet1: string, options: { date1904?: boolean; sheet2?: string; sheetFirst?: boolean; stored?: boolean; parts?: Record<string, string | null> } = {}): Uint8Array {

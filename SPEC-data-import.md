@@ -105,12 +105,15 @@ written by hand.
 ### Guessing types (new tables)
 
 From the first 1,000 data rows, each column gets the first type in this list that every
-non-empty value fits; Excel's and JSON's own types count where they have them:
+non-empty value fits. The readers have already written Excel's and JSON's own types as
+this text (dates as `yyyy-mm-dd`, booleans as `true`/`false`, nested JSON as JSON text):
 
 `boolean` (`true`/`false`, `t`/`f`) → `bigint` (integers in its range) → `numeric` →
-`date` (`yyyy-mm-dd`) → `timestamp` (`yyyy-mm-dd hh:mm[:ss[.f]]`) → `timestamptz` (the same
-with `Z` or an offset) → `jsonb` (JSON objects and arrays) → `text`. A column with no
-values is `text`.
+`date` (`yyyy-mm-dd`) → `timestamp` (`yyyy-mm-dd hh:mm[:ss[.f]]`, with a space or `T`) →
+`timestamptz` (the same with `Z` or an offset) → `jsonb` (JSON objects and arrays) →
+`text`. A type also takes what Postgres reads as it from the types before it: integers fit
+`numeric`, dates fit `timestamp`, both fit `timestamptz`. A number with a leading zero
+(`02134`) is text, so its zeros aren't lost. A column with no values is `text`.
 
 The guesses are shown and can be changed to any type name (`varchar(20)`, `uuid`, …).
 A later row that doesn't fit stops the import at that row, and the message suggests

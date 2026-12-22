@@ -9,7 +9,7 @@ Status: **Approved 2026-12-22.**
 
 **Description:** `server/lib/import/`:
 - `types.ts`: the reader options (`format`, `header`, `delimiter`, `sheet`); a row
-  (`{ row, values, kinds? }`); `ImportFileError` with the row number (and column, when
+  (`{ row, values }`); `ImportFileError` with the row number (and column, when
   known).
 - `csv.ts`: a streaming RFC 4180 parser over a byte stream:
   - UTF-8 decoded with `TextDecoder('utf-8', { fatal: true })` as chunks arrive; a BOM is
@@ -62,7 +62,8 @@ touched files
     `b`, `e` and number cells; dates as `yyyy-mm-dd` or `yyyy-mm-dd hh:mm:ss` from the
     1900 or 1904 system; missing cells NULL; rows with no values skipped; a cell beyond
     the header's last column, or an error cell, stops with the row and column;
-  - `kinds` set from the cell types, for guessing.
+  - (no `kinds`: dates, booleans and numbers already read as text the guesser recognises;
+    removed in Task 3).
 
 **Acceptance criteria:**
 - [x] Files from our own Excel writer read back to the values written (text, numbers kept
@@ -94,20 +95,20 @@ touched files
 - `server/lib/import/json.ts`: refuse files over 200 MB before reading; `JSON.parse` with
   a reviver that keeps each number's source text; the top level must be an array of
   objects; columns in order of first appearance; a missing key is NULL; `true`/`false`
-  as text; nested objects and arrays as JSON text; `kinds` from the JSON types.
+  as text; nested objects and arrays as JSON text (numbers inside keep their digits too).
 - `server/lib/import/guess.ts`: a type per column from the first 1,000 rows, in the
   spec's order (`boolean`, `bigint`, `numeric`, `date`, `timestamp`, `timestamptz`,
-  `jsonb`, `text`), using `kinds` where present; a column with no values is `text`.
+  `jsonb`, `text`); integers fit `numeric`, dates fit `timestamp`, both fit `timestamptz`;
+  a number with a leading zero is text; a column with no values is `text`.
 
 **Acceptance criteria:**
-- [ ] JSON: a 30-digit number and `-0.5` keep their digits; nested values come back as
+- [x] JSON: a 30-digit number and `-0.5` keep their digits; nested values come back as
       JSON text; missing keys are NULL; non-arrays, arrays of non-objects and files over
       the limit (lowered in the test) are refused with their messages
-- [ ] The JSON our export writer makes for the tricky values reads back to the same values
-- [ ] Guessing: each type, a column mixing integers and decimals (`numeric`), integers past
+- [x] The JSON our export writer makes for the tricky values reads back to the same values
+- [x] Guessing: each type, a column mixing integers and decimals (`numeric`), integers past
       `bigint`'s range (`numeric`), dates and timestamps with and without offsets, Excel
-      dates, JSON objects (`jsonb`), empty columns (`text`), and `kinds` taking precedence
-      over text patterns
+      dates, JSON objects (`jsonb`), empty columns (`text`), and leading zeros (`text`)
 
 **Verification:** `pnpm vitest run tests/import-json.test.ts tests/import-guess.test.ts`;
 `npx tsc -b`; lint on the touched files
