@@ -6,9 +6,11 @@
 //
 //   node tests/desktop-smoke/smoke.mjs --exe <app> --out <dir> [--pg-database pgc_smoke]
 //     [--pg-host 127.0.0.1] [--pg-port 5432] [--pg-user pgc_user] [--pg-password pgc-user-pw]
+//     [--libreoffice-xlsx <import-fixture.csv saved as .xlsx by LibreOffice>]
 //
-// The database must hold the customers and export_check tables from seed.sql. The app runs with a fresh
-// temporary data folder, and the AI chat talks to a local stand-in for an
+// The database must be freshly loaded with seed.sql: the run creates the tables
+// import_check, and with --libreoffice-xlsx fixture_csv and fixture_xlsx. The app runs with
+// a fresh temporary data folder, and the AI chat talks to a local stand-in for an
 // OpenAI-compatible endpoint, with a fake key.
 import { _electron as electron } from 'playwright-core'
 import { strFromU8, unzipSync } from 'fflate'
@@ -19,6 +21,7 @@ import { createServer } from 'node:http'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
 const { values: args } = parseArgs({
@@ -30,6 +33,7 @@ const { values: args } = parseArgs({
     'pg-user': { type: 'string', default: 'pgc_user' },
     'pg-password': { type: 'string', default: 'pgc-user-pw' },
     'pg-database': { type: 'string', default: 'pgc_smoke' },
+    'libreoffice-xlsx': { type: 'string' },
   },
 })
 if (!args.exe || !args.out) {
@@ -66,7 +70,11 @@ async function check(name, fn) {
     console.log(`PASS ${name}${detail ? ` (${detail})` : ''}`)
   } catch (err) {
     results.push({ name, ok: false })
-    console.log(`FAIL ${name}: ${String(err?.message ?? err).split('\n')[0]}`)
+    // Playwright's call log names what it was waiting for.
+    const lines = String(err?.message ?? err).split('\n')
+    const waiting = lines.find((line) => line.trim().startsWith('- waiting for'))
+    console.log(`FAIL ${name}: ${lines[0]}${waiting ? ` (${waiting.trim().slice(2)})` : ''}`)
+    if (page) await screenshot(page, `failed-${results.length}`)
   }
 }
 function expect(condition, message) {
@@ -288,6 +296,7 @@ const EXPORT_CSV = [
 ].join('\r\n')
 const exportsDir = path.resolve(args.out)
 const treeItem = (name) => page.locator('div.group.w-full > span.flex-1').filter({ hasText: new RegExp(`^${name}$`) }).first()
+let exportedCsv
 
 // Picks the format in the export dialog and exports; returns the written file's path.
 async function exportToFile(format, notice) {
@@ -313,6 +322,7 @@ await check('a table exports to CSV from the object tree, and Show in Folder sho
   const file = await exportTable('export_check', 'CSV', /Exported 3 rows to (public_export_check_\d{4}-\d{2}-\d{2}\.csv)/)
   const csv = await readFile(file, 'utf8')
   expect(csv === EXPORT_CSV, `the CSV differs: ${JSON.stringify(csv)}`)
+  exportedCsv = file
   await page.getByRole('button', { name: 'Show in Folder' }).first().click()
   await until('Show in Folder', () => app.evaluate(() => globalThis.smokeShown.length > 0), 5000)
   const shown = await app.evaluate(() => globalThis.smokeShown)
@@ -352,6 +362,80 @@ await check('Export Query to File… writes a filtered query to JSON', async () 
   expect(JSON.stringify(rows) === JSON.stringify(expected), `the JSON differs: ${JSON.stringify(rows)}`)
   return path.basename(file)
 })
+
+// File imports (desktop only). The Open dialog is replaced in the main process and answers
+// with the file given. A query run in the app compares the imported rows with their source.
+const FIXTURE_CSV = fileURLToPath(new URL('./import-fixture.csv', import.meta.url))
+
+// Opens the import dialog from a context menu and chooses the file; returns the dialog once
+// it shows the file's first rows.
+async function openImport(openMenu, menuItem, file) {
+  // Notices from earlier checks can cover the dialog's buttons. (One may close by itself
+  // meanwhile, so a close button that's gone isn't waited for.)
+  for (const close of await page.locator('[data-slot="toast-close"]').all()) await close.click({ timeout: 2000 }).catch(() => {})
+  await app.evaluate(({ dialog }, file) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] })
+  }, file)
+  await openMenu()
+  await page.getByRole('button', { name: menuItem }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Choose File…' }).click()
+  await dialog.getByRole('cell').first().waitFor()
+  return dialog
+}
+
+// Imports a 3-row file into a new table in public, with some types changed by column number
+// (from 1); returns the columns' types as imported.
+async function importIntoNewTable(file, table, types = {}) {
+  const dialog = await openImport(() => page.locator('button').filter({ hasText: /^Tables\s*\d+$/ }).first().click({ button: 'right' }), 'Import into New Table…', file)
+  await dialog.locator('#import-table-name').fill(table)
+  const typeOf = (n) => dialog.getByRole('textbox', { name: `Type of column ${n}`, exact: true })
+  for (const [n, type] of Object.entries(types)) await typeOf(n).fill(type)
+  const imported = []
+  for (let n = 1; await typeOf(n).count(); n++) imported.push(await typeOf(n).inputValue())
+  await dialog.getByRole('button', { name: 'Import', exact: true }).click()
+  await page.getByText(`Imported 3 rows into public.${table}`).first().waitFor()
+  await treeItem(table).waitFor()
+  return imported
+}
+
+// Counts the rows of `source` that `copy` lacks and the other way round, with a query in
+// the app; both must be 0.
+async function compareTables(label, source, copy) {
+  await runQuery(app, page, `select '${label}: ' || (select count(*) from (table ${source} except all table ${copy}) a) || ' missing, ' || (select count(*) from (table ${copy} except all table ${source}) b) || ' extra' as verdict`)
+  const verdict = await page.getByText(new RegExp(`^${label}: \\d+ missing, \\d+ extra$`)).first().innerText()
+  expect(verdict === `${label}: 0 missing, 0 extra`, verdict)
+}
+
+await check("the table's CSV export imports into a new table, with two types changed, and holds the same rows", async () => {
+  expect(exportedCsv, 'the CSV export check wrote no file')
+  const types = await importIntoNewTable(exportedCsv, 'import_check', { 4: 'bytea', 6: 'text[]' })
+  await compareTables('new table', 'export_check', 'import_check')
+  return types.join(', ')
+})
+
+await check('the same CSV goes back into a copy of the table with Replace, which leaves exactly its rows', async () => {
+  expect(exportedCsv, 'the CSV export check wrote no file')
+  const dialog = await openImport(() => treeItem('import_copy').click({ button: 'right' }), 'Import…', exportedCsv)
+  await dialog.getByRole('radio', { name: 'Replace' }).click()
+  await dialog.getByRole('button', { name: 'Import', exact: true }).click()
+  await page.getByText('Imported 3 rows into public.import_copy').first().waitFor()
+  await compareTables('copy', 'export_check', 'import_copy')
+})
+
+// A workbook another program saved: the CI's Linux job has LibreOffice save
+// import-fixture.csv as .xlsx.
+if (args['libreoffice-xlsx']) {
+  await check('a workbook LibreOffice saved from a CSV imports with the types and values of the CSV', async () => {
+    const fromCsv = await importIntoNewTable(FIXTURE_CSV, 'fixture_csv')
+    const fromXlsx = await importIntoNewTable(path.resolve(args['libreoffice-xlsx']), 'fixture_xlsx')
+    expect(fromXlsx.join() === fromCsv.join(), `types from the CSV: ${fromCsv.join(', ')}; from the workbook: ${fromXlsx.join(', ')}`)
+    await compareTables('workbook', 'fixture_csv', 'fixture_xlsx')
+    return fromXlsx.join(', ')
+  })
+} else {
+  console.log('SKIP a workbook LibreOffice saved (no --libreoffice-xlsx)')
+}
 
 await check('File → Settings and Ctrl+, open Settings without a reload', async () => {
   await page.evaluate(() => { window.smokeMarker = true })

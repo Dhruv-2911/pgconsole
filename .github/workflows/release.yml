@@ -243,14 +243,23 @@ jobs:
           sudo grep -qx 'pgconsole (unconfined)' /sys/kernel/security/apparmor/profiles ||
             { echo "The pgconsole AppArmor profile isn't loaded"; exit 1; }
 
+      # A workbook another program saved: LibreOffice opens the import fixture as CSV (in
+      # en-US, detecting dates and times) and saves it as Excel, for the smoke test to import
+      # and compare with the CSV.
+      - name: LibreOffice saves the import fixture as Excel
+        run: |
+          sudo apt-get install -y -qq --no-install-recommends libreoffice-calc-nogui
+          mkdir -p smoke/libreoffice
+          soffice --headless --infilter='CSV:44,34,76,1,,1033,false,true' --convert-to 'xlsx:Calc MS Excel 2007 XML' --outdir smoke/libreoffice tests/desktop-smoke/import-fixture.csv
+          test -f smoke/libreoffice/import-fixture.xlsx
+
       - name: Smoke test the installed app
-        run: xvfb-run -a -s "-screen 0 1920x1080x24" node tests/desktop-smoke/smoke.mjs --exe /opt/pgconsole/pgconsole --out smoke
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" node tests/desktop-smoke/smoke.mjs --exe /opt/pgconsole/pgconsole --out smoke --libreoffice-xlsx smoke/libreoffice/import-fixture.xlsx
 
       # A second program opens the smoke test's Excel export: LibreOffice converts it to CSV,
       # and its header and row count match the app's own CSV export of the same table.
       - name: LibreOffice reads the Excel export
         run: |
-          sudo apt-get install -y -qq --no-install-recommends libreoffice-calc-nogui
           xlsx=$(ls smoke/public_export_check_*.xlsx)
           csv=$(ls smoke/public_export_check_*.csv)
           mkdir -p smoke/libreoffice

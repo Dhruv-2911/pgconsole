@@ -37,3 +37,8 @@ INSERT INTO export_check VALUES
   (1, 'plain', 123456789012345678901234567890, '\x00ff', '{"a": 1}', '{x,y}'),
   (2, E'say "hi", then\nleave', NULL, NULL, '[1, "two"]', '{}'),
   (3, E'=Gr\u00fc\u00dfe \U0001F44B', -0.5, '\xdeadbeef', NULL, NULL);
+
+-- File imports: export_check's CSV export goes back into this copy with Replace, which
+-- must leave exactly the file's rows (the stale one goes).
+CREATE TABLE import_copy (LIKE export_check INCLUDING ALL);
+INSERT INTO import_copy (id, label) VALUES (9, 'stale');

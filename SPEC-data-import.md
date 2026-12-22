@@ -247,8 +247,11 @@ tests/desktop-smoke/smoke.mjs                + imports in the packaged app
   backend's memory.
 - **Smoke (packaged app, Linux and Windows in CI):** the smoke table's CSV export imports
   into a new table and back into a copy with Replace; the values match. On Linux,
-  LibreOffice (already installed in the job) saves the CSV as `.xlsx`, and that file
-  imports with the same values.
+  LibreOffice, installed before the smoke step, saves a CSV fixture
+  (`tests/desktop-smoke/import-fixture.csv`: text, numbers, dates, times, an empty cell)
+  as `.xlsx`, and both files import with the same types and values. (A fixture, not the
+  smoke table's export: that is written during the smoke test, and LibreOffice would
+  round its 30-digit number.)
 
 ## Boundaries
 
