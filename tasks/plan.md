@@ -89,11 +89,11 @@ tag) is your call after the review and is not a task here.
 ### Phase 3: The UI
 - [x] Task 5: Table export: Export… in the object tree, the dialog, the notices
 - [x] Task 6: Query export: Export Query to File… in the grid
-- [ ] Task 7: Smoke checks in the packaged app, LibreOffice in the Linux job; dry runs
+- [x] Task 7: Smoke checks in the packaged app, LibreOffice in the Linux job; dry runs
 
 ### Checkpoint C: Complete
-- [ ] A dry run is green on both systems with the new smoke checks and the LibreOffice check
-- [ ] All 8 spec success criteria checked, with evidence; `CAPABILITY-MAP.md` and `.claude/CLAUDE.md` updated; branch pushed
+- [x] A dry run is green on both systems with the new smoke checks and the LibreOffice check (run 50989093771)
+- [x] All 8 spec success criteria checked, with evidence; `CAPABILITY-MAP.md` and `.claude/CLAUDE.md` updated; branch pushed (criterion 1 has one open point for the review: NULL and empty text in CSV)
 - [ ] **Human review**
 
 ## Parallelization

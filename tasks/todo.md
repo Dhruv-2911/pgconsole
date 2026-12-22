@@ -380,8 +380,18 @@ Chat panel's schema radios have the same gap; left as they are.
 - Push, and run dry runs until both jobs are green.
 
 **Acceptance criteria:**
-- [ ] The smoke test passes locally (Linux, Xvfb) with the new checks
-- [ ] A dry run is green on both systems, with the LibreOffice conversion in the Linux job
+- [x] The smoke test passes locally (Linux, Xvfb) with the new checks
+- [x] A dry run is green on both systems, with the LibreOffice conversion in the Linux job
+
+Evidence: locally 23/23 on the PGlite stand-in. The first dry run (50987760284) failed
+twice, and both are fixed: LibreOffice 24.x refused the `.xlsx` ("source file could not
+be loaded") because fflate sets the data-descriptor flag in local headers only (1d478c0:
+the writer sets it in the central directory too; a test compares the two headers); and
+Windows interrupted the grid's Excel download, saved to a relative path (c5b54a7). Run
+50989093771 is green: smoke 23/23 and the update test 7/7 on Windows and Linux;
+LibreOffice converted `public_export_check_2026-12-22.xlsx` to CSV and read 3 rows under
+the same header. In the artifact, its CSV has every value as written (the 30-digit
+`numeric` as text, `-0.5` as a number, the newline, the Unicode, `=Grüße 👋` as text).
 
 **Verification:** the local smoke run; the Actions run (job logs through `gh api`)
 
@@ -395,4 +405,37 @@ Chat panel's schema radios have the same gap; left as they are.
 ---
 
 ## Checkpoint C: Complete
-- [ ] All Checkpoint C items in `plan.md`
+- [ ] All Checkpoint C items in `plan.md` (all but the human review are done)
+
+### The spec's success criteria
+1. **Whole tables, every format:** met, with one open point. `tests/export-file.test.ts`
+   exports a 10,000-row table in all six formats through the RPC, and the packaged app
+   exports whole tables (smoke: `export_check` to CSV and Excel). The CSV's values equal
+   Postgres's text for each value apart from the formula guard. Open: CSV and TSV write
+   NULL and empty text the same way (an empty field; Excel writes no cell for either),
+   where `COPY … CSV` writes `""` for empty text. See the review notes.
+2. **SQL round trip:** met. The SQL file of a 200-row slice of the all-types table, run
+   into an empty copy, gives back the same rows (`::text` of every row compared).
+3. **Scale:** met. 1,000,000 rows: CSV with RSS growth 87 MB (first export's warm-up
+   included), Excel 4 MB.
+4. **Progress and cancel:** met. Progress shows rows ("Exporting public.export_big:
+   108,000 rows"); Cancel stops at the next 1,000-row batch and rolls back (the vitest
+   cancel completes within the first progress interval; a query still on its first
+   batch has its connection ended after a second). No file after cancel or failure, and
+   an existing file is untouched until completion (vitest, packaged app).
+5. **Excel:** met. The dialog's warning shows for an estimate over the limit (packaged
+   app, estimate set to 2,000,000 in the stand-in); a lowered limit stops with the
+   message and leaves no file (vitest); LibreOffice opens the file in the Linux CI job.
+6. **Grid:** met. The grid's Export menu has Excel (smoke, both systems); the existing
+   four formats are unchanged (`tests/export.test.ts` unchanged). Export Query to File…
+   writes a filtered query's rows with real NULLs (smoke JSON; CSV with another schema's
+   `search_path`; the query path uses the same writers as the six-format table tests).
+   `INSERT`, `UPDATE`, two statements, a data-modifying `WITH` and unparseable SQL are
+   refused before running; `nextval()` and `SELECT … INTO` fail in the read-only
+   transaction and change nothing.
+7. **Safety:** met. The backend writes only paths the main process received from the
+   Save dialog, by one-time token (unknown, used and expired tokens refused: vitest and
+   the packaged app); without the desktop registry the RPC is refused.
+8. **No regressions:** met. vitest 929, `pnpm build`, `pnpm test:api`, `tsc -b`, the
+   strict check, touched-file lint (`pnpm lint`'s 42 errors are all in files this module
+   doesn't touch), and smoke on both systems; the release workflow is green.

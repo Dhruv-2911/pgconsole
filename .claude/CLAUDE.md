@@ -188,7 +188,7 @@ Seven permission levels control what users can do per connection:
 | `explain` | EXPLAIN | View query plans |
 | `read` | SELECT, SHOW | Query execution |
 | `execute` | CALL | Stored procedure execution |
-| `export` | CSV export button | Client-side data export |
+| `export` | Export menu, Export…, Export Query to File… | Data export (the grid's rows; whole tables and queries to a file in the desktop app) |
 | `write` | INSERT, UPDATE, DELETE, COPY | Data modification |
 | `ddl` | CREATE, ALTER, DROP | Schema changes |
 | `admin` | Role/database management, dangerous functions | Database administration |
@@ -278,6 +278,7 @@ const isExplainResult = sql?.trim().toUpperCase().startsWith('EXPLAIN')
 |----------|---------------------|
 | `ExecuteSQL` | Parsed from SQL (statement + functions) |
 | `TerminateSession` | `admin` |
+| `ExportToFile` | Table: `read` + `export`; query: parsed from SQL + `export` |
 | MCP tools (`server/mcp.ts`) | Per-agent IAM (`getAgentPermissions`) + parsed SQL, re-checked per connection |
 
 **Frontend (UI gating):**
@@ -292,6 +293,8 @@ const isExplainResult = sql?.trim().toUpperCase().startsWith('EXPLAIN')
 | ProcessesModal.tsx | Terminate process | `hasAdmin` |
 | EditorArea.tsx | Explain button and context menu | `hasExplain` |
 | QueryResults.tsx | Export to CSV button | `hasExport` |
+| ObjectSidebar.tsx | Export… for tables (desktop app only) | `hasExport` |
+| QueryResults.tsx | Export Query to File… (desktop app only) | `hasExport` |
 
 ### Adding New Gated Features
 
@@ -446,6 +449,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@
 - `GetFunctionDependencies` - Objects a function depends on
 - `GetActiveSessions`, `TerminateSession` - Process list / kill (`admin`)
 - `GetAuditLogEntries`, `GetSystemAuditLogEntries`, `AuditExport` - Audit log (per-connection, instance-level, export)
+- `ExportToFile` - Desktop app only: writes a table, or a single `SELECT`'s rows, to the file a Save-dialog token names (streams progress; audited)
 
 **AIService** (`/server/services/ai-service.ts`)
 - `ListAIProviders` - List configured AI providers
@@ -552,9 +556,10 @@ pnpm exec electron-builder --config tests/desktop-smoke/next-version.config.cjs 
 - Packaging (`electron-builder.config.cjs`, specs: `SPEC-release-windows.md`, `SPEC-release-linux.md`) ships only the packages the server bundle leaves external, and their dependencies (`scripts/runtime-packages.cjs` reads the `external: [...]` list in `scripts/build-server.mjs`; keep that list a literal, upstream's scripts parse it too).
 - Version: the desktop app has its own version line (`0.1.0` first). A release tag must be `v` + the `package.json` version (`scripts/check-release-tag.mjs`).
 - The `.deb`'s `Depends` adds `libgbm1` and `libasound2t64 | libasound2` to electron-builder's defaults; after an Electron upgrade, rerun `check-deb.sh`.
+- Exports to a file (spec: `SPEC-data-export.md`): `desktop/export-file.ts` shows the Save dialog for the app window's own page and gives the backend the path under a one-time token (`export-file` message, acknowledged before the page gets the token; 10 minutes, usable once). `server/lib/export-file.ts` reads with a 1,000-row cursor in a `READ ONLY` transaction, writes `<file>.part` and renames it on completion; cancel stops at the next batch and rolls back. The writers in `src/lib/export/` are shared with the grid's Export menu. The PGlite stand-in serves every client with one session, so a client that disconnects inside a transaction leaves it open for the next.
 - Updates (spec: `SPEC-release-autoupdate.md`): `updater.ts` (electron-updater, bundled into `main.cjs`) checks the fork's published GitHub Releases once at startup and from Help → Check for Updates…; nothing downloads before the user clicks Install. Rules and `updates.json` (setting, 7-day Remind me later) are in `update-policy.ts`. Only installs update themselves: Windows, and the `.deb` (electron-builder writes `resources/package-type`); Linux installs with one `apt install` behind `pkexec`. `publish: github` in `electron-builder.config.cjs` writes `resources/app-update.yml` and `release/latest*.yml`; every pack script keeps `--publish never`. Events go to `logs/updater.log`.
 - Never run the update test with `--install` on a desktop: the real `pkexec` prompt would appear and install system-wide. Without it, stand-ins for `pkexec`/`sudo` fail like a cancelled prompt. The smoke test turns the startup check off in its data folder.
-- `.github/workflows/release.yml` (this fork): on `feat/**` pushes and `v*` tags, job `windows` (`windows-2025`) runs vitest, builds the NSIS installer, installs it silently, runs `tests/desktop-smoke/smoke.mjs` against it and uninstalls; job `linux` (`ubuntu-24.04`) does the same with the `.deb` (plus `check-deb.sh`, with the userns restriction on). Both jobs then update the installed app to the next patch version with `update.mjs --install` (Linux: the runner gets `pkexec` and a polkit rule that lets it run without a password; the journal must show `pkexec` ran `apt install`). A `v*` tag then makes one draft GitHub release with both packages, `latest.yml`, `latest-linux.yml` and the installer's `.blockmap` (SHA-512s checked); a person publishes it, and only then do installed apps see it. `.gitattributes` keeps `SPEC-*.md`, `CAPABILITY-MAP.md`, `tasks/` and `plans/` out of its source archives. `ci.yml` still doesn't build the desktop app; `tsc -b` type-checks `desktop/`.
+- `.github/workflows/release.yml` (this fork): on `feat/**` pushes and `v*` tags, job `windows` (`windows-2025`) runs vitest, builds the NSIS installer, installs it silently, runs `tests/desktop-smoke/smoke.mjs` against it and uninstalls; job `linux` (`ubuntu-24.04`) does the same with the `.deb` (plus `check-deb.sh`, with the userns restriction on, and LibreOffice converting the smoke test's Excel export to CSV to compare with its CSV export). Both jobs then update the installed app to the next patch version with `update.mjs --install` (Linux: the runner gets `pkexec` and a polkit rule that lets it run without a password; the journal must show `pkexec` ran `apt install`). A `v*` tag then makes one draft GitHub release with both packages, `latest.yml`, `latest-linux.yml` and the installer's `.blockmap` (SHA-512s checked); a person publishes it, and only then do installed apps see it. `.gitattributes` keeps `SPEC-*.md`, `CAPABILITY-MAP.md`, `tasks/` and `plans/` out of its source archives. `ci.yml` still doesn't build the desktop app; `tsc -b` type-checks `desktop/`.
 
 ## Code Style
 
@@ -585,6 +590,7 @@ pnpm exec electron-builder --config tests/desktop-smoke/next-version.config.cjs 
 - `server/mcp.ts` - Remote MCP server for external agents
 - `server/lib/audit.ts` - Audit event recording
 - `server/lib/execute-sql.ts` - Shared SQL execution (transaction wrapping, error formatting) for RPC and MCP
+- `server/lib/export-file.ts` - File exports (desktop): token registry, read-only cursor, `.part` file
 
 ### Frontend
 - `src/App.tsx` - Route setup and auth redirect
