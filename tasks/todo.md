@@ -1,0 +1,333 @@
+# Tasks: data-export
+
+Plan: [plan.md](plan.md). Spec: [SPEC-data-export.md](../SPEC-data-export.md).
+Status: **Approved 2026-12-22.**
+
+---
+
+## Task 1: Streaming writers (CSV, TSV, JSON, Markdown, SQL `INSERT`)
+
+**Description:** `src/lib/export/`, with no Node or DOM imports:
+- `types.ts`:
+  - the column categories (`integer`, `float`, `numeric`, `boolean`, `json`, `text`);
+  - `ExportColumn { name, category }`;
+  - the writer interface: `begin()`, `row(values)` and `end()` each return `Uint8Array`
+    chunks;
+  - `categoryForOid(oid)` (built-in types; anything else is `text`) and
+    `categoryForTypeName(name)` for the grid's type names.
+- `formats.ts`: `createWriter(format, columns, { schema?, table? })` for `csv`, `tsv`,
+  `json`, `markdown` and `sql`, following the spec's table:
+  - typed columns use the type rules;
+  - the CSV/TSV formula guard applies to `text` columns only;
+  - JSON renames repeated column names;
+  - SQL quotes identifiers and literals, and writes one statement per row.
+- `src/lib/export-csv.ts` keeps its API (`EXPORT_FORMATS`, `serializeExport`,
+  `exportRows`, `downloadText`, `exportToCsv`). Its serializers use the writers with every
+  column as `text`, so the grid's output doesn't change.
+
+**Acceptance criteria:**
+- [ ] `tests/export.test.ts` passes unchanged. The grid's CSV, TSV, JSON and Markdown are
+      byte-identical to today's, including an empty result.
+- [ ] New tests cover each format with:
+  - NULL, empty text, quotes, newlines, `|` and Unicode;
+  - text starting with `=` in a text column, and `-5` in an integer column (no guard);
+  - a 30-digit `numeric`, NaN in a float column, `bytea` (`\x00ff`), `json` (nested in
+    JSON), arrays, `timestamptz`, booleans;
+  - repeated column names.
+- [ ] The SQL writer's output for a table of those values, run into PGlite (the same table
+      created empty), inserts rows whose text equals the source rows'
+- [ ] A writer keeps no rows: `row()` returns that row's bytes only
+
+**Verification:**
+- `pnpm vitest run tests/export.test.ts tests/export-formats.test.ts`
+- `npx tsc -b`, lint on the touched files
+
+**Dependencies:** none
+
+**Files:** `src/lib/export/types.ts`, `src/lib/export/formats.ts`, `src/lib/export-csv.ts`,
+`tests/export-formats.test.ts`
+
+**Scope:** M
+
+---
+
+## Task 2: Excel writer, and Excel in the grid
+
+**Description:** `pnpm add fflate` (approved, decision 7). Then:
+- `src/lib/export/xlsx.ts`: the `xlsx` writer.
+  - **Package:** `fflate`'s streaming `Zip` with `ZipDeflate`, holding
+    `[Content_Types].xml`, `_rels/.rels`, `xl/workbook.xml`,
+    `xl/_rels/workbook.xml.rels` and `xl/worksheets/sheet1.xml`. The sheet is written
+    row by row with inline strings.
+  - **Cells:** number cells for `integer`, `float` and `numeric` values Excel keeps
+    exact (finite, at most 15 significant digits), otherwise text. Booleans are `t="b"`.
+    NULL is an empty cell.
+  - **Text:** characters XML can't hold are removed; text over 32,767 characters is cut,
+    and `end()` reports the count.
+  - **Sheet name:** at most 31 characters, without `[]:*?/\`.
+  - **Row limit:** past 1,048,575 data rows the writer throws `ExcelRowLimitError` with
+    the spec's message. The limit is a parameter, so tests can lower it.
+- **The grid:** `EXPORT_FORMATS` gains Excel, so the grid's Export menu lists it.
+  `exportRows` builds a Blob from the writer's chunks, and the grid's type names give the
+  number cells. `AuditLog.tsx` uses only `exportToCsv`, so it doesn't change.
+
+**Acceptance criteria:**
+- [ ] For a two-row table, unzipping (with `fflate`) gives the five parts, and each one's
+      XML equals the expected text
+- [ ] Numbers, long numbers (text), booleans, NULL, text with `<&"` and control characters,
+      over-long text (cut and counted) and sheet names follow the rules
+- [ ] With the limit lowered to 3, the fourth data row throws `ExcelRowLimitError`
+- [ ] The grid's Export menu has Excel, and in the dev app it downloads
+      `export-<timestamp>.xlsx` holding the result's rows
+
+**Verification:**
+- `pnpm vitest run tests/export-xlsx.test.ts tests/export.test.ts`
+- `pnpm build`, `npx tsc -b`, lint on the touched files
+- The dev app (`pnpm dev`, settings mode): run a query, Export → Excel
+
+**Dependencies:** Task 1
+
+**Files:** `package.json`, `pnpm-lock.yaml`, `src/lib/export/xlsx.ts`,
+`src/lib/export-csv.ts`, `src/components/sql-editor/QueryResults.tsx`,
+`tests/export-xlsx.test.ts`
+
+**Scope:** M
+
+---
+
+## Checkpoint A: Formats
+- [ ] All Checkpoint A items in `plan.md`
+
+---
+
+## Task 3: The export engine and the `ExportToFile` RPC
+
+**Description:**
+- `server/lib/export-file.ts`:
+  - **The registry:** a token registry (`add(token, path)`; `take(token)` works once,
+    within 10 minutes), set by the server when it is the desktop backend.
+  - **The export:** `exportToFile({ details, source, format, path, signal, onProgress })`
+    opens its own client and runs in `sql.begin('read only', …)`. A query source first
+    sets the `search_path` the way `ExecuteSQL` does. It reads `.raw().cursor(1000)`,
+    maps the result's type OIDs to categories, writes the chunks to `<path>.part` with
+    backpressure, and renames on completion.
+  - **Failures:** on abort or error it deletes the `.part`, ends the client and rethrows.
+  - **Progress:** reported at most twice a second.
+- **Table source:** the table must exist as a table (`pg_class.relkind` `r` or `p`); then
+  `SELECT * FROM "schema"."table"` with quoted identifiers.
+- **Query source:** `parseSql` must give exactly one statement of kind `select`; the
+  `sql` format is refused for queries.
+- `proto/query.proto`: `rpc ExportToFile(ExportToFileRequest) returns (stream
+  ExportToFileResponse)`. The source is a `oneof`, table or query; the response is
+  progress (rows) or done (rows, file name, cells cut).
+- `query-service.ts`, in order:
+  1. Refuse when there is no registry (FailedPrecondition: "Exporting to a file is only
+     available in the desktop app").
+  2. Check permissions: a table needs `read` and `export`; a query needs
+     `detectRequiredPermissions` and `export`.
+  3. Take the token; an unknown or used one is refused.
+  4. Run with `context.signal`, yielding progress.
+  5. `auditExport` on completion, failure and cancel, with the rows written.
+- `tests/export-file.scale.test.ts`: 1,000,000 rows to CSV and to Excel, measuring the
+  process's RSS. It runs only with `PGCONSOLE_SCALE_TEST=1`.
+
+**Acceptance criteria (against PGlite, through the RPC):**
+- [ ] A 10,000-row table exports in all six formats. The CSV's values equal the text
+      Postgres gives for each value; the file appears only on completion, and no `.part`
+      is left.
+- [ ] A query with a `WHERE` and a join exports exactly its rows: real NULLs in JSON,
+      repeated names renamed, and the `search_path` used
+- [ ] `INSERT`, `UPDATE`, two statements, and the `sql` format for a query are refused
+      before anything runs
+- [ ] A `DELETE` in a `WITH`, `nextval()` and `SELECT … INTO` fail in the read-only
+      transaction: the table and the sequence are unchanged, and there is no file
+- [ ] Cancel (an aborted call) leaves no `.part`, and a file already at the path is
+      untouched
+- [ ] An unknown, used or expired token is refused, and nothing is written; with no
+      registry the RPC is refused
+- [ ] With the Excel limit lowered, the export stops with the message and leaves no file
+- [ ] Each export (completed, failed, cancelled) leaves one `data.export` audit event with
+      its row count and format
+- [ ] Scale (local): 1,000,000 rows to CSV and to Excel, with RSS growth under 200 MB
+
+**Verification:**
+- `pnpm gen`, then `pnpm vitest run tests/export-file.test.ts`
+- `PGCONSOLE_SCALE_TEST=1 pnpm vitest run tests/export-file.scale.test.ts`
+- `pnpm test --run`, `pnpm build`, `pnpm test:api`, `npx tsc -b`, the strict check, lint
+
+**Dependencies:** Tasks 1, 2
+
+**Files:** `proto/query.proto`, `server/lib/export-file.ts`,
+`server/services/query-service.ts`, `tests/export-file.test.ts`,
+`tests/export-file.scale.test.ts`
+
+**Scope:** L (the module's core; the parts are one unit)
+
+---
+
+## Task 4: The desktop bridge
+
+**Description:**
+- `desktop/export-file.ts` (main process):
+  - `ipcMain.handle('export:choose')` checks that the sender is the `app://pgconsole`
+    page, then shows the Save dialog on the main window, starting in Downloads with the
+    default name and filtered to the format's extension.
+  - It makes a token (32 random bytes, base64url), sends
+    `{ type: 'export-file', token, path }` to the current backend over its message port,
+    keeps token → path, and returns `{ token, fileName }`, or `null` when the dialog is
+    cancelled.
+  - `ipcMain.handle('export:show')` calls `shell.showItemInFolder` for a known token's
+    path.
+- `desktop/preload.ts` and `src/lib/desktop.ts`: `chooseExportFile({ defaultName,
+  format })` and `showInFolder(token)`.
+- `server/lib/settings/desktop.ts`: `parseExportFile(message)` is strict: the type, a
+  token of at least 32 characters, an absolute path. `ParentPort` gains `on`.
+- `server/index.ts` (desktop only): it creates the registry and adds each valid
+  `export-file` message to it.
+
+**Acceptance criteria:**
+- [ ] Unit: `parseExportFile` accepts a valid message, and refuses relative paths, short
+      tokens, other types and missing fields
+- [ ] In the packaged app (`pnpm desktop:pack`, Xvfb, with `dialog.showSaveDialog`
+      replaced in the main process):
+  - `chooseExportFile()` returns a token and a file name, and `ExportToFile` with it
+    writes the file;
+  - the same token again is refused;
+  - a call from the page with a made-up token is refused.
+- [ ] The preload exposes only the two new functions besides `onOpenSettings`, and no IPC
+      event object reaches the page
+
+**Verification:**
+- `pnpm vitest run tests/desktop-backend.test.ts`, `npx tsc -b`, lint
+- The packaged-app check above (a short script in the scratchpad; Task 7 turns it into
+  smoke checks)
+
+**Dependencies:** Task 3
+
+**Files:** `desktop/export-file.ts`, `desktop/main.ts`, `desktop/preload.ts`,
+`src/lib/desktop.ts`, `server/lib/settings/desktop.ts`, `server/index.ts`,
+`tests/desktop-backend.test.ts`
+
+**Scope:** M (seven files, each change small)
+
+---
+
+## Checkpoint B: Engine
+- [ ] All Checkpoint B items in `plan.md`
+
+---
+
+## Task 5: Table export UI
+
+**Description:**
+- `src/lib/export/files.ts` (tested), pure helpers:
+  - `defaultFileName(source, format, date)`;
+  - `formatsFor(source)`: no `sql` for queries;
+  - `exceedsExcelLimit(estimate)`.
+- `src/hooks/useQuery.ts`: `exportToFile()` runs the streaming RPC with an
+  `AbortController` and reports progress, completion or the error.
+- `ExportFileDialog.tsx`:
+  - the table's name and the formats as a radio list;
+  - with Excel chosen and the `useTableInfo` estimate over the limit, the spec's warning;
+  - **Export** calls `chooseExportFile()`; a cancelled Save dialog changes nothing.
+- **Notices:** one `toastManager` toast updated in place: "Exporting public.orders:
+  N rows" with **Cancel**. It then becomes "Exported N rows to <file>" with **Show in
+  Folder**, or the error, with the cut-cell count when there is one.
+- `ObjectTree.tsx` and `ObjectSidebar.tsx`: **Export…** in a table's context menu. Per
+  the callback pattern, the sidebar passes `onExport` only in the desktop app and with
+  `hasExport`.
+
+**Acceptance criteria:**
+- [ ] Unit tests for the helpers
+- [ ] In the packaged app: right-click a table → Export… → CSV → (stubbed Save dialog) →
+      the progress notice, then "Exported N rows to <file>" with Show in Folder; the file
+      holds the whole table
+- [ ] Cancel during a large export (100,000 rows) stops it, says so, and leaves no file
+- [ ] Views, materialized views, functions and procedures have no Export…; nor does the
+      browser version
+
+**Verification:**
+- `pnpm vitest run tests/export-files.test.ts`, `pnpm build`, `npx tsc -b`, lint
+- The packaged app under Xvfb, with screenshots of the dialog and both notices
+
+**Dependencies:** Tasks 3, 4
+
+**Files:** `src/lib/export/files.ts`, `src/hooks/useQuery.ts`,
+`src/components/sql-editor/ExportFileDialog.tsx`,
+`src/components/sql-editor/ObjectTree.tsx`, `src/components/sql-editor/ObjectSidebar.tsx`,
+`tests/export-files.test.ts`
+
+**Scope:** M
+
+---
+
+## Task 6: Query export UI
+
+**Description:**
+- **The search path:** a result keeps the `search_path` it ran with, next to its SQL
+  (`useEditorTabs.ts`), and the places that run queries pass it.
+- `QueryResults.tsx`: **Export Query to File…** under the formats in the Export menu.
+  It appears in the desktop app with `hasExport`, when the result's SQL parses
+  (`parseSql`) as one `select`.
+- It opens `ExportFileDialog` with a query source: no SQL `INSERT`, no estimate, and
+  "Query results" as the title.
+
+**Acceptance criteria:**
+- [ ] In the packaged app, a filtered query
+      (`SELECT * FROM orders WHERE total > 50`) → Export Query to File… → JSON writes
+      exactly those rows, with numbers as numbers and real NULLs
+- [ ] A result from an `INSERT … RETURNING`, or from two statements, doesn't offer it
+- [ ] With another schema selected, the query export uses the `search_path` the result
+      ran with
+
+**Verification:**
+- `pnpm build`, `npx tsc -b`, lint
+- The packaged app under Xvfb
+
+**Dependencies:** Task 5
+
+**Files:** `src/components/sql-editor/hooks/useEditorTabs.ts`,
+`src/components/sql-editor/SQLEditorLayout.tsx`, `src/components/sql-editor/EditorArea.tsx`,
+`src/components/sql-editor/QueryResults.tsx`,
+`src/components/sql-editor/ExportFileDialog.tsx`
+
+**Scope:** M
+
+---
+
+## Task 7: Smoke checks, LibreOffice in CI, dry runs
+
+**Description:**
+- `tests/desktop-smoke/seed.sql`: a small `export_check` table with the tricky values
+  (NULL, quotes, a newline, Unicode, a 30-digit `numeric`, `bytea`, `jsonb`, an array).
+- `smoke.mjs`: `dialog.showSaveDialog` and `shell.showItemInFolder` are replaced in the
+  main process, recording the calls. New checks:
+  1. `export_check` → Export… → CSV equals the expected file, and the notice says 3 rows
+     with Show in Folder (clicked: the recorded path is the file).
+  2. The same table → Excel: the file is a zip whose sheet holds the values.
+  3. The grid's Export → Excel downloads an `.xlsx` (the `will-download` pattern).
+  4. Export Query to File… on a filtered query → JSON with the expected rows.
+- `release.yml`, Linux job:
+  - install `libreoffice-calc-nogui`;
+  - `soffice --headless --convert-to csv` the smoke test's `.xlsx`;
+  - check the header and row count against the CSV export;
+  - upload the exports with the smoke artifacts.
+- Push, and run dry runs until both jobs are green.
+
+**Acceptance criteria:**
+- [ ] The smoke test passes locally (Linux, Xvfb) with the new checks
+- [ ] A dry run is green on both systems, with the LibreOffice conversion in the Linux job
+
+**Verification:** the local smoke run; the Actions run (job logs through `gh api`)
+
+**Dependencies:** Tasks 5, 6
+
+**Files:** `tests/desktop-smoke/seed.sql`, `tests/desktop-smoke/smoke.mjs`,
+`.github/workflows/release.yml`
+
+**Scope:** M
+
+---
+
+## Checkpoint C: Complete
+- [ ] All Checkpoint C items in `plan.md`
