@@ -96,7 +96,7 @@ Status: **Approved 2026-12-22.**
 ---
 
 ## Checkpoint A: Formats
-- [ ] All Checkpoint A items in `plan.md`
+- [x] All Checkpoint A items in `plan.md`
 
 ---
 

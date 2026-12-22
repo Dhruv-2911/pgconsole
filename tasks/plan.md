@@ -74,8 +74,8 @@ tag) is your call after the review and is not a task here.
 - [x] Task 2: Excel writer on `fflate`, and Excel in the grid's Export menu
 
 ### Checkpoint A: Formats
-- [ ] vitest (the existing `tests/export.test.ts` unchanged and passing), `pnpm build`, `tsc -b`, touched-file lint
-- [ ] The SQL output, run into PGlite, gives back the source rows; the `.xlsx` unzips into well-formed XML; the grid's Excel export downloads in the dev app
+- [x] vitest (the existing `tests/export.test.ts` unchanged and passing), `pnpm build`, `tsc -b`, touched-file lint (vitest 884)
+- [x] The SQL output, run into PGlite, gives back the source rows; the `.xlsx` unzips into well-formed XML; the grid's Excel export downloads in the dev app (checked in the packaged app: smoke 20/20 against the PGlite stand-in, and `openpyxl` reads the file)
 
 ### Phase 2: The engine
 - [ ] Task 3: `export-file.ts` and the `ExportToFile` RPC, tested against PGlite
