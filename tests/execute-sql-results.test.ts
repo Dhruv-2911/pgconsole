@@ -142,6 +142,13 @@ describe('ExecuteSQL results', () => {
     expect(rowsOf(messages)).toEqual([])
   })
 
+  it('runs a multi-statement batch of changes (the grid commits its edits this way)', async () => {
+    const messages = await execute("UPDATE public.res_many SET note = 'y' WHERE id = 1;\nUPDATE public.res_many SET note = 'z' WHERE id = 2")
+    expect(messages[messages.length - 1].error ?? '').toBe('')
+    const check = await execute('SELECT note FROM public.res_many WHERE id <= 2 ORDER BY id')
+    expect(rowsOf(check)).toEqual([['y'], ['z']])
+  })
+
   it('returns an error with its line', async () => {
     const messages = await execute('SELECT 1\nFROM no_such_table')
     const last = messages[messages.length - 1]
