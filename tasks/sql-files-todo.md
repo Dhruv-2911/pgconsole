@@ -569,19 +569,19 @@ files, in order), 6
   `src/lib/desktop.ts`; registered in `desktop/main.ts`.
 
 **Acceptance criteria:**
-- [ ] Unit:
+- [x] Unit:
   - LF, CRLF, mixed, BOM and no-BOM files come back byte for byte apart from the edit;
   - the 2 MB + 1 byte and invalid-UTF-8 files are refused with their messages;
   - no `.part` is left;
   - a write to a path that isn't chosen is refused and the file is untouched;
   - the list survives a new instance;
   - a change in mtime or size is detected.
-- [ ] In the packaged app (dialogs replaced), from the page's console:
+- [x] In the packaged app (dialogs replaced), from the page's console:
   - open, save and save-as work;
   - a path not chosen is refused;
   - a file changed on disk shows the message box with the three buttons (recorded);
   - a closed dialog gives `null`.
-- [ ] The preload adds only these three functions
+- [x] The preload adds only these three functions
 
 **Verification:** `pnpm vitest run --exclude '.claude/**' --exclude '**/node_modules/**' tests/desktop-sql-files.test.ts`;
 `npx tsc -b`; `pnpm exec eslint desktop/sql-file-io.ts desktop/sql-files.ts desktop/export-channels.ts desktop/preload.ts desktop/main.ts src/lib/desktop.ts tests/desktop-sql-files.test.ts`;
@@ -653,9 +653,9 @@ check script
   `src/lib/desktop.ts`; the channels in `desktop/export-channels.ts`.
 
 **Acceptance criteria:**
-- [ ] `tests/desktop-menu.test.ts`: the File items in order with their accelerators; each
+- [x] `tests/desktop-menu.test.ts`: the File items in order with their accelerators; each
       click sends its command; the items start greyed out
-- [ ] In the packaged app: the items follow `setDatabaseOpen`; a click reaches the page's
+- [x] In the packaged app: the items follow `setDatabaseOpen`; a click reaches the page's
       callback
 
 **Verification:** `pnpm vitest run --exclude '.claude/**' --exclude '**/node_modules/**' tests/desktop-menu.test.ts`;
@@ -691,9 +691,9 @@ check script
   - on other tab types the commands do nothing.
 
 **Acceptance criteria:**
-- [ ] Unit: the hash and `isDirty` (edit, edit back, saved); a tab stored and read back keeps
+- [x] Unit: the hash and `isDirty` (edit, edit back, saved); a tab stored and read back keeps
       its file
-- [ ] UI check in the packaged app (dialogs replaced):
+- [x] UI check in the packaged app (dialogs replaced):
   - open a CRLF file with a BOM: the tab has the file's name and the path on hover;
   - edit: ● appears; Ctrl+S: ● goes and the file's bytes keep CRLF and the BOM;
   - Save As: the tab follows the new file;
