@@ -9,7 +9,7 @@ import { hasPermission, requirePermission, requirePermissions, requireAnyPermiss
 import { detectRequiredPermissions } from "../lib/sql-permissions";
 import { buildExecutableSql, formatExecutionError } from "../lib/execute-sql";
 import { auditSQL, auditExport, auditImport, auditDump, auditSqlFile, listAuditEvents, listSystemAuditEvents, type AuditEvent } from "../lib/audit";
-import { AUDIT_LOG_FETCH_LIMIT, AUDIT_LOG_DEFAULT_LIMIT } from "../../src/lib/constants";
+import { AUDIT_LOG_FETCH_LIMIT, AUDIT_LOG_DEFAULT_LIMIT, RESULT_GONE_MESSAGE, RESULT_PAGE_ROWS } from "../../src/lib/constants";
 import path from "node:path";
 import type { Permission } from "../lib/config";
 import { EXPORT_FILE_FORMATS, ExportCancelledError, exportToFile, getExportFileRegistry, getImportFileRegistry, getSqlFileRegistry, isSingleSelect, sourceSql, type ExportSource } from "../lib/export-file";
@@ -22,13 +22,32 @@ import { DUMP_CONTENTS, DumpCancelledError, dumpToFile, type DumpContent, type D
 import { PgDumpNotFoundError, getBundledPgDump } from "../lib/pg-tools";
 import { getPgDumpPath } from "../lib/settings/store";
 import { RUN_MODES, RunCancelledError, runSqlFile, type RunMode } from "../lib/sql-file/run";
+import { resultStore, type ResultValue } from "../lib/result-store";
 
 // Track active queries by queryId -> { pid, connectionDetails, email }
 const activeQueries = new Map<string, { pid: number; details: ConnectionDetails; email: string }>();
 
-// ExecuteSQL sends a result's rows in batches of at most this many rows, or about this much text.
+// ExecuteSQL and FetchResultRows send rows in batches of at most this many rows, or about this
+// much text.
 const RESULT_BATCH_ROWS = 1000;
 const RESULT_BATCH_BYTES = 1024 * 1024;
+
+// Rows of text (null for NULL) as Row messages, in batches; '' stands for NULL, as it always has.
+function* rowBatches(rows: Iterable<ResultValue[]>) {
+  let batch: { values: string[] }[] = [];
+  let batchBytes = 0;
+  for (const row of rows) {
+    const values = row.map((value) => value ?? "");
+    batch.push({ values });
+    for (const value of values) batchBytes += value.length;
+    if (batch.length >= RESULT_BATCH_ROWS || batchBytes >= RESULT_BATCH_BYTES) {
+      yield batch;
+      batch = [];
+      batchBytes = 0;
+    }
+  }
+  yield batch;
+}
 
 // Map an in-memory audit event to the wire AuditLogEntry. Fields absent on a given
 // event kind map to undefined (numbers, so presence is preserved) or '' (strings).
@@ -281,34 +300,48 @@ export const queryServiceHandlers: ServiceImpl<typeof QueryService> = {
       }));
       // Booleans still read true and false, the values the grid's editor offers.
       const isBool = (result.columns ?? []).map(col => col.type === 16);
-      let batch: { values: string[] }[] = [];
-      let batchBytes = 0;
-      for (const row of result as unknown[][]) {
-        const values = columnMeta.map((_, i) => {
-          const val = row[i];
-          if (val === null || val === undefined) return "";
-          if (typeof val === "string") return isBool[i] ? (val === "t" ? "true" : "false") : val;
-          // A multi-statement batch resolves to its statements' results, which are not text
-          return JSON.stringify(val);
-        });
-        batch.push({ values });
-        for (const value of values) batchBytes += value.length;
-        if (batch.length >= RESULT_BATCH_ROWS || batchBytes >= RESULT_BATCH_BYTES) {
-          yield { columns: columnsToSend, rows: batch, backendPid };
-          columnsToSend = [];
-          batch = [];
-          batchBytes = 0;
+      const toText = (val: unknown, i: number): ResultValue => {
+        if (val === null || val === undefined) return null;
+        if (typeof val === "string") return isBool[i] ? (val === "t" ? "true" : "false") : val;
+        // A multi-statement batch resolves to its statements' results, which are not text
+        return JSON.stringify(val);
+      };
+      const rows = result as unknown as unknown[][];
+
+      // More rows than the grid's page: the backend keeps them (as text, in place) and sends the
+      // first page; the grid fetches the others with FetchResultRows.
+      let resultId = "";
+      let rowsToSend: ResultValue[][];
+      if (rows.length > RESULT_PAGE_ROWS) {
+        for (const row of rows) {
+          for (let i = 0; i < columnMeta.length; i++) row[i] = toText(row[i], i);
         }
+        resultId = resultStore.keep({
+          owner: user.email,
+          connectionId: req.connectionId,
+          columns: columnMeta.map(cm => ({ name: cm.name, type: cm.type })),
+          rows: rows as ResultValue[][],
+        });
+        rowsToSend = rows.slice(0, RESULT_PAGE_ROWS) as ResultValue[][];
+      } else {
+        rowsToSend = rows.map(row => columnMeta.map((_, i) => toText(row[i], i)));
+      }
+
+      const batches = [...rowBatches(rowsToSend)];
+      for (const batch of batches.slice(0, -1)) {
+        yield { columns: columnsToSend, rows: batch, backendPid };
+        columnsToSend = [];
       }
 
       // The last batch, with the totals
       yield {
         columns: columnsToSend,
-        rows: batch,
+        rows: batches[batches.length - 1],
         rowCount: result.count ?? result.length,
         executionTimeMs,
         error: "",
         backendPid,
+        resultId,
       };
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : "Query execution failed";
@@ -1680,6 +1713,54 @@ export const queryServiceHandlers: ServiceImpl<typeof QueryService> = {
     }
   },
 
+  async *fetchResultRows(req, context) {
+    if (!req.connectionId) {
+      throw new ConnectError("connection_id is required", Code.InvalidArgument);
+    }
+    if (!req.resultId) {
+      throw new ConnectError("result_id is required", Code.InvalidArgument);
+    }
+    const user = await getUserFromContext(context.values);
+    requirePermission(user, req.connectionId, 'read', 'fetch result rows');
+
+    // Not audited: the query that made the result was (ExecuteSQL).
+    let page: ReturnType<typeof resultStore.rows>;
+    try {
+      page = resultStore.rows(req.resultId, user!.email, req.connectionId, {
+        offset: req.offset,
+        limit: req.limit,
+        sortColumn: req.sortColumn,
+        sortDescending: req.sortDescending,
+        filter: req.filter,
+      });
+    } catch (err) {
+      throw new ConnectError(err instanceof Error ? err.message : String(err), Code.InvalidArgument);
+    }
+    if (!page) {
+      throw new ConnectError(RESULT_GONE_MESSAGE, Code.NotFound);
+    }
+
+    let sent = 0;
+    for (const batch of rowBatches(page.rows)) {
+      yield { rows: batch, rowIndexes: page.indexes.slice(sent, sent + batch.length), matchingRows: page.matchingRows };
+      sent += batch.length;
+    }
+  },
+
+  async releaseResult(req, context) {
+    if (!req.connectionId) {
+      throw new ConnectError("connection_id is required", Code.InvalidArgument);
+    }
+    if (!req.resultId) {
+      throw new ConnectError("result_id is required", Code.InvalidArgument);
+    }
+    const user = await getUserFromContext(context.values);
+    if (!user) {
+      throw new ConnectError('Authentication required', Code.Unauthenticated);
+    }
+    resultStore.release(req.resultId, user.email, req.connectionId);
+    return {};
+  },
 };
 
 const IMPORT_DESKTOP_ONLY = "Importing a file is only available in the desktop app";

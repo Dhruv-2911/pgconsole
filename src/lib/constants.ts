@@ -37,3 +37,14 @@ export const MCP_MAX_RESULT_ROWS = 1000
 
 /** Page size for MCP catalog browsing (`list_objects` pagination). */
 export const MCP_CATALOG_PAGE_SIZE = 100
+
+// --- Query results ---
+
+/**
+ * Rows on a page of the results grid. ExecuteSQL keeps a result of more rows than this in the
+ * backend and sends its first page; the grid fetches the others (SPEC-result-paging.md).
+ */
+export const RESULT_PAGE_ROWS = 10000
+
+/** What the grid shows for a kept result the backend has let go (FetchResultRows: NotFound). */
+export const RESULT_GONE_MESSAGE = 'This result is no longer kept. Run the query again.'

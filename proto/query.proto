@@ -38,6 +38,12 @@ service QueryService {
   // Desktop app only: runs the SQL file chosen in the app's Open dialog, statement by
   // statement. Streams progress, then the counts and errors.
   rpc RunSqlFile(RunSqlFileRequest) returns (stream RunSqlFileResponse);
+  // A range of the rows of a result ExecuteSQL kept (one of more than 10,000 rows), after the
+  // grid's sort and filter over all of them. Streams them in batches. NotFound when the result
+  // is gone; needs read on the connection, and only its user can fetch it.
+  rpc FetchResultRows(FetchResultRowsRequest) returns (stream FetchResultRowsResponse);
+  // Lets a kept result go (the grid's tab with it was closed, or its query ran again).
+  rpc ReleaseResult(ReleaseResultRequest) returns (ReleaseResultResponse);
 }
 
 message ExecuteSQLRequest {
@@ -54,6 +60,9 @@ message ExecuteSQLResponse {
   int32 execution_time_ms = 4;
   string error = 5;
   int32 backend_pid = 6; // PostgreSQL backend process ID for monitoring correlation
+  // Set, in the last message, when the result has more than 10,000 rows: the backend keeps it
+  // and sends only its first 10,000 rows; FetchResultRows returns the others.
+  string result_id = 7;
 }
 
 message Row {
@@ -533,3 +542,26 @@ message RunSqlFileResponse {
   string outcome = 6;     // when done: completed, or failed (the run stopped at an error)
   repeated RunSqlFileError errors = 7;  // when done: the first 1,000
 }
+
+message FetchResultRowsRequest {
+  string connection_id = 1;
+  string result_id = 2;          // ExecuteSQLResponse.result_id
+  int32 offset = 3;              // The first row, from 0, after the sort and filter
+  int32 limit = 4;
+  string sort_column = 5;        // A column's name; empty for the result's own order
+  bool sort_descending = 6;
+  string filter = 7;             // Text in any column, ignoring case; empty for every row
+}
+
+message FetchResultRowsResponse {
+  repeated Row rows = 1;           // As in ExecuteSQLResponse ('' for NULL)
+  repeated int32 row_indexes = 2;  // Each row's position in the result, from 0
+  int32 matching_rows = 3;         // Rows that pass the filter (all of them without one)
+}
+
+message ReleaseResultRequest {
+  string connection_id = 1;
+  string result_id = 2;
+}
+
+message ReleaseResultResponse {}
