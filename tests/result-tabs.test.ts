@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { keptResults, releaseGoneResults, releaseRerunResults, withoutResultTab, type QueryResult, type ResultTab, type TabState } from '../src/components/sql-editor/hooks/useEditorTabs'
+import { keptResults, liveResultTabIds, pruneResultTabState, releaseGoneResults, releaseRerunResults, withoutResultTab, type QueryResult, type ResultTab, type TabState } from '../src/components/sql-editor/hooks/useEditorTabs'
 import { releaseResult } from '../src/hooks/useQuery'
 
 vi.mock('../src/hooks/useQuery', () => ({ releaseResult: vi.fn() }))
@@ -120,5 +120,29 @@ describe('releaseGoneResults', () => {
     const kept = releaseGoneResults(releaseGoneResults(new Map(), before), closing(before, 'pg', 't1', 'a'))
     expect(releaseResult).not.toHaveBeenCalled()
     expect([...kept.keys()]).toEqual(['r2'])
+  })
+})
+
+// The grid keeps state per result tab (staged edits, the filter). It goes only with its result
+// tab, not when another editor tab or database is shown.
+describe('liveResultTabIds', () => {
+  it('lists the result tabs of every editor tab of every database', () => {
+    const ids = liveResultTabIds({
+      app: { tabs: [tabState('q1', [resultTab('a', 'x'), resultTab('b', 'y')]), tabState('q2', [resultTab('c', 'z')])] },
+      other: { tabs: [tabState('q3', [resultTab('d', 'w')]), tabState('q4', [])] },
+    })
+    expect([...ids].sort()).toEqual(['a', 'b', 'c', 'd'])
+  })
+})
+
+describe('pruneResultTabState', () => {
+  it("keeps another editor tab's entries and drops a closed result tab's", () => {
+    const state = { a: 'edits in q1', c: 'edits in q2', gone: 'closed' }
+    expect(pruneResultTabState(state, new Set(['a', 'b', 'c']))).toEqual({ a: 'edits in q1', c: 'edits in q2' })
+  })
+
+  it('returns the same object when nothing is gone', () => {
+    const state = { a: 1 }
+    expect(pruneResultTabState(state, new Set(['a', 'b']))).toBe(state)
   })
 })

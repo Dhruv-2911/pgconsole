@@ -9,6 +9,7 @@ import { SearchInput } from '../ui/search-input'
 import { Button } from '../ui/button'
 import { Tooltip, TooltipTrigger, TooltipContent } from '../ui/tooltip'
 import type { QueryResult, ResultTab } from './hooks/useEditorTabs'
+import type { ResultTabGridState } from './hooks/useResultTabGridState'
 import { EXPORT_FORMATS, exportRowBatches, exportRows, type ExportFormat } from '@/lib/export-csv'
 import { Menu, MenuTrigger, MenuPopup, MenuItem, MenuSeparator } from '../ui/menu'
 import { parseSql } from '@/lib/sql/core'
@@ -31,9 +32,9 @@ function isJsonType(type: string): boolean {
 }
 
 // Simplified row tracking
-type RowStatus = 'normal' | 'staged-delete' | 'staged-update' | 'staged-insert'
+export type RowStatus = 'normal' | 'staged-delete' | 'staged-update' | 'staged-insert'
 
-interface DisplayRow {
+export interface DisplayRow {
   data: Record<string, unknown>
   status: RowStatus
   originalData?: Record<string, unknown>  // For updates: original values for SQL generation and discard
@@ -53,7 +54,7 @@ const discardChange = (row: DisplayRow): DisplayRow | null =>
 
 // A result the backend kept (more than ROWS_PER_PAGE rows, SPEC-result-paging.md): the rows the
 // page holds besides the page shown. Rows are numbered from 1 at the result's start.
-interface KeptChanges {
+export interface KeptChanges {
   rows: Map<number, DisplayRow> // rows with a staged change or a pin, by number
   inserts: DisplayRow[] // staged inserts, numbered after the result's last row
 }
@@ -74,6 +75,7 @@ interface QueryResultsProps {
   activeResultTabId: string | null
   onResultTabChange: (resultTabId: string) => void
   onResultTabClose: (resultTabId: string) => void
+  gridState: ResultTabGridState // staged edits and filters per result tab (useResultTabGridState)
   isExecuting: boolean
   isCancelling?: boolean
   executingPid?: number | null
@@ -788,6 +790,7 @@ export function QueryResults({
   activeResultTabId,
   onResultTabChange,
   onResultTabClose,
+  gridState,
   isExecuting,
   isCancelling,
   executingPid,
@@ -796,8 +799,9 @@ export function QueryResults({
   onRefreshQuery,
 }: QueryResultsProps) {
   const { hasWrite, hasExport } = useConnectionPermissions(connectionId)
-  const [filterInput, setFilterInput] = useState('')
-  const [debouncedFilter, setDebouncedFilter] = useState('')
+  const { displayRowsMap, setDisplayRowsMap, keptChangesMap, setKeptChangesMap, filterInputs, setFilterInputs, debouncedFilters, setDebouncedFilters } = gridState
+  const filterInput = (activeResultTabId && filterInputs[activeResultTabId]) || ''
+  const debouncedFilter = (activeResultTabId && debouncedFilters[activeResultTabId]) || ''
   const [elapsedTime, setElapsedTime] = useState(0)
   const [selectedRow, setSelectedRow] = useState<{
     displayRow: DisplayRow | null  // null for pending new rows not yet in displayRows
@@ -813,8 +817,6 @@ export function QueryResults({
   const [hoveredRowIndex, setHoveredRowIndex] = useState<number | null>(null)
   const [isEditingRow, setIsEditingRow] = useState(false)
   const [autoEditColumn, setAutoEditColumn] = useState<string | null>(null)
-  const [displayRowsMap, setDisplayRowsMap] = useState<Record<string, DisplayRow[]>>({})
-  const [keptChangesMap, setKeptChangesMap] = useState<Record<string, KeptChanges>>({})
   const [pendingNewRow, setPendingNewRow] = useState<Record<string, unknown> | null>(null)
 
   // Per-tab display rows: derive current tab's rows from the map
@@ -829,20 +831,27 @@ export function QueryResults({
       const next = typeof updater === 'function' ? updater(current) : updater
       return { ...prev, [tabId]: next }
     })
-  }, [])
+  }, [setDisplayRowsMap])
   const setKeptChanges = useCallback((updater: (prev: KeptChanges) => KeptChanges) => {
     const tabId = activeTabIdRef.current
     if (!tabId) return
     setKeptChangesMap(prev => ({ ...prev, [tabId]: updater(prev[tabId] ?? NO_KEPT_CHANGES) }))
-  }, [])
+  }, [setKeptChangesMap])
+
+  const setFilterInput = useCallback((value: string) => {
+    const tabId = activeTabIdRef.current
+    if (tabId) setFilterInputs(prev => ({ ...prev, [tabId]: value }))
+  }, [setFilterInputs])
 
   // Debounce filter input
   useEffect(() => {
+    const tabId = activeResultTabId
+    if (!tabId) return
     const timer = setTimeout(() => {
-      setDebouncedFilter(filterInput)
+      setDebouncedFilters(prev => ((prev[tabId] ?? '') === filterInput ? prev : { ...prev, [tabId]: filterInput }))
     }, 300)
     return () => clearTimeout(timer)
-  }, [filterInput])
+  }, [filterInput, activeResultTabId, setDebouncedFilters])
 
   // Clear UI state when active result changes (but not displayRows — those are per-tab)
   useEffect(() => {
@@ -925,26 +934,7 @@ export function QueryResults({
       }))
       return { ...prev, [activeResult.id]: rows }
     })
-  }, [activeResult?.id]) // Only run when result tab changes
-
-  // Clean up displayRowsMap entries for removed result tabs
-  useEffect(() => {
-    const tabIds = new Set(resultTabs.map(rt => rt.id))
-    setDisplayRowsMap(prev => {
-      const stale = Object.keys(prev).filter(k => !tabIds.has(k))
-      if (stale.length === 0) return prev
-      const next = { ...prev }
-      for (const k of stale) delete next[k]
-      return next
-    })
-    setKeptChangesMap(prev => {
-      const stale = Object.keys(prev).filter(k => !tabIds.has(k))
-      if (stale.length === 0) return prev
-      const next = { ...prev }
-      for (const k of stale) delete next[k]
-      return next
-    })
-  }, [resultTabs])
+  }, [activeResult?.id, setDisplayRowsMap]) // Only run when result tab changes
 
   // Apply text filter to displayRows (filter does not apply to the pinned area)
   const filteredDisplayRows = useMemo(() => {

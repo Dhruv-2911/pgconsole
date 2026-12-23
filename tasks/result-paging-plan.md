@@ -38,6 +38,17 @@ Active module: `result-paging` ([SPEC-result-paging.md](../SPEC-result-paging.md
   id then gave `not_found`, the other still paged; closing the last (middle-click) released it
   and showed "Run a query to see results"; light and dark. Results sent whole sent no
   `ReleaseResult`.
+- [x] **Task 7: 0.6.1 fixes to the result tabs** (S). Each result tab keeps its own staged edits
+  and filter, held by `EditorArea` (`hooks/useResultTabGridState.ts`), which stays mounted while
+  `QueryResults` goes with a schema tab or a database without query tabs; a result tab's state
+  goes only with the tab (`liveResultTabIds`, `pruneResultTabState`). The editor tab's × is
+  named "Close <name>" and shows on keyboard focus; the result tab bar's underline is
+  `bg-primary`. Evidence: `tests/result-tabs.test.ts` (13 tests); packaged app
+  (`check-tabs.mjs`, alpha cluster, 8/8): a staged delete in one result tab and a filter in
+  another, each tab's own filter, the delete still staged after another editor tab, another
+  database and a table's schema tab, the × names, the underline's colour, then Discard (the
+  table kept its 3 rows). Vitest 1,471 passed, 50 skipped; `tsc -b`, the build and `test:api`
+  pass; lint 34 findings, none new.
 
 **Packaged app** (`time-paging.mjs`, alpha cluster PG 16, `perf_big` with 2,000,000 rows × 10
 columns):

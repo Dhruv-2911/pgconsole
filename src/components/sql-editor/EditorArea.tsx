@@ -3,6 +3,7 @@ import { ChevronDown, Activity } from 'lucide-react'
 import { EditorTabs } from './EditorTabs'
 import { QueryEditor, type QueryEditorHandle, type CursorPosition } from './QueryEditor'
 import { QueryResults } from './QueryResults'
+import { useResultTabGridState } from './hooks/useResultTabGridState'
 import { SchemaTabContent } from './SchemaTabContent'
 import { ProcessesModal } from './ProcessesModal'
 import { Button } from '../ui/button'
@@ -48,11 +49,14 @@ export function EditorArea({ editorTabs, connectionId, selectedSchema, rightPane
     setTabResults,
     setActiveResultTab,
     closeResultTab,
+    resultTabIds,
     setTabExecuting,
     setEditorHeight,
     setFoldedRanges,
     getFoldedRanges,
   } = editorTabs
+  // Each result tab's staged edits and filter, kept here while QueryResults comes and goes
+  const gridState = useResultTabGridState(resultTabIds)
 
   const queryClient = useQueryClient()
   const executeSQL = useExecuteSQL()
@@ -680,6 +684,7 @@ export function EditorArea({ editorTabs, connectionId, selectedSchema, rightPane
                 activeResultTabId={activeTab.activeResultTabId}
                 onResultTabChange={(resultTabId) => setActiveResultTab(activeTabId, resultTabId)}
                 onResultTabClose={(resultTabId) => closeResultTab(activeTabId, resultTabId)}
+                gridState={gridState}
                 isExecuting={activeTab.isExecuting}
                 isCancelling={isCancelling}
                 executingPid={executingPid}

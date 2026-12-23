@@ -54,7 +54,9 @@ time. pgconsole will do the same with the grid's existing pages of 10,000 rows.
      becomes active, else the one to its left. Its staged edits go without a prompt, as when
      its editor tab closes.
 8. **Inline edits, staged changes, pinned rows and the row detail panel** keep working on the
-   rows of the shown page; row numbers count from the start of the result.
+   rows of the shown page; row numbers count from the start of the result. Each result tab
+   keeps its own staged edits and filter while another editor tab, schema tab or database is
+   shown (0.6.1).
 9. **Desktop and browser alike.** MCP is unchanged (it caps its rows already).
 
 ## Design

@@ -168,6 +168,25 @@ export function keptResults(tabsByConnection: Record<string, Pick<ConnectionTabs
   return kept
 }
 
+// The result tabs that exist, in every editor tab of every database. The grid's state for a
+// result tab (staged edits, its filter) lives as long as its tab, not just while it's shown.
+export function liveResultTabIds(tabsByConnection: Record<string, Pick<ConnectionTabsState, 'tabs'>>): Set<string> {
+  const ids = new Set<string>()
+  for (const state of Object.values(tabsByConnection)) {
+    for (const t of state.tabs) for (const rt of t.resultTabs) ids.add(rt.id)
+  }
+  return ids
+}
+
+// `state` without the entries of result tabs that are gone; the same object if none is.
+export function pruneResultTabState<T>(state: Record<string, T>, live: Set<string>): Record<string, T> {
+  const gone = Object.keys(state).filter((id) => !live.has(id))
+  if (gone.length === 0) return state
+  const next = { ...state }
+  for (const id of gone) delete next[id]
+  return next
+}
+
 // Tells the backend to let go of the results in `kept` (from keptResults) that no result tab
 // shows any more, and returns the results kept now.
 export function releaseGoneResults(kept: Map<string, string>, tabsByConnection: Record<string, Pick<ConnectionTabsState, 'tabs'>>): Map<string, string> {
@@ -299,6 +318,7 @@ export function useEditorTabs(connectionId: string) {
   useEffect(() => {
     keptRef.current = releaseGoneResults(keptRef.current, tabsByConnection)
   }, [tabsByConnection])
+  const resultTabIds = useMemo(() => liveResultTabIds(tabsByConnection), [tabsByConnection])
   useEffect(() => () => {
     for (const [resultId, connId] of keptRef.current) releaseResult(connId, resultId)
   }, [])
@@ -661,6 +681,7 @@ export function useEditorTabs(connectionId: string) {
     setTabResults,
     setActiveResultTab,
     closeResultTab,
+    resultTabIds,
     setTabExecuting,
     setEditorHeight,
     setFoldedRanges,

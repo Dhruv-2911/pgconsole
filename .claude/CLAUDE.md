@@ -352,6 +352,7 @@ When adding features that modify data:
   - `QueryResults.tsx` - Results grid with inline editing
   - `ContextPanel.tsx` - Right panel for object details
   - `hooks/useEditorTabs.ts` - Tab state management
+  - `hooks/useResultTabGridState.ts` - Each result tab's staged edits and filter, held by `EditorArea` so they outlive `QueryResults`
   - `schema/` - Schema display components (tables, views, functions)
 
 - `src/lib/` - Shared utilities
