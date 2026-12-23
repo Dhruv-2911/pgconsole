@@ -568,3 +568,43 @@ export function useConnectionHealth(connectionId: string, enabled = true) {
     retry: 1, // Only retry once on failure
   });
 }
+
+// ---- Data migration (SPEC-data-migration.md); its imports stay here, with the rest of it
+
+import type { PlainMessage } from '@bufbuild/protobuf';
+import type { MigrateDataResponse, MigrationRequest } from '../gen/query_pb';
+
+// The tables of the given schemas, with their kind and estimated rows: the source's to
+// choose from, the target's to mark the ones that exist.
+export function useMigrationTables(connectionId: string, schemas: string[]) {
+  return useQuery({
+    queryKey: [...queryKeys.all, 'migrationTables', connectionId, schemas] as const,
+    queryFn: async () => (await queryClient.listMigrationTables({ connectionId, schemas })).tables,
+    enabled: !!connectionId && schemas.length > 0,
+  });
+}
+
+export type MigrationRequestInit = PlainMessage<MigrationRequest>
+
+// Review: the plan, read from both databases as they are now; never cached
+export function usePlanMigration(request: MigrationRequestInit, enabled: boolean) {
+  return useQuery({
+    queryKey: ['migrationPlan', request] as const,
+    queryFn: () => queryClient.planMigration(request),
+    enabled,
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
+export async function migrateData(
+  request: MigrationRequestInit,
+  { signal, onProgress }: { signal: AbortSignal; onProgress: (response: MigrateDataResponse) => void },
+): Promise<MigrateDataResponse> {
+  for await (const response of queryClient.migrateData(request, { signal })) {
+    if (response.done) return response;
+    onProgress(response);
+  }
+  throw new Error('The migration ended before it finished');
+}

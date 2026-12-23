@@ -3,6 +3,7 @@
 // skipped), problems that stop the run, warnings, and the order the run follows. Review shows
 // it, and the run plans again inside its transactions and follows it.
 import { parseSql } from '../../../src/lib/sql/core'
+import { ACTION_LABELS, existingActions, unsupportedReason, type ExistingAction } from '../../../src/lib/migration'
 import {
   columnLabel, qualifiedKey, type ColumnName, type NotCopied, type QualifiedName, type SourceCatalog, type SourceSequence, type SourceTable,
   type TargetCatalog, type TargetLookups,
@@ -12,7 +13,7 @@ import {
   setSequenceValue, tableComments, type DdlContext, type Statement,
 } from './ddl'
 
-export type ExistingAction = 'skip' | 'append' | 'replace' | 'recreate'
+export { existingActions, type ExistingAction }
 export type TableAction = 'create' | ExistingAction
 
 export interface MigrationRequest {
@@ -81,22 +82,6 @@ export interface MigrationPlan {
 export interface PlanOptions {
   sameDatabase: boolean
   targetPermissions?: Set<string> // undefined: not checked here
-}
-
-const ACTION_NAMES: Record<ExistingAction, string> = { skip: 'Skip', append: 'Append', replace: 'Replace rows', recreate: 'Drop and recreate' }
-
-// The actions a mode offers for a table that already exists (the spec's table).
-export function existingActions(copyStructure: boolean, copyData: boolean): ExistingAction[] {
-  if (copyStructure && copyData) return ['skip', 'append', 'replace', 'recreate']
-  if (copyStructure) return ['skip', 'recreate']
-  return copyData ? ['skip', 'append', 'replace'] : ['skip']
-}
-
-const KIND_PROBLEMS: Record<string, string> = {
-  partitioned: "is partitioned; partitioned tables aren't copied",
-  partition: "is a partition; partitions aren't copied",
-  inheritance: "is in an inheritance tree; such tables aren't copied",
-  foreign: "is a foreign table; foreign tables aren't copied",
 }
 
 const RELATION_KINDS: Record<string, string> = { v: 'a view', m: 'a materialized view', f: 'a foreign table' }
@@ -251,7 +236,7 @@ export async function planMigration(source: SourceCatalog, target: TargetCatalog
     if (targetOf.has(targetLabel)) planned.problems.push(`${label} and ${qualifiedKey(tables[targetOf.get(targetLabel)!])} would both be copied to ${targetLabel}`)
     targetOf.set(targetLabel, tables.length - 1)
     if (table.kind !== 'table') {
-      planned.problems.push(`${label} ${KIND_PROBLEMS[table.kind]}`)
+      planned.problems.push(`${label} ${unsupportedReason(table.kind)}`)
       continue
     }
     const existing = targetTables.get(targetLabel)
@@ -262,7 +247,7 @@ export async function planMigration(source: SourceCatalog, target: TargetCatalog
     } else {
       planned.action = wanted.action
       if (!offered.includes(wanted.action)) {
-        planned.problems.push(`${ACTION_NAMES[wanted.action]} isn't available for ${label} with ${request.copyStructure ? 'Structure only' : 'Data only'}`)
+        planned.problems.push(`${ACTION_LABELS[wanted.action]} isn't available for ${label} with ${request.copyStructure ? 'Structure only' : 'Data only'}`)
       } else if (wanted.action === 'skip') {
         planned.skipReason = `${targetLabel} exists in the target`
       } else if (!['r', 'p'].includes(existing.kind)) {

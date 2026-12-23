@@ -12,6 +12,8 @@ import { useConnectionPermissions } from '../../hooks/usePermissions'
 import { ExportFileDialog } from './ExportFileDialog'
 import { ImportFileDialog, type ImportTarget } from './ImportFileDialog'
 import { DumpSqlFileDialog } from './DumpSqlFileDialog'
+import { DataMigrationDialog, type DataMigrationSource } from './DataMigrationDialog'
+import { useSetting } from '../../hooks/useSetting'
 import type { SelectedObject } from './SQLEditorLayout'
 
 interface ObjectSidebarProps {
@@ -66,6 +68,11 @@ export function ObjectSidebar({
   // Dumping a table to a SQL file: the desktop app only, with the read and export permissions
   const [dumpTable, setDumpTable] = useState<{ schema: string; table: string } | null>(null)
   const canDumpToFile = !!window.pgconsoleDesktop && hasRead && hasExport
+  // Data migration from this database: the browser version and the desktop app, with read and
+  // export; not in the demo, whose one database can't serve both sides
+  const [migrateFrom, setMigrateFrom] = useState<DataMigrationSource | null>(null)
+  const { demo } = useSetting()
+  const canMigrate = hasRead && hasExport && !demo
   const queryClient = useQueryClient()
   const navigate = useNavigate()
 
@@ -181,6 +188,7 @@ export function ObjectSidebar({
           onImport={canImportFromFile ? (schema, table) => setImportTarget({ kind: 'table', schema, table }) : undefined}
           onImportNew={canImportNewTable ? (schema) => setImportTarget({ kind: 'new', schema }) : undefined}
           onDump={canDumpToFile ? (schema, table) => setDumpTable({ schema, table }) : undefined}
+          onMigrate={canMigrate ? (schema) => setMigrateFrom({ connectionId, schema: schema || undefined }) : undefined}
           schema={selectedSchema || ''}
           connectionId={connectionId}
         />
@@ -205,6 +213,9 @@ export function ObjectSidebar({
           source={{ kind: 'table', ...dumpTable }}
           onClose={() => setDumpTable(null)}
         />
+      )}
+      {migrateFrom && (
+        <DataMigrationDialog source={migrateFrom} onClose={() => setMigrateFrom(null)} />
       )}
       <div className="flex items-center justify-between border-t border-border px-2 py-1.5">
         <Tooltip>

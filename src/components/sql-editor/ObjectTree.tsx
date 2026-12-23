@@ -35,6 +35,8 @@ interface ObjectTreeProps {
   onImportNew?: (schema: string) => void
   // Tables only; passed only when dumping to a SQL file is available
   onDump?: (schema: string, table: string) => void
+  // On the Tables heading; passed only when data migration is available
+  onMigrate?: (schema: string) => void
   schema: string
   connectionId: string
 }
@@ -59,10 +61,11 @@ type ObjectSectionProps = Omit<ObjectTreeProps, 'tables' | 'views' | 'materializ
   objectType: ObjectType
 }
 
-function ObjectSection({ title, icon: Icon, objects, searchQuery, selectedObject, onObjectSelect, onObjectDoubleClick, onViewSchema, onGenerateSQL, onExport, onImport, onImportNew, onDump, schema, objectType }: ObjectSectionProps) {
+function ObjectSection({ title, icon: Icon, objects, searchQuery, selectedObject, onObjectSelect, onObjectDoubleClick, onViewSchema, onGenerateSQL, onExport, onImport, onImportNew, onDump, onMigrate, schema, objectType }: ObjectSectionProps) {
   const [sectionOpen, setSectionOpen] = useState(true)
   const [headingMenu, setHeadingMenu] = useState<{ x: number; y: number } | null>(null)
   const importNew = objectType === 'table' ? onImportNew : undefined
+  const migrate = objectType === 'table' ? onMigrate : undefined
 
   const filteredObjects = objects.filter((obj) =>
     obj.name.toLowerCase().includes(searchQuery.toLowerCase())
@@ -74,7 +77,7 @@ function ObjectSection({ title, icon: Icon, objects, searchQuery, selectedObject
     <Collapsible open={sectionOpen} onOpenChange={setSectionOpen} className="mt-2 first:mt-0">
       <CollapsibleTrigger
         className="flex items-center gap-1.5 w-full px-2 py-1 text-xs font-semibold text-muted-foreground uppercase tracking-wide hover:text-foreground rounded overflow-hidden"
-        onContextMenu={importNew ? (e) => {
+        onContextMenu={importNew || migrate ? (e) => {
           e.preventDefault()
           setHeadingMenu({ x: e.clientX, y: e.clientY })
         } : undefined}
@@ -89,18 +92,31 @@ function ObjectSection({ title, icon: Icon, objects, searchQuery, selectedObject
         <span className="truncate">{title}</span>
         <Badge variant="secondary" size="sm" className="rounded-full shrink-0 text-[10px] lowercase">{filteredObjects.length}</Badge>
       </CollapsibleTrigger>
-      {headingMenu && importNew && (
+      {headingMenu && (importNew || migrate) && (
         <div className="fixed z-50" style={{ left: headingMenu.x, top: headingMenu.y }}>
           <div className="min-w-32 rounded-lg border bg-popover shadow-lg p-1" onMouseLeave={() => setHeadingMenu(null)}>
-            <button
-              className="flex w-full min-h-7 cursor-default select-none items-center gap-2 rounded-sm px-2 py-1 text-sm outline-none hover:bg-accent hover:text-accent-foreground"
-              onClick={() => {
-                importNew(schema)
-                setHeadingMenu(null)
-              }}
-            >
-              Import into New Table…
-            </button>
+            {importNew && (
+              <button
+                className="flex w-full min-h-7 cursor-default select-none items-center gap-2 rounded-sm px-2 py-1 text-sm outline-none hover:bg-accent hover:text-accent-foreground"
+                onClick={() => {
+                  importNew(schema)
+                  setHeadingMenu(null)
+                }}
+              >
+                Import into New Table…
+              </button>
+            )}
+            {migrate && (
+              <button
+                className="flex w-full min-h-7 cursor-default select-none items-center gap-2 rounded-sm px-2 py-1 text-sm outline-none hover:bg-accent hover:text-accent-foreground"
+                onClick={() => {
+                  migrate(schema)
+                  setHeadingMenu(null)
+                }}
+              >
+                Data Migration…
+              </button>
+            )}
           </div>
           {/* Invisible backdrop to close menu when clicking outside */}
           <div
@@ -392,6 +408,7 @@ export function ObjectTree(props: ObjectTreeProps) {
     onImport,
     onImportNew,
     onDump,
+    onMigrate,
     schema,
   } = props
   const shared = {
@@ -405,6 +422,7 @@ export function ObjectTree(props: ObjectTreeProps) {
     onImport,
     onImportNew,
     onDump,
+    onMigrate,
     schema,
   }
 
