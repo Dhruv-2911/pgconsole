@@ -26,6 +26,7 @@ export function installedMajors(): number[] {
 export interface ScratchCluster {
   major: number
   binDir: string
+  dir: string // its data folder, log and socket; removed by stop()
   host: string
   port: number
   user: string
@@ -55,6 +56,7 @@ export async function startCluster(major: number): Promise<ScratchCluster> {
   return {
     major,
     binDir,
+    dir,
     host: '127.0.0.1',
     port,
     user: 'postgres',
