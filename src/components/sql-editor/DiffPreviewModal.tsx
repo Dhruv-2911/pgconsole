@@ -63,7 +63,7 @@ export function DiffPreviewModal({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/10" />
         <DialogPrimitive.Viewport className="fixed inset-0 z-50 grid place-items-center p-4">
-          <DialogPrimitive.Popup className="relative w-full max-w-4xl rounded-2xl border bg-white shadow-lg">
+          <DialogPrimitive.Popup className="relative w-full max-w-4xl rounded-2xl border bg-popover shadow-lg">
             <div className="flex items-center justify-between p-4 pb-2">
               <DialogPrimitive.Title className="text-base font-medium">{title}</DialogPrimitive.Title>
               <div className="flex items-center gap-1">
@@ -88,7 +88,7 @@ export function DiffPreviewModal({
             </div>
             <div className="px-4 pb-4">
               {hasChanges ? (
-                <div className="bg-gray-50 border border-gray-200 rounded-lg overflow-hidden max-h-[60vh] overflow-auto">
+                <div className="bg-muted/50 border border-border rounded-lg overflow-hidden max-h-[60vh] overflow-auto">
                   <FileDiff
                     fileDiff={fileDiff}
                     options={{
@@ -100,7 +100,7 @@ export function DiffPreviewModal({
                   />
                 </div>
               ) : (
-                <div className="text-center py-8 text-gray-500">
+                <div className="text-center py-8 text-muted-foreground">
                   No changes detected
                 </div>
               )}

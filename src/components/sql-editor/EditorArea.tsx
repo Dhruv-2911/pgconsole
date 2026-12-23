@@ -463,7 +463,7 @@ export function EditorArea({ editorTabs, connectionId, selectedSchema, rightPane
   if (!activeTab) {
     return (
       <div className="h-full flex flex-col">
-        <div className="relative flex items-center h-8 border-b border-gray-200 bg-gray-50 overflow-hidden">
+        <div className="relative flex items-center h-8 border-b border-border bg-muted/50 overflow-hidden">
           <EditorTabs
             tabs={tabs}
             activeTabId={activeTabId}
@@ -476,8 +476,8 @@ export function EditorArea({ editorTabs, connectionId, selectedSchema, rightPane
             onRightPanelToggle={onRightPanelToggle}
           />
         </div>
-        <div className="flex-1 flex items-center justify-center bg-gray-50">
-          <div className="text-center text-gray-500">
+        <div className="flex-1 flex items-center justify-center bg-muted/50">
+          <div className="text-center text-muted-foreground">
             <p>No query tabs open</p>
             <Button
               variant="outline"
@@ -495,7 +495,7 @@ export function EditorArea({ editorTabs, connectionId, selectedSchema, rightPane
 
   return (
     <div className="h-full flex flex-col">
-      <div className="relative flex items-center h-8 border-b border-gray-200 bg-gray-50 overflow-hidden">
+      <div className="relative flex items-center h-8 border-b border-border bg-muted/50 overflow-hidden">
         <EditorTabs
           tabs={tabs}
           activeTabId={activeTabId}
@@ -523,7 +523,7 @@ export function EditorArea({ editorTabs, connectionId, selectedSchema, rightPane
         </div>
       ) : (
         <>
-          <div className="flex items-center gap-2 h-10 px-2 border-b border-gray-200 bg-white [&_button]:focus-visible:ring-0" onMouseDown={(e) => e.preventDefault()}>
+          <div className="flex items-center gap-2 h-10 px-2 border-b border-border bg-background [&_button]:focus-visible:ring-0" onMouseDown={(e) => e.preventDefault()}>
             <Button
               variant="outline"
               size="sm"
@@ -651,7 +651,7 @@ export function EditorArea({ editorTabs, connectionId, selectedSchema, rightPane
                   rewritingTooltipPos={rewritingTooltipPos}
                 />
               </div>
-              <div className="h-6 px-2 border-t border-gray-200 bg-gray-50 flex items-center justify-between text-xs text-gray-500">
+              <div className="h-6 px-2 border-t border-border bg-muted/50 flex items-center justify-between text-xs text-muted-foreground">
                 <Tooltip>
                   <TooltipTrigger className="cursor-default">
                     search_path: {selectedSchema && selectedSchema !== 'public'

@@ -15,7 +15,7 @@ import {
 export function InfoItem({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <div className="text-gray-500">{label}</div>
+      <div className="text-muted-foreground">{label}</div>
       <div>{value || '-'}</div>
     </div>
   )
@@ -61,11 +61,11 @@ interface ColumnsTableProps {
 
 export function ColumnsTable({ columns, isLoading }: ColumnsTableProps) {
   if (isLoading) {
-    return <div className="text-sm text-gray-500">Loading...</div>
+    return <div className="text-sm text-muted-foreground">Loading...</div>
   }
 
   if (!columns || columns.length === 0) {
-    return <div className="text-sm text-gray-500">No columns</div>
+    return <div className="text-sm text-muted-foreground">No columns</div>
   }
 
   return (
@@ -81,7 +81,7 @@ export function ColumnsTable({ columns, isLoading }: ColumnsTableProps) {
         {columns.map((col) => (
           <TableRow key={col.name}>
             <TableCell>{col.name}</TableCell>
-            <TableCell className="text-gray-600">{col.type}</TableCell>
+            <TableCell className="text-muted-foreground">{col.type}</TableCell>
             <TableCell>{col.nullable ? 'Yes' : 'No'}</TableCell>
           </TableRow>
         ))}
@@ -105,11 +105,11 @@ interface IndexesTableProps {
 
 export function IndexesTable({ indexes, isLoading }: IndexesTableProps) {
   if (isLoading) {
-    return <div className="text-sm text-gray-500">Loading...</div>
+    return <div className="text-sm text-muted-foreground">Loading...</div>
   }
 
   if (!indexes || indexes.length === 0) {
-    return <div className="text-sm text-gray-500">No indexes</div>
+    return <div className="text-sm text-muted-foreground">No indexes</div>
   }
 
   return (
@@ -126,9 +126,9 @@ export function IndexesTable({ indexes, isLoading }: IndexesTableProps) {
         {indexes.map((idx) => (
           <TableRow key={idx.name}>
             <TableCell>{idx.name}</TableCell>
-            <TableCell className="text-gray-600">{idx.columns.join(', ')}</TableCell>
+            <TableCell className="text-muted-foreground">{idx.columns.join(', ')}</TableCell>
             <TableCell>{idx.isPrimary ? 'Primary' : idx.isUnique ? 'Unique' : '-'}</TableCell>
-            <TableCell className="text-gray-600">{idx.method}</TableCell>
+            <TableCell className="text-muted-foreground">{idx.method}</TableCell>
           </TableRow>
         ))}
       </TableBody>
@@ -152,11 +152,11 @@ interface ConstraintsTableProps {
 
 export function ConstraintsTable({ constraints, isLoading }: ConstraintsTableProps) {
   if (isLoading) {
-    return <div className="text-sm text-gray-500">Loading...</div>
+    return <div className="text-sm text-muted-foreground">Loading...</div>
   }
 
   if (!constraints || constraints.length === 0) {
-    return <div className="text-sm text-gray-500">No constraints</div>
+    return <div className="text-sm text-muted-foreground">No constraints</div>
   }
 
   return (
@@ -174,10 +174,10 @@ export function ConstraintsTable({ constraints, isLoading }: ConstraintsTablePro
           <TableRow key={con.name}>
             <TableCell>{con.name}</TableCell>
             <TableCell>{con.type}</TableCell>
-            <TableCell className="text-gray-600">
+            <TableCell className="text-muted-foreground">
               {con.type === 'CHECK' ? con.definition : con.columns.join(', ')}
             </TableCell>
-            <TableCell className="text-gray-600">
+            <TableCell className="text-muted-foreground">
               {con.refTable ? `${con.refTable} (${con.refColumns.join(', ')})` : '-'}
             </TableCell>
           </TableRow>
@@ -203,11 +203,11 @@ interface TriggersTableProps {
 
 export function TriggersTable({ triggers, isLoading }: TriggersTableProps) {
   if (isLoading) {
-    return <div className="text-sm text-gray-500">Loading...</div>
+    return <div className="text-sm text-muted-foreground">Loading...</div>
   }
 
   if (!triggers || triggers.length === 0) {
-    return <div className="text-sm text-gray-500">No triggers</div>
+    return <div className="text-sm text-muted-foreground">No triggers</div>
   }
 
   return (
@@ -228,7 +228,7 @@ export function TriggersTable({ triggers, isLoading }: TriggersTableProps) {
             <TableCell>{trg.timing}</TableCell>
             <TableCell>{trg.event}</TableCell>
             <TableCell>{trg.level}</TableCell>
-            <TableCell className="text-gray-600">{trg.function}</TableCell>
+            <TableCell className="text-muted-foreground">{trg.function}</TableCell>
           </TableRow>
         ))}
       </TableBody>
@@ -252,11 +252,11 @@ interface PoliciesTableProps {
 
 export function PoliciesTable({ policies, isLoading }: PoliciesTableProps) {
   if (isLoading) {
-    return <div className="text-sm text-gray-500">Loading...</div>
+    return <div className="text-sm text-muted-foreground">Loading...</div>
   }
 
   if (!policies || policies.length === 0) {
-    return <div className="text-sm text-gray-500">No policies</div>
+    return <div className="text-sm text-muted-foreground">No policies</div>
   }
 
   return (
@@ -276,8 +276,8 @@ export function PoliciesTable({ policies, isLoading }: PoliciesTableProps) {
             <TableCell>{pol.name}</TableCell>
             <TableCell>{pol.command}</TableCell>
             <TableCell>{pol.permissive}</TableCell>
-            <TableCell className="text-gray-600">{pol.roles.join(', ')}</TableCell>
-            <TableCell className="text-gray-600 font-mono text-xs max-w-xs truncate" title={pol.usingExpr || pol.checkExpr}>
+            <TableCell className="text-muted-foreground">{pol.roles.join(', ')}</TableCell>
+            <TableCell className="text-muted-foreground font-mono text-xs max-w-xs truncate" title={pol.usingExpr || pol.checkExpr}>
               {pol.usingExpr || pol.checkExpr || '-'}
             </TableCell>
           </TableRow>
@@ -300,11 +300,11 @@ interface GrantsTableProps {
 
 export function GrantsTable({ grants, isLoading }: GrantsTableProps) {
   if (isLoading) {
-    return <div className="text-sm text-gray-500">Loading...</div>
+    return <div className="text-sm text-muted-foreground">Loading...</div>
   }
 
   if (!grants || grants.length === 0) {
-    return <div className="text-sm text-gray-500">No grants</div>
+    return <div className="text-sm text-muted-foreground">No grants</div>
   }
 
   return (
@@ -320,8 +320,8 @@ export function GrantsTable({ grants, isLoading }: GrantsTableProps) {
         {grants.map((grant) => (
           <TableRow key={`${grant.grantee}-${grant.grantor}`}>
             <TableCell>{grant.grantee}</TableCell>
-            <TableCell className="text-gray-600">{grant.privileges.join(', ')}</TableCell>
-            <TableCell className="text-gray-600">{grant.grantor}</TableCell>
+            <TableCell className="text-muted-foreground">{grant.privileges.join(', ')}</TableCell>
+            <TableCell className="text-muted-foreground">{grant.grantor}</TableCell>
           </TableRow>
         ))}
       </TableBody>
@@ -383,5 +383,5 @@ export function SQLDefinition({ sql }: { sql: string }) {
     }
   }, [sql, moduleReady])
 
-  return <div ref={containerRef} className="bg-gray-50 rounded-md overflow-hidden border border-gray-200" />
+  return <div ref={containerRef} className="bg-muted/50 rounded-md overflow-hidden border border-border" />
 }

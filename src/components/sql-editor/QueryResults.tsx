@@ -107,7 +107,7 @@ const HighlightedText = memo(function HighlightedText({
     <>
       {parts.map((part, i) =>
         part.highlight ? (
-          <mark key={i} className="bg-yellow-200 rounded-sm">
+          <mark key={i} className="bg-yellow-200 text-inherit rounded-sm dark:bg-yellow-400/30">
             {part.text}
           </mark>
         ) : (
@@ -162,7 +162,7 @@ function Pagination({
       <button
         onClick={() => onPageChange(currentPage - 1)}
         disabled={currentPage <= 1}
-        className="p-0.5 rounded hover:bg-accent disabled:opacity-30 disabled:cursor-not-allowed text-gray-400"
+        className="p-0.5 rounded hover:bg-accent disabled:opacity-30 disabled:cursor-not-allowed text-muted-foreground"
       >
         <ChevronLeft className="w-3 h-3" />
       </button>
@@ -170,7 +170,7 @@ function Pagination({
       {/* Page numbers */}
       {pageNumbers.map((page, idx) =>
         page === 'ellipsis' ? (
-          <span key={`ellipsis-${idx}`} className="px-1 text-gray-400">
+          <span key={`ellipsis-${idx}`} className="px-1 text-muted-foreground">
             <MoreHorizontal className="w-3 h-3" />
           </span>
         ) : (
@@ -179,8 +179,8 @@ function Pagination({
             onClick={() => onPageChange(page)}
             className={`min-w-[20px] h-5 px-1 rounded text-xs font-medium transition-colors ${
               page === currentPage
-                ? 'bg-white border border-blue-500 text-blue-600'
-                : 'text-gray-600 hover:bg-accent'
+                ? 'bg-background border border-info text-info-foreground'
+                : 'text-muted-foreground hover:bg-accent'
             }`}
           >
             {page}
@@ -192,7 +192,7 @@ function Pagination({
       <button
         onClick={() => onPageChange(currentPage + 1)}
         disabled={currentPage >= totalPages}
-        className="p-0.5 rounded hover:bg-accent disabled:opacity-30 disabled:cursor-not-allowed text-gray-400"
+        className="p-0.5 rounded hover:bg-accent disabled:opacity-30 disabled:cursor-not-allowed text-muted-foreground"
       >
         <ChevronRight className="w-3 h-3" />
       </button>
@@ -380,11 +380,11 @@ function ResultContent({ result, filter, allDisplayRows, displayRows, canonicalI
     return (
       <div className="h-full flex flex-col">
         <div className="flex-1 p-4 overflow-auto">
-          <div className="text-sm text-red-600 whitespace-pre-wrap">
+          <div className="text-sm text-destructive whitespace-pre-wrap">
             {result.error}
           </div>
         </div>
-        <div className="h-8 px-3 flex items-center text-xs text-gray-500 border-t border-gray-200 bg-gray-50">
+        <div className="h-8 px-3 flex items-center text-xs text-muted-foreground border-t border-border bg-muted/50">
           Executed in {time}
         </div>
       </div>
@@ -403,20 +403,20 @@ function ResultContent({ result, filter, allDisplayRows, displayRows, canonicalI
       <div ref={scrollRef} className="flex-1 overflow-auto">
         {/* Sticky header row */}
         <div
-          className="sticky top-0 z-10 border-b border-gray-200 bg-gray-50"
+          className="sticky top-0 z-10 border-b border-border bg-muted/50"
           style={{ display: 'grid', gridTemplateColumns: `${gridTemplateColumns} 1fr`, minWidth: totalGridWidth }}
         >
           {result.columns.map((col) => (
             <Tooltip key={col.name}>
               <TooltipTrigger
-                className="w-full px-2 py-1.5 text-xs font-medium text-gray-700 truncate border-r border-gray-200 last:border-r-0 text-left flex items-center gap-0.5 cursor-pointer hover:bg-gray-100"
+                className="w-full px-2 py-1.5 text-xs font-medium text-foreground truncate border-r border-border last:border-r-0 text-left flex items-center gap-0.5 cursor-pointer hover:bg-muted"
                 onClick={() => handleHeaderClick(col.name)}
               >
                 <span className="truncate">{col.name}</span>
                 {sort?.column === col.name && (
                   sort.direction === 'asc'
-                    ? <ArrowUp className="w-3 h-3 shrink-0 text-blue-600" />
-                    : <ArrowDown className="w-3 h-3 shrink-0 text-blue-600" />
+                    ? <ArrowUp className="w-3 h-3 shrink-0 text-info-foreground" />
+                    : <ArrowDown className="w-3 h-3 shrink-0 text-info-foreground" />
                 )}
               </TooltipTrigger>
               <TooltipContent side="bottom" sideOffset={4}>
@@ -431,7 +431,7 @@ function ResultContent({ result, filter, allDisplayRows, displayRows, canonicalI
         {/* Pinned rows - sticky below header, duplicated from main grid */}
         {pinnedItems.length > 0 && (
           <div
-            className="sticky z-[9] border-b border-gray-300 shadow-[0_1px_3px_rgba(0,0,0,0.08)] mb-1"
+            className="sticky z-[9] border-b border-border shadow-[0_1px_3px_rgba(0,0,0,0.08)] mb-1"
             style={{ top: HEADER_ROW_HEIGHT }}
           >
             {pinnedItems.map(({ row: pinnedRow, pos }) => {
@@ -440,16 +440,16 @@ function ResultContent({ result, filter, allDisplayRows, displayRows, canonicalI
               const isSelected = selectedIndices.has(globalRowIndex) || selectedRowIndex === globalRowIndex
               const isStagedInsert = status === 'staged-insert'
 
-              const rowClassName = `group border-b border-gray-100 select-none ${
+              const rowClassName = `group border-b border-border select-none ${
                 isStagedInsert
-                  ? 'bg-green-100'
+                  ? 'bg-success/15'
                   : status === 'staged-delete'
-                    ? 'bg-red-100 text-gray-400'
+                    ? 'bg-destructive/15 text-muted-foreground'
                     : status === 'staged-update'
-                      ? 'bg-amber-100'
+                      ? 'bg-warning/15'
                       : isSelected
-                        ? 'bg-blue-50'
-                        : 'bg-white hover:bg-gray-50'
+                        ? 'bg-info/10'
+                        : 'bg-background hover:bg-muted/50'
               }`
 
               return (
@@ -474,7 +474,7 @@ function ResultContent({ result, filter, allDisplayRows, displayRows, canonicalI
                     return (
                       <div
                         key={col.name}
-                        className={`group/cell relative px-2 flex items-center text-xs truncate border-r border-gray-100 last:border-r-0 cursor-pointer ${isOverridden ? 'font-medium' : ''}`}
+                        className={`group/cell relative px-2 flex items-center text-xs truncate border-r border-border last:border-r-0 cursor-pointer ${isOverridden ? 'font-medium' : ''}`}
                         onClick={(e) => {
                           onRowSelect(globalRowIndex, e)
                           if (!e.metaKey && !e.ctrlKey && !e.shiftKey) {
@@ -486,25 +486,25 @@ function ResultContent({ result, filter, allDisplayRows, displayRows, canonicalI
                         }}
                       >
                         {isDefaultValue ? (
-                          <span className="text-gray-400 italic">DEFAULT</span>
+                          <span className="text-muted-foreground italic">DEFAULT</span>
                         ) : cellValue === null ? (
-                          <span className="text-gray-400 italic">null</span>
+                          <span className="text-muted-foreground italic">null</span>
                         ) : cellValue === '' ? (
-                          <span className="text-gray-300 italic">(empty)</span>
+                          <span className="text-muted-foreground italic">(empty)</span>
                         ) : (
                           <HighlightedText text={String(cellValue)} filter={filter} />
                         )}
                         {isJson && cellValue !== null && cellValue !== undefined && (
                           <button
-                            className="absolute right-1 px-1.5 py-0.5 rounded bg-white border border-gray-200 shadow-sm opacity-0 group-hover/cell:opacity-100 hover:bg-gray-50 transition-opacity flex items-center gap-1"
+                            className="absolute right-1 px-1.5 py-0.5 rounded bg-background border border-border shadow-sm opacity-0 group-hover/cell:opacity-100 hover:bg-muted/50 transition-opacity flex items-center gap-1"
                             onClick={(e) => {
                               e.stopPropagation()
                               onExpandJson(cellValue, col.name, globalRowIndex)
                             }}
                             title="Expand JSON"
                           >
-                            <Expand className="w-3 h-3 text-gray-500" />
-                            <span className="text-xs text-gray-500">Expand</span>
+                            <Expand className="w-3 h-3 text-muted-foreground" />
+                            <span className="text-xs text-muted-foreground">Expand</span>
                           </button>
                         )}
                       </div>
@@ -520,7 +520,7 @@ function ResultContent({ result, filter, allDisplayRows, displayRows, canonicalI
                       }
                     }}
                   >
-                    <Pin className="w-3 h-3 text-blue-400" />
+                    <Pin className="w-3 h-3 text-info" />
                   </div>
                 </div>
               )
@@ -543,16 +543,16 @@ function ResultContent({ result, filter, allDisplayRows, displayRows, canonicalI
             const isSelected = selectedIndices.has(globalRowIndex) || selectedRowIndex === globalRowIndex
             const isStagedInsert = status === 'staged-insert'
 
-            const rowClassName = `group absolute top-0 left-0 w-full border-b border-gray-100 select-none ${
+            const rowClassName = `group absolute top-0 left-0 w-full border-b border-border select-none ${
               isStagedInsert
-                ? 'bg-green-100'
+                ? 'bg-success/15'
                 : status === 'staged-delete'
-                  ? 'bg-red-100 text-gray-400'
+                  ? 'bg-destructive/15 text-muted-foreground'
                   : status === 'staged-update'
-                    ? 'bg-amber-100'
+                    ? 'bg-warning/15'
                     : isSelected
-                      ? 'bg-blue-50'
-                      : 'hover:bg-gray-50'
+                      ? 'bg-info/10'
+                      : 'hover:bg-muted/50'
             }`
 
             return (
@@ -577,7 +577,7 @@ function ResultContent({ result, filter, allDisplayRows, displayRows, canonicalI
                   return (
                     <div
                       key={col.name}
-                      className={`group/cell relative px-2 flex items-center text-xs truncate border-r border-gray-100 last:border-r-0 cursor-pointer ${isOverridden ? 'font-medium' : ''}`}
+                      className={`group/cell relative px-2 flex items-center text-xs truncate border-r border-border last:border-r-0 cursor-pointer ${isOverridden ? 'font-medium' : ''}`}
                       onClick={(e) => {
                         onRowSelect(globalRowIndex, e)
                         // Regular click also opens detail panel
@@ -590,25 +590,25 @@ function ResultContent({ result, filter, allDisplayRows, displayRows, canonicalI
                       }}
                     >
                       {isDefaultValue ? (
-                        <span className="text-gray-400 italic">DEFAULT</span>
+                        <span className="text-muted-foreground italic">DEFAULT</span>
                       ) : cellValue === null ? (
-                        <span className="text-gray-400 italic">null</span>
+                        <span className="text-muted-foreground italic">null</span>
                       ) : cellValue === '' ? (
-                        <span className="text-gray-300 italic">(empty)</span>
+                        <span className="text-muted-foreground italic">(empty)</span>
                       ) : (
                         <HighlightedText text={String(cellValue)} filter={filter} />
                       )}
                       {isJson && cellValue !== null && cellValue !== undefined && (
                         <button
-                          className="absolute right-1 px-1.5 py-0.5 rounded bg-white border border-gray-200 shadow-sm opacity-0 group-hover/cell:opacity-100 hover:bg-gray-50 transition-opacity flex items-center gap-1"
+                          className="absolute right-1 px-1.5 py-0.5 rounded bg-background border border-border shadow-sm opacity-0 group-hover/cell:opacity-100 hover:bg-muted/50 transition-opacity flex items-center gap-1"
                           onClick={(e) => {
                             e.stopPropagation()
                             onExpandJson(cellValue, col.name, globalRowIndex)
                           }}
                           title="Expand JSON"
                         >
-                          <Expand className="w-3 h-3 text-gray-500" />
-                          <span className="text-xs text-gray-500">Expand</span>
+                          <Expand className="w-3 h-3 text-muted-foreground" />
+                          <span className="text-xs text-muted-foreground">Expand</span>
                         </button>
                       )}
                     </div>
@@ -631,9 +631,9 @@ function ResultContent({ result, filter, allDisplayRows, displayRows, canonicalI
       </div>
 
       {/* Footer: Status bar with pagination */}
-      <div className="shrink-0 h-6 px-2 flex items-center justify-between border-t border-gray-200 bg-gray-50">
+      <div className="shrink-0 h-6 px-2 flex items-center justify-between border-t border-border bg-muted/50">
         {/* Left: Execution time */}
-        <div className="text-xs text-gray-500">
+        <div className="text-xs text-muted-foreground">
           Executed in {result.executionTime >= 1000
             ? `${(result.executionTime / 1000).toFixed(1)}s`
             : `${result.executionTime}ms`}
@@ -646,7 +646,7 @@ function ResultContent({ result, filter, allDisplayRows, displayRows, canonicalI
             totalPages={totalPages}
             onPageChange={handlePageChange}
           />
-          <span className="text-xs text-gray-500">
+          <span className="text-xs text-muted-foreground">
             {pinnedItems.length > 0 && `${pinnedItems.length} pinned · `}
             {isFiltered
               ? `${normalRowCount.toLocaleString()} of ${result.rows.length.toLocaleString()} rows`
@@ -658,32 +658,32 @@ function ResultContent({ result, filter, allDisplayRows, displayRows, canonicalI
       {/* Context menu */}
       {contextMenu && (
         <div
-          className="fixed z-50 bg-white border border-gray-200 rounded-md shadow-lg py-1 min-w-[140px]"
+          className="fixed z-50 bg-popover border border-border rounded-md shadow-lg py-1 min-w-[140px]"
           style={{ left: contextMenu.x, top: contextMenu.y }}
         >
           {/* Pin/Unpin option */}
           {allDisplayRows[contextMenu.rowIndex - 1]?.pinned ? (
             <button
-              className="w-full px-3 py-1.5 text-left text-sm hover:bg-gray-100 flex items-center"
+              className="w-full px-3 py-1.5 text-left text-sm hover:bg-muted flex items-center"
               onClick={handleUnpinFromContextMenu}
             >
               <span className="flex-1">Unpin {selectedIndices.size > 1 ? `${selectedIndices.size} rows` : 'row'}</span>
-              <span className="text-xs text-gray-400 ml-3">Space</span>
+              <span className="text-xs text-muted-foreground ml-3">Space</span>
             </button>
           ) : (
             <button
-              className="w-full px-3 py-1.5 text-left text-sm hover:bg-gray-100 flex items-center"
+              className="w-full px-3 py-1.5 text-left text-sm hover:bg-muted flex items-center"
               onClick={handlePinFromContextMenu}
             >
               <span className="flex-1">Pin {selectedIndices.size > 1 ? `${selectedIndices.size} rows` : 'row'}</span>
-              <span className="text-xs text-gray-400 ml-3">Space</span>
+              <span className="text-xs text-muted-foreground ml-3">Space</span>
             </button>
           )}
 
           {/* Duplicate option - only for single normal rows with write permission */}
           {hasWrite && selectedIndices.size === 1 && contextMenu.rowStatus === 'normal' && (
             <button
-              className="w-full px-3 py-1.5 text-left text-sm hover:bg-gray-100"
+              className="w-full px-3 py-1.5 text-left text-sm hover:bg-muted"
               onClick={handleDuplicateFromContextMenu}
             >
               Duplicate row
@@ -693,7 +693,7 @@ function ResultContent({ result, filter, allDisplayRows, displayRows, canonicalI
           {/* Delete option - only for normal rows with write permission */}
           {hasWrite && contextMenu.rowStatus === 'normal' && (
             <button
-              className="w-full px-3 py-1.5 text-left text-sm hover:bg-gray-100"
+              className="w-full px-3 py-1.5 text-left text-sm hover:bg-muted"
               onClick={handleDeleteFromContextMenu}
             >
               Delete {selectedIndices.size > 1 ? `${selectedIndices.size} rows` : 'row'}
@@ -703,7 +703,7 @@ function ResultContent({ result, filter, allDisplayRows, displayRows, canonicalI
           {/* Discard option - only for staged rows (user already had write permission to stage) */}
           {contextMenu.rowStatus !== 'normal' && (
             <button
-              className="w-full px-3 py-1.5 text-left text-sm hover:bg-gray-100 text-amber-600"
+              className="w-full px-3 py-1.5 text-left text-sm hover:bg-muted text-warning-foreground"
               onClick={handleDiscardFromContextMenu}
             >
               Discard {selectedIndices.size > 1 ? `${selectedIndices.size} changes` : 'change'}
@@ -1426,10 +1426,10 @@ export function QueryResults({
 
   const executingContent = isExecuting && (
     <>
-      <Spinner className="w-5 h-5 text-gray-400" />
-      <div className="text-sm text-gray-500">
+      <Spinner className="w-5 h-5 text-muted-foreground" />
+      <div className="text-sm text-muted-foreground">
         Executing query...{elapsedTime >= 1 && ` (${elapsedTime.toFixed(1)}s)`}
-        {executingPid && <span className="ml-2 text-gray-400">PID {executingPid}</span>}
+        {executingPid && <span className="ml-2 text-muted-foreground">PID {executingPid}</span>}
       </div>
       {elapsedTime >= 1 && onCancelQuery && (
         <Button
@@ -1437,7 +1437,7 @@ export function QueryResults({
           size="sm"
           onClick={onCancelQuery}
           disabled={isCancelling}
-          className="text-red-600 border-red-200 hover:bg-red-50 hover:border-red-300"
+          className="text-destructive border-destructive/30 hover:bg-destructive/10 hover:border-destructive/50"
         >
           <X className="w-3 h-3 mr-1" />
           {isCancelling ? 'Cancelling...' : 'Cancel'}
@@ -1457,7 +1457,7 @@ export function QueryResults({
   if (!isExecuting && resultTabs.length === 0) {
     const isMac = navigator.platform.includes('Mac')
     return (
-      <div className="h-full flex items-center justify-center text-sm text-gray-400">
+      <div className="h-full flex items-center justify-center text-sm text-muted-foreground">
         Run a query to see results ({isMac ? '⌘' : 'Ctrl'} + Enter)
       </div>
     )
@@ -1466,15 +1466,15 @@ export function QueryResults({
   return (
     <div className="h-full flex flex-col relative">
       {isExecuting && (
-        <div className="absolute inset-0 z-40 bg-white/60 backdrop-blur-[1px] flex flex-col items-center justify-center gap-3">
+        <div className="absolute inset-0 z-40 bg-background/60 backdrop-blur-[1px] flex flex-col items-center justify-center gap-3">
           {executingContent}
         </div>
       )}
       {/* Staged changes buttons - above tabs */}
       {hasStagedChanges && (
-        <div className="absolute -top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 p-1.5 bg-white/80 backdrop-blur-sm rounded-lg shadow-sm border border-gray-200/50 text-xs">
+        <div className="absolute -top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 p-1.5 bg-background/80 backdrop-blur-sm rounded-lg shadow-sm border border-border/50 text-xs">
           <button
-            className="px-2 py-1 text-gray-600 hover:text-gray-900 bg-white hover:bg-gray-100 border border-gray-300 rounded shadow-sm"
+            className="px-2 py-1 text-muted-foreground hover:text-foreground bg-background hover:bg-muted border border-border rounded shadow-sm"
             onClick={handleDiscardAll}
           >
             Discard
@@ -1490,12 +1490,12 @@ export function QueryResults({
           </button>
         </div>
       )}
-      <div className="shrink-0 flex items-center border-b border-gray-200 bg-gray-50 py-1">
+      <div className="shrink-0 flex items-center border-b border-border bg-muted/50 py-1">
         <TabBar
           tabs={resultTabs.map((rt) => ({
             id: rt.id,
             label: rt.title,
-            className: rt.result.error ? 'text-red-500' : undefined,
+            className: rt.result.error ? 'text-destructive' : undefined,
           }))}
           activeTabId={activeResultTabId}
           onTabSelect={onResultTabChange}

@@ -18,7 +18,7 @@ export function FunctionDefinitionModal({ open, onClose, name, schema, definitio
       <DialogPrimitive.Portal>
         <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/10" />
         <DialogPrimitive.Viewport className="fixed inset-0 z-50 grid place-items-center p-4">
-          <DialogPrimitive.Popup className="relative w-full max-w-4xl rounded-2xl border bg-white shadow-lg">
+          <DialogPrimitive.Popup className="relative w-full max-w-4xl rounded-2xl border bg-popover shadow-lg">
             <div className="flex items-center justify-between p-4 pb-2">
               <div className="flex items-center gap-2">
                 <DialogPrimitive.Title className="text-base font-medium">{name}</DialogPrimitive.Title>

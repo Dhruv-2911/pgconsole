@@ -44,7 +44,7 @@ function highlightMatch(text: string, query: string) {
   return (
     <>
       {text.slice(0, index)}
-      <mark className="bg-yellow-200 text-inherit">{text.slice(index, index + query.length)}</mark>
+      <mark className="bg-yellow-200 text-inherit dark:bg-yellow-400/30">{text.slice(index, index + query.length)}</mark>
       {text.slice(index + query.length)}
     </>
   )
@@ -71,7 +71,7 @@ function ObjectSection({ title, icon: Icon, objects, searchQuery, selectedObject
   return (
     <Collapsible open={sectionOpen} onOpenChange={setSectionOpen} className="mt-2 first:mt-0">
       <CollapsibleTrigger
-        className="flex items-center gap-1.5 w-full px-2 py-1 text-xs font-semibold text-gray-500 uppercase tracking-wide hover:text-gray-700 rounded overflow-hidden"
+        className="flex items-center gap-1.5 w-full px-2 py-1 text-xs font-semibold text-muted-foreground uppercase tracking-wide hover:text-foreground rounded overflow-hidden"
         onContextMenu={importNew ? (e) => {
           e.preventDefault()
           setHeadingMenu({ x: e.clientX, y: e.clientY })
@@ -112,7 +112,7 @@ function ObjectSection({ title, icon: Icon, objects, searchQuery, selectedObject
         </div>
       )}
       <CollapsibleContent>
-        <div className="ml-5 mt-0.5 border-l border-gray-200 pl-1">
+        <div className="ml-5 mt-0.5 border-l border-border pl-1">
           {filteredObjects.map((obj) => {
             // For functions/procedures, include arguments in key and identity for overload support
             const objectKey = obj.arguments !== undefined ? `${obj.name}(${obj.arguments})` : obj.name
@@ -198,8 +198,8 @@ function ObjectItem({
     <>
       <div
         className={cn(
-          "group flex items-center gap-1 w-full px-2 py-0.5 text-[13px] text-gray-700 rounded cursor-pointer",
-          isSelected ? "bg-blue-100 text-blue-900" : "hover:bg-gray-50"
+          "group flex items-center gap-1 w-full px-2 py-0.5 text-[13px] text-foreground rounded cursor-pointer",
+          isSelected ? "bg-info/15 text-info-foreground" : "hover:bg-muted/50"
         )}
         onClick={onClick}
         onDoubleClick={onDoubleClick}
@@ -211,7 +211,7 @@ function ObjectItem({
         <span className="flex-1 truncate">{highlightMatch(objectName, searchQuery)}</span>
         <button
           type="button"
-          className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-accent text-gray-500 hover:text-gray-700"
+          className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-accent text-muted-foreground hover:text-foreground"
           onClick={(e) => {
             e.stopPropagation()
             onViewSchema()

@@ -38,7 +38,7 @@ export function ViewSchemaContent({ connectionId, schema, view, objectType, onNe
 
         <section>
           {tableInfoLoading ? (
-            <div className="text-sm text-gray-500">Loading...</div>
+            <div className="text-sm text-muted-foreground">Loading...</div>
           ) : tableInfo ? (
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
               <InfoItem label="Owner" value={tableInfo.owner} />
@@ -54,7 +54,7 @@ export function ViewSchemaContent({ connectionId, schema, view, objectType, onNe
               <InfoItem label="Collation" value={tableInfo.collation} />
               {tableInfo.comment && (
                 <div className="col-span-2 md:col-span-4">
-                  <div className="text-gray-500">Comment</div>
+                  <div className="text-muted-foreground">Comment</div>
                   <div>{tableInfo.comment}</div>
                 </div>
               )}

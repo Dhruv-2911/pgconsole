@@ -80,7 +80,7 @@ export function FunctionSchemaContent({
     return (
       <ScrollArea className="h-full">
         <div className="p-4">
-          <div className="text-sm text-gray-500">Loading...</div>
+          <div className="text-sm text-muted-foreground">Loading...</div>
         </div>
       </ScrollArea>
     )
@@ -108,14 +108,14 @@ export function FunctionSchemaContent({
 
         {functionInfo && (
           <section>
-            <h2 className="text-sm font-medium text-gray-700 mb-2">Arguments</h2>
+            <h2 className="text-sm font-medium text-foreground mb-2">Arguments</h2>
             <FunctionArgumentList arguments={parsedArgs} />
           </section>
         )}
 
         {dependencies && dependencies.length > 0 && (
           <section>
-            <h2 className="text-sm font-medium text-gray-700 mb-2">Dependencies</h2>
+            <h2 className="text-sm font-medium text-foreground mb-2">Dependencies</h2>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               {dependencies.map((dep, idx) => {
                 const displayName = dep.arguments
@@ -129,7 +129,7 @@ export function FunctionSchemaContent({
                     <button
                       type="button"
                       onClick={() => onViewSchema?.(dep.schema, dep.name, dep.type as ObjectType, dep.arguments || undefined)}
-                      className="text-sm text-blue-600 hover:text-blue-800 hover:underline"
+                      className="text-sm text-info-foreground hover:text-info-foreground hover:underline"
                     >
                       {displayName}
                     </button>
@@ -144,12 +144,12 @@ export function FunctionSchemaContent({
           <section>
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-1">
-                <h2 className="text-sm font-medium text-gray-700">Definition</h2>
+                <h2 className="text-sm font-medium text-foreground">Definition</h2>
                 <Button variant="ghost" size="xs" onClick={handleCopyDefinition}>
                   {copied ? (
-                    <Check className="w-3.5 h-3.5 text-green-600" />
+                    <Check className="w-3.5 h-3.5 text-success-foreground" />
                   ) : (
-                    <Clipboard className="w-3.5 h-3.5 text-gray-500" />
+                    <Clipboard className="w-3.5 h-3.5 text-muted-foreground" />
                   )}
                 </Button>
               </div>
@@ -190,8 +190,8 @@ export function FunctionSchemaContent({
 
         {functionInfo?.comment && (
           <section>
-            <h2 className="text-sm font-medium text-gray-700 mb-1">Comment</h2>
-            <div className="text-sm text-gray-600">{functionInfo.comment}</div>
+            <h2 className="text-sm font-medium text-foreground mb-1">Comment</h2>
+            <div className="text-sm text-muted-foreground">{functionInfo.comment}</div>
           </section>
         )}
       </div>

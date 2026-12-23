@@ -211,7 +211,7 @@ body {
 
   /* Matched text highlighting */
   .cm-completionMatchedText {
-    @apply text-primary;
+    @apply text-primary dark:text-info-foreground; /* dark --primary is under 4.5:1 on the popover */
   }
 
   /* Bold on selected items */

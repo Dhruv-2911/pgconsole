@@ -104,15 +104,15 @@ export function EditDefinitionModal({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/10" />
         <DialogPrimitive.Viewport className="fixed inset-0 z-50 grid place-items-center p-4">
-          <DialogPrimitive.Popup className="relative w-full max-w-4xl rounded-2xl border bg-white shadow-lg flex flex-col h-[70vh]">
+          <DialogPrimitive.Popup className="relative w-full max-w-4xl rounded-2xl border bg-popover shadow-lg flex flex-col h-[70vh]">
             {/* Header */}
-            <div className="flex items-center justify-between p-4 pb-2 border-b border-gray-100">
-              <DialogPrimitive.Title className="flex items-center gap-1 text-sm text-gray-500">
-                <span className={step === 'edit' ? 'text-gray-900 font-medium' : ''}>
+            <div className="flex items-center justify-between p-4 pb-2 border-b border-border">
+              <DialogPrimitive.Title className="flex items-center gap-1 text-sm text-muted-foreground">
+                <span className={step === 'edit' ? 'text-foreground font-medium' : ''}>
                   1. {editStepLabel}
                 </span>
                 <ChevronRight className="w-4 h-4" />
-                <span className={step === 'preview' ? 'text-gray-900 font-medium' : ''}>
+                <span className={step === 'preview' ? 'text-foreground font-medium' : ''}>
                   2. Preview
                 </span>
               </DialogPrimitive.Title>
@@ -126,12 +126,12 @@ export function EditDefinitionModal({
               {step === 'edit' ? (
                 <div
                   ref={containerRef}
-                  className="h-full bg-white rounded-lg border border-blue-300 ring-1 ring-blue-100 overflow-auto"
+                  className="h-full bg-background rounded-lg border border-ring/60 ring-1 ring-ring/20 overflow-auto"
                 />
               ) : (
                 <div className="h-full overflow-auto">
                   {hasDiffChanges && diffData ? (
-                    <div className="bg-gray-50 border border-gray-200 rounded-lg overflow-hidden h-full">
+                    <div className="bg-muted/50 border border-border rounded-lg overflow-hidden h-full">
                       <FileDiff
                         fileDiff={diffData}
                         options={{
@@ -143,7 +143,7 @@ export function EditDefinitionModal({
                       />
                     </div>
                   ) : (
-                    <div className="flex items-center justify-center h-full text-gray-500">
+                    <div className="flex items-center justify-center h-full text-muted-foreground">
                       No changes detected
                     </div>
                   )}
@@ -152,9 +152,9 @@ export function EditDefinitionModal({
             </div>
 
             {/* Footer */}
-            <div className="flex flex-col gap-2 p-4 pt-2 border-t border-gray-100">
+            <div className="flex flex-col gap-2 p-4 pt-2 border-t border-border">
               {applyError && (
-                <div className="text-sm text-red-600 bg-red-50 px-3 py-2 rounded-md">
+                <div className="text-sm text-destructive bg-destructive/10 px-3 py-2 rounded-md">
                   {applyError}
                 </div>
               )}

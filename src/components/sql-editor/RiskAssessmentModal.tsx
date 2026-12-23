@@ -106,9 +106,9 @@ export function RiskAssessmentModal({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Backdrop className="fixed inset-0 z-[60] bg-black/20" />
         <DialogPrimitive.Viewport className="fixed inset-0 z-[60] grid place-items-center p-4">
-          <DialogPrimitive.Popup className="relative w-full max-w-4xl rounded-2xl border bg-white shadow-xl flex flex-col h-[80vh]">
+          <DialogPrimitive.Popup className="relative w-full max-w-4xl rounded-2xl border bg-popover shadow-xl flex flex-col h-[80vh]">
             {/* Header */}
-            <div className="flex items-center justify-between p-4 border-b border-gray-100">
+            <div className="flex items-center justify-between p-4 border-b border-border">
               <DialogPrimitive.Title className="text-lg font-semibold">
                 Risk Assessment
               </DialogPrimitive.Title>
@@ -121,8 +121,8 @@ export function RiskAssessmentModal({
             <div className="flex-1 flex flex-col overflow-hidden min-h-0 p-6">
               {loading && (
                 <div className="flex flex-col items-center justify-center h-full gap-3">
-                  <Spinner className="size-8 text-gray-400" />
-                  <p className="text-gray-600">Assessing changes...</p>
+                  <Spinner className="size-8 text-muted-foreground" />
+                  <p className="text-muted-foreground">Assessing changes...</p>
                 </div>
               )}
 
@@ -149,14 +149,14 @@ export function RiskAssessmentModal({
                         </div>
                         <ReactMarkdown
                           components={{
-                            h2: ({ children }) => <h2 className="text-base font-semibold mt-2 mb-1 text-gray-900">{children}</h2>,
-                            h3: ({ children }) => <h3 className="text-sm font-semibold mt-2 mb-1 text-gray-900">{children}</h3>,
-                            p: ({ children }) => <p className="text-sm text-gray-700 mb-2">{children}</p>,
-                            ul: ({ children }) => <ul className="list-disc list-inside text-sm text-gray-700 mb-2 space-y-1">{children}</ul>,
-                            ol: ({ children }) => <ol className="list-decimal list-inside text-sm text-gray-700 mb-2 space-y-1">{children}</ol>,
+                            h2: ({ children }) => <h2 className="text-base font-semibold mt-2 mb-1 text-foreground">{children}</h2>,
+                            h3: ({ children }) => <h3 className="text-sm font-semibold mt-2 mb-1 text-foreground">{children}</h3>,
+                            p: ({ children }) => <p className="text-sm text-foreground mb-2">{children}</p>,
+                            ul: ({ children }) => <ul className="list-disc list-inside text-sm text-foreground mb-2 space-y-1">{children}</ul>,
+                            ol: ({ children }) => <ol className="list-decimal list-inside text-sm text-foreground mb-2 space-y-1">{children}</ol>,
                             li: ({ children }) => <li className="text-sm">{children}</li>,
-                            code: ({ children }) => <code className="bg-gray-100 px-1 py-0.5 rounded text-xs font-mono">{children}</code>,
-                            strong: ({ children }) => <strong className="font-semibold text-gray-900">{children}</strong>,
+                            code: ({ children }) => <code className="bg-muted px-1 py-0.5 rounded text-xs font-mono">{children}</code>,
+                            strong: ({ children }) => <strong className="font-semibold text-foreground">{children}</strong>,
                           }}
                         >
                           {finding.description}
@@ -167,7 +167,7 @@ export function RiskAssessmentModal({
 
                   {graphSvg && (
                     <div className="mt-4">
-                      <h3 className="text-sm font-semibold text-gray-900 mb-2">Dependencies</h3>
+                      <h3 className="text-sm font-semibold text-foreground mb-2">Dependencies</h3>
                       <div
                         className="border rounded-lg p-4 flex justify-center [&_svg]:max-w-full [&_svg]:h-auto"
                         dangerouslySetInnerHTML={{ __html: graphSvg }}

@@ -226,9 +226,9 @@ export function ImportFileDialog({ connectionId, target, onClose }: {
                   <FileUp />
                   Choose File…
                 </Button>
-                <span className="truncate text-sm text-gray-600">{file ? file.fileName : 'No file chosen'}</span>
+                <span className="truncate text-sm text-muted-foreground">{file ? file.fileName : 'No file chosen'}</span>
               </div>
-              {chooseError && <p className="text-sm text-red-600">{chooseError}</p>}
+              {chooseError && <p className="text-sm text-destructive">{chooseError}</p>}
               {file && (
                 <div className="flex flex-wrap items-end gap-4">
                   <div className="flex flex-col gap-1.5">
@@ -285,9 +285,9 @@ export function ImportFileDialog({ connectionId, target, onClose }: {
               <section className="space-y-3">
                 <h3 className="text-sm font-medium">2. Columns</h3>
                 {previewError ? (
-                  <p className="text-sm text-red-600">{previewError}</p>
+                  <p className="text-sm text-destructive">{previewError}</p>
                 ) : !preview.data ? (
-                  <p className="text-sm text-gray-500">Reading the file…</p>
+                  <p className="text-sm text-muted-foreground">Reading the file…</p>
                 ) : (
                   <>
                     <div className="max-h-48 overflow-auto rounded-md border">
@@ -302,7 +302,7 @@ export function ImportFileDialog({ connectionId, target, onClose }: {
                             <TableRow key={r}>
                               {row.values.map((value, i) => (
                                 <TableCell key={i} className="max-w-48 truncate whitespace-nowrap">
-                                  {value.text === undefined ? <span className="italic text-gray-400">NULL</span> : value.text}
+                                  {value.text === undefined ? <span className="italic text-muted-foreground">NULL</span> : value.text}
                                 </TableCell>
                               ))}
                             </TableRow>
@@ -318,8 +318,8 @@ export function ImportFileDialog({ connectionId, target, onClose }: {
                         </div>
                         <div className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
                           <span />
-                          <span className="text-xs font-medium text-gray-500">Column</span>
-                          <span className="text-xs font-medium text-gray-500">Type</span>
+                          <span className="text-xs font-medium text-muted-foreground">Column</span>
+                          <span className="text-xs font-medium text-muted-foreground">Type</span>
                           {newColumns.map((column) => (
                             <div key={column.fileColumn} className="contents">
                               <Checkbox
@@ -343,19 +343,19 @@ export function ImportFileDialog({ connectionId, target, onClose }: {
                             </div>
                           ))}
                         </div>
-                        {problem && <p className="text-sm text-red-600">{problem}</p>}
+                        {problem && <p className="text-sm text-destructive">{problem}</p>}
                       </>
                     ) : (
                     <>
                     <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-4 gap-y-2">
-                      <span className="text-xs font-medium text-gray-500">Table column</span>
-                      <span className="text-xs font-medium text-gray-500">From the file</span>
+                      <span className="text-xs font-medium text-muted-foreground">Table column</span>
+                      <span className="text-xs font-medium text-muted-foreground">From the file</span>
                       {columns.map((column) => (
                         <div key={column.name} className="contents">
                           <span className="flex min-w-0 items-center gap-1.5 text-sm">
-                            {column.isPrimaryKey && <KeyRound className="size-3.5 shrink-0 text-amber-600" aria-label="Primary key" />}
+                            {column.isPrimaryKey && <KeyRound className="size-3.5 shrink-0 text-warning-foreground" aria-label="Primary key" />}
                             <span className="truncate">{column.name}</span>
-                            <span className="shrink-0 text-xs text-gray-500">{column.type}</span>
+                            <span className="shrink-0 text-xs text-muted-foreground">{column.type}</span>
                           </span>
                           <Select value={matchOf(column.name)} onValueChange={(value) => value && setMatch(column.name, value)}>
                             <SelectTrigger aria-label={`File column for ${column.name}`}>
@@ -375,10 +375,10 @@ export function ImportFileDialog({ connectionId, target, onClose }: {
                       {MODES.map((m) => {
                         const disabled = m.value === 'upsert' && !!upsertProblem
                         return (
-                          <label key={m.value} className={`flex items-center gap-2 text-sm ${disabled ? 'text-gray-400' : 'cursor-pointer'}`}>
+                          <label key={m.value} className={`flex items-center gap-2 text-sm ${disabled ? 'text-muted-foreground' : 'cursor-pointer'}`}>
                             <RadioGroupItem value={m.value} aria-label={m.label} disabled={disabled} />
                             <span className="font-medium">{m.label}</span>
-                            <span className={disabled ? '' : 'text-gray-500'}>{disabled ? upsertProblem : m.description}</span>
+                            <span className={disabled ? '' : 'text-muted-foreground'}>{disabled ? upsertProblem : m.description}</span>
                           </label>
                         )
                       })}

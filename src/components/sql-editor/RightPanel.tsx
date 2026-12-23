@@ -27,7 +27,7 @@ export function RightPanel({ open, width, activeTab, onActiveTabChange, connecti
 
   return (
     <div style={{ width }} className="flex-shrink-0 flex flex-col">
-      <div className="h-8 px-2 flex items-center justify-center border-b border-gray-200 bg-gray-50">
+      <div className="h-8 px-2 flex items-center justify-center border-b border-border bg-muted/50">
         <div className="flex gap-1">
           <button
             type="button"

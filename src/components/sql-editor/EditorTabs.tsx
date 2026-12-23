@@ -73,7 +73,7 @@ export function EditorTabs({
     <>
       <div
         ref={scrollContainerRef}
-        className="flex items-center flex-1 min-w-0 overflow-x-auto [&::-webkit-scrollbar]:h-1 [&::-webkit-scrollbar]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-transparent hover:[&::-webkit-scrollbar-thumb]:bg-gray-300"
+        className="flex items-center flex-1 min-w-0 overflow-x-auto [&::-webkit-scrollbar]:h-1 [&::-webkit-scrollbar]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-transparent hover:[&::-webkit-scrollbar-thumb]:bg-border"
         onWheel={handleWheel}
       >
         {tabs.map(({ tab }) => (
@@ -82,10 +82,10 @@ export function EditorTabs({
               render={
                 <div
                   className={cn(
-                    'group flex items-center gap-1 h-8 px-3 border-r border-gray-200 cursor-pointer text-sm shrink min-w-0',
+                    'group flex items-center gap-1 h-8 px-3 border-r border-border cursor-pointer text-sm shrink min-w-0',
                     activeTabId === tab.id
-                      ? 'bg-white text-gray-900'
-                      : 'text-gray-600 hover:bg-gray-100'
+                      ? 'bg-background text-foreground'
+                      : 'text-muted-foreground hover:bg-muted'
                   )}
                   style={{ minWidth: '80px', maxWidth: '160px' }}
                   onClick={() => onTabSelect(tab.id)}
@@ -100,10 +100,10 @@ export function EditorTabs({
                   {tab.type === 'schema' ? (
                     (() => {
                       const Icon = getSchemaTabIcon((tab as SchemaTab).objectType)
-                      return <Icon className="size-3.5 shrink-0 text-gray-500" />
+                      return <Icon className="size-3.5 shrink-0 text-muted-foreground" />
                     })()
                   ) : (
-                    <FileCode className="size-3.5 shrink-0 text-gray-500" />
+                    <FileCode className="size-3.5 shrink-0 text-muted-foreground" />
                   )}
                   <span className="truncate flex-1">{tab.name}</span>
                   <Button

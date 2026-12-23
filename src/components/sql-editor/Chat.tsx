@@ -438,20 +438,20 @@ export function Chat({ connectionId, onInsertSQL, onRunSQL, selectedSchema, init
   if (!isLoadingProviders && providers.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center h-full p-6 text-center">
-        <Sparkles className="size-8 text-gray-300 mb-3" />
-        <p className="text-sm text-gray-600 mb-2">AI features not configured</p>
+        <Sparkles className="size-8 text-muted-foreground/50 mb-3" />
+        <p className="text-sm text-muted-foreground mb-2">AI features not configured</p>
         {mode === 'settings' ? (
-          <p className="text-xs text-gray-400">
-            <Link to="/settings" className="text-blue-500 hover:underline">Add an AI provider</Link>
+          <p className="text-xs text-muted-foreground">
+            <Link to="/settings" className="text-info-foreground hover:underline">Add an AI provider</Link>
             {' '}in Settings to enable Text-to-SQL generation.
           </p>
         ) : (
-          <p className="text-xs text-gray-400">
+          <p className="text-xs text-muted-foreground">
             <a
               href="https://docs.pgconsole.com/configuration/config#%5B%5Bai.providers%5D%5D"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-blue-500 hover:underline"
+              className="text-info-foreground hover:underline"
             >
               Add an AI provider
             </a>
@@ -467,14 +467,14 @@ export function Chat({ connectionId, onInsertSQL, onRunSQL, selectedSchema, init
   return (
     <div className="flex flex-col h-full">
       {/* Input area */}
-      <div className="px-3 pt-3 pb-1.5 border-b border-gray-200">
+      <div className="px-3 pt-3 pb-1.5 border-b border-border">
         {/* Main text input */}
         <textarea
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
           placeholder="Describe the query you need..."
-          className="w-full resize-none rounded-lg border border-gray-200 px-3 pt-2.5 text-sm focus:outline-none"
+          className="w-full resize-none rounded-lg border border-border px-3 pt-2.5 text-sm focus:outline-none"
           rows={3}
         />
 
@@ -490,7 +490,7 @@ export function Chat({ connectionId, onInsertSQL, onRunSQL, selectedSchema, init
                         <Button
                           variant="ghost"
                           size="sm"
-                          className="gap-1.5 font-normal text-gray-600 hover:text-gray-900 px-2 py-1 h-auto"
+                          className="gap-1.5 font-normal text-muted-foreground hover:text-foreground px-2 py-1 h-auto"
                         />
                       }
                     >
@@ -507,7 +507,7 @@ export function Chat({ connectionId, onInsertSQL, onRunSQL, selectedSchema, init
                 <SheetPanel>
                   <div className="space-y-4">
                     <div>
-                      <p className="text-sm text-gray-600 mb-3">
+                      <p className="text-sm text-muted-foreground mb-3">
                         Select which schemas to include in the AI context
                       </p>
                       <RadioGroup
@@ -519,7 +519,7 @@ export function Chat({ connectionId, onInsertSQL, onRunSQL, selectedSchema, init
                             <RadioGroupItem value="current" />
                             <div className="flex-1">
                               <div className="font-medium text-sm">Current schema</div>
-                              <div className="text-xs text-gray-500">
+                              <div className="text-xs text-muted-foreground">
                                 {selectedSchema || 'No schema selected'}
                               </div>
                             </div>
@@ -528,7 +528,7 @@ export function Chat({ connectionId, onInsertSQL, onRunSQL, selectedSchema, init
                             <RadioGroupItem value="all" />
                             <div className="flex-1">
                               <div className="font-medium text-sm">All schemas</div>
-                              <div className="text-xs text-gray-500">
+                              <div className="text-xs text-muted-foreground">
                                 {availableSchemas.length} schema{availableSchemas.length !== 1 ? 's' : ''}
                               </div>
                             </div>
@@ -537,7 +537,7 @@ export function Chat({ connectionId, onInsertSQL, onRunSQL, selectedSchema, init
                             <RadioGroupItem value="custom" />
                             <div className="flex-1">
                               <div className="font-medium text-sm">Custom selection</div>
-                              <div className="text-xs text-gray-500">
+                              <div className="text-xs text-muted-foreground">
                                 Choose specific schemas
                               </div>
                             </div>
@@ -586,7 +586,7 @@ export function Chat({ connectionId, onInsertSQL, onRunSQL, selectedSchema, init
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="gap-1 font-normal text-gray-600 hover:text-gray-900"
+                      className="gap-1 font-normal text-muted-foreground hover:text-foreground"
                     />
                   }
                 >
@@ -657,9 +657,9 @@ export function Chat({ connectionId, onInsertSQL, onRunSQL, selectedSchema, init
         <div className="p-3 space-y-4">
           {isLoading && (
             <div className="flex gap-1 px-3 py-2">
-              <span className="size-2 rounded-full bg-gray-400 animate-bounce" />
-              <span className="size-2 rounded-full bg-gray-400 animate-bounce [animation-delay:0.1s]" />
-              <span className="size-2 rounded-full bg-gray-400 animate-bounce [animation-delay:0.2s]" />
+              <span className="size-2 rounded-full bg-muted-foreground animate-bounce" />
+              <span className="size-2 rounded-full bg-muted-foreground animate-bounce [animation-delay:0.1s]" />
+              <span className="size-2 rounded-full bg-muted-foreground animate-bounce [animation-delay:0.2s]" />
             </div>
           )}
           {[...messages].reverse().map((msg) => (
@@ -715,25 +715,25 @@ function HighlightedSQL({ sql }: { sql: string }) {
 }
 
 const markdownComponents = {
-  h2: ({ children }: { children?: React.ReactNode }) => <h2 className="text-base font-semibold mt-2 mb-1 text-gray-900">{children}</h2>,
-  h3: ({ children }: { children?: React.ReactNode }) => <h3 className="text-sm font-semibold mt-2 mb-1 text-gray-900">{children}</h3>,
-  p: ({ children }: { children?: React.ReactNode }) => <p className="mb-1.5 last:mb-0 leading-relaxed text-gray-700">{children}</p>,
-  ul: ({ children }: { children?: React.ReactNode }) => <ul className="list-disc list-inside mb-1.5 space-y-0.5 text-gray-700">{children}</ul>,
-  ol: ({ children }: { children?: React.ReactNode }) => <ol className="list-decimal list-inside mb-1.5 space-y-0.5 text-gray-700">{children}</ol>,
+  h2: ({ children }: { children?: React.ReactNode }) => <h2 className="text-base font-semibold mt-2 mb-1 text-foreground">{children}</h2>,
+  h3: ({ children }: { children?: React.ReactNode }) => <h3 className="text-sm font-semibold mt-2 mb-1 text-foreground">{children}</h3>,
+  p: ({ children }: { children?: React.ReactNode }) => <p className="mb-1.5 last:mb-0 leading-relaxed text-foreground">{children}</p>,
+  ul: ({ children }: { children?: React.ReactNode }) => <ul className="list-disc list-inside mb-1.5 space-y-0.5 text-foreground">{children}</ul>,
+  ol: ({ children }: { children?: React.ReactNode }) => <ol className="list-decimal list-inside mb-1.5 space-y-0.5 text-foreground">{children}</ol>,
   li: ({ children }: { children?: React.ReactNode }) => <li className="leading-relaxed">{children}</li>,
-  strong: ({ children }: { children?: React.ReactNode }) => <strong className="font-semibold text-gray-900">{children}</strong>,
-  a: ({ href, children }: { href?: string; children?: React.ReactNode }) => <a href={href} className="text-blue-600 hover:underline" target="_blank" rel="noopener noreferrer">{children}</a>,
+  strong: ({ children }: { children?: React.ReactNode }) => <strong className="font-semibold text-foreground">{children}</strong>,
+  a: ({ href, children }: { href?: string; children?: React.ReactNode }) => <a href={href} className="text-info-foreground hover:underline" target="_blank" rel="noopener noreferrer">{children}</a>,
   code: ({ children, className }: { children?: React.ReactNode; className?: string }) => {
     const isBlock = className?.includes('language-')
     if (isBlock) {
       const sql = String(children).replace(/\n$/, '')
       return (
-        <pre className="bg-white rounded p-1.5 text-xs font-mono overflow-x-auto border border-gray-200 my-1.5">
+        <pre className="bg-background rounded p-1.5 text-xs font-mono overflow-x-auto border border-border my-1.5">
           <HighlightedSQL sql={sql} />
         </pre>
       )
     }
-    return <code className="bg-white rounded px-1 py-0.5 text-xs font-mono text-gray-800 border border-gray-200">{children}</code>
+    return <code className="bg-background rounded px-1 py-0.5 text-xs font-mono text-foreground border border-border">{children}</code>
   },
   pre: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
 }
@@ -761,7 +761,7 @@ function MessageBubble({
     return (
       <div className="flex flex-col items-end gap-1">
         {message.auto && (
-          <span className="text-[10px] text-gray-400 px-1.5 py-0.5 bg-gray-100 rounded-full">Auto</span>
+          <span className="text-[10px] text-muted-foreground px-1.5 py-0.5 bg-muted rounded-full">Auto</span>
         )}
         <div className="max-w-[85%] rounded-lg bg-primary/10 border border-primary/20 px-3 py-2 text-sm">
           <ReactMarkdown components={markdownComponents}>
@@ -775,25 +775,25 @@ function MessageBubble({
   return (
     <div className="space-y-2">
       {message.auto && (
-        <span className="text-[10px] text-gray-400 px-1.5 py-0.5 bg-gray-100 rounded-full">Auto</span>
+        <span className="text-[10px] text-muted-foreground px-1.5 py-0.5 bg-muted rounded-full">Auto</span>
       )}
       {message.error && (
-        <div className="text-sm text-red-600 bg-red-50 rounded-lg p-2">
+        <div className="text-sm text-destructive bg-destructive/10 rounded-lg p-2">
           {message.error}
         </div>
       )}
       {message.isExplanation ? (
-        <div className="max-w-[85%] rounded-lg bg-gray-50 border border-gray-200 px-3 py-2 text-sm">
+        <div className="max-w-[85%] rounded-lg bg-muted/50 border border-border px-3 py-2 text-sm">
           <ReactMarkdown components={markdownComponents}>
             {message.content}
           </ReactMarkdown>
         </div>
       ) : (
         <>
-          {message.content && <div className="text-sm text-gray-700">{message.content}</div>}
+          {message.content && <div className="text-sm text-foreground">{message.content}</div>}
           {message.sql && (
-            <div className="relative rounded-lg border border-gray-200 overflow-hidden bg-gray-50">
-              <div className="absolute top-2 right-2 flex gap-1 bg-white/90 backdrop-blur-sm rounded border border-gray-200 p-1">
+            <div className="relative rounded-lg border border-border overflow-hidden bg-muted/50">
+              <div className="absolute top-2 right-2 flex gap-1 bg-background/90 backdrop-blur-sm rounded border border-border p-1">
                 <Tooltip>
                   <TooltipTrigger
                     render={
@@ -829,7 +829,7 @@ function MessageBubble({
                     }
                   >
                     {copied ? (
-                      <Check className="size-3 text-green-600" />
+                      <Check className="size-3 text-success-foreground" />
                     ) : (
                       <Clipboard className="size-3" />
                     )}

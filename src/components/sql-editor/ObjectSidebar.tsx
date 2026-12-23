@@ -149,15 +149,15 @@ export function ObjectSidebar({
         />
       </div>
       {hasError ? (
-        <div className="flex-1 flex flex-col items-center justify-center text-red-500 text-sm px-4 text-center gap-2">
+        <div className="flex-1 flex flex-col items-center justify-center text-destructive text-sm px-4 text-center gap-2">
           <div>Failed to load schema</div>
           {errorMessage && (
-            <div className="text-xs text-gray-600 max-w-full break-words">{errorMessage}</div>
+            <div className="text-xs text-muted-foreground max-w-full break-words">{errorMessage}</div>
           )}
-          <div className="text-xs text-gray-500">Use the refresh button above to retry</div>
+          <div className="text-xs text-muted-foreground">Use the refresh button above to retry</div>
         </div>
       ) : isLoading ? (
-        <div className="flex-1 flex items-center justify-center text-gray-500 text-sm">
+        <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm">
           Loading...
         </div>
       ) : (
@@ -194,7 +194,7 @@ export function ObjectSidebar({
           onClose={() => setImportTarget(null)}
         />
       )}
-      <div className="flex items-center justify-between border-t border-gray-200 px-2 py-1.5">
+      <div className="flex items-center justify-between border-t border-border px-2 py-1.5">
         <Tooltip>
           <TooltipTrigger
             render={
@@ -217,7 +217,7 @@ export function ObjectSidebar({
             render={
               <button
                 type="button"
-                className="text-xs text-gray-400 outline-none cursor-default rounded focus-visible:ring-2 focus-visible:ring-ring"
+                className="text-xs text-muted-foreground outline-none cursor-default rounded focus-visible:ring-2 focus-visible:ring-ring"
               >
                 v{__APP_VERSION__}
               </button>

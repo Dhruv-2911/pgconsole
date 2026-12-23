@@ -84,7 +84,7 @@ function SQLPreview({ sql }: { sql: string }) {
   return (
     <div
       ref={containerRef}
-      className="h-full bg-gray-50 rounded-md overflow-hidden border border-gray-200"
+      className="h-full bg-muted/50 rounded-md overflow-hidden border border-border"
     />
   )
 }
@@ -188,9 +188,9 @@ export function StagedChangesModal({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/10" />
         <DialogPrimitive.Viewport className="fixed inset-0 z-50 grid place-items-center p-4">
-          <DialogPrimitive.Popup className="relative w-full max-w-5xl rounded-2xl border bg-white shadow-lg flex flex-col h-[80vh]">
+          <DialogPrimitive.Popup className="relative w-full max-w-5xl rounded-2xl border bg-popover shadow-lg flex flex-col h-[80vh]">
             {/* Header */}
-            <div className="flex items-center justify-between p-4 border-b border-gray-100">
+            <div className="flex items-center justify-between p-4 border-b border-border">
               <div className="flex items-center gap-2">
                 <DialogPrimitive.Title className="text-lg font-semibold">
                   Preview Changes ({statementCount} {statementCount === 1 ? 'statement' : 'statements'})
@@ -203,7 +203,7 @@ export function StagedChangesModal({
                       onClick={handleCopy}
                       disabled={stagedChanges.length === 0}
                     >
-                      {copied ? <Check className="w-4 h-4 text-green-600" /> : <Clipboard className="w-4 h-4" />}
+                      {copied ? <Check className="w-4 h-4 text-success-foreground" /> : <Clipboard className="w-4 h-4" />}
                     </Button>
                   </TooltipTrigger>
                   <TooltipPopup>{copied ? 'Copied!' : 'Copy all statements'}</TooltipPopup>
@@ -261,7 +261,7 @@ export function StagedChangesModal({
             {/* Content */}
             <div className="flex-1 flex flex-col overflow-hidden min-h-0 p-4">
               {stagedChanges.length === 0 ? (
-                <div className="flex items-center justify-center h-full text-gray-500">
+                <div className="flex items-center justify-center h-full text-muted-foreground">
                   No staged changes
                 </div>
               ) : (

@@ -110,19 +110,19 @@ export function ProcessesModal({ open, onOpenChange, connectionId }: ProcessesMo
         <DialogPrimitive.Portal>
           <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/10" />
           <DialogPrimitive.Viewport className="fixed inset-0 z-50 grid place-items-center p-4">
-            <DialogPrimitive.Popup className="relative w-full max-w-5xl rounded-2xl border bg-white shadow-lg flex flex-col h-[70vh]">
+            <DialogPrimitive.Popup className="relative w-full max-w-5xl rounded-2xl border bg-popover shadow-lg flex flex-col h-[70vh]">
               {/* Header */}
-              <div className="flex items-center justify-between p-4 border-b border-gray-100">
+              <div className="flex items-center justify-between p-4 border-b border-border">
                 <DialogPrimitive.Title className="text-lg font-semibold">
                   Active Processes
                   {processes && (
-                    <span className="ml-2 text-sm font-normal text-gray-500">
+                    <span className="ml-2 text-sm font-normal text-muted-foreground">
                       ({processes.length})
                     </span>
                   )}
                 </DialogPrimitive.Title>
                 <div className="flex items-center gap-2">
-                  <span className="text-xs text-gray-500 tabular-nums">Refreshes in {countdown}s</span>
+                  <span className="text-xs text-muted-foreground tabular-nums">Refreshes in {countdown}s</span>
                   <Button
                     variant="outline"
                     size="sm"
@@ -146,10 +146,10 @@ export function ProcessesModal({ open, onOpenChange, connectionId }: ProcessesMo
               <div className="flex-1 flex flex-col overflow-hidden min-h-0 p-4">
                 {isLoading ? (
                   <div className="flex items-center justify-center h-full">
-                    <Spinner className="size-6 text-gray-400" />
+                    <Spinner className="size-6 text-muted-foreground" />
                   </div>
                 ) : !processes || processes.length === 0 ? (
-                  <div className="flex items-center justify-center h-full text-gray-500">
+                  <div className="flex items-center justify-center h-full text-muted-foreground">
                     No active processes
                   </div>
                 ) : (
@@ -225,11 +225,11 @@ export function ProcessesModal({ open, onOpenChange, connectionId }: ProcessesMo
         <AlertDialogPrimitive.Portal>
           <AlertDialogPrimitive.Backdrop className="fixed inset-0 z-[60] bg-black/32 backdrop-blur-sm" />
           <AlertDialogPrimitive.Viewport className="fixed inset-0 z-[60] grid place-items-center p-4">
-            <AlertDialogPrimitive.Popup className="w-full max-w-md rounded-2xl border bg-white p-6 shadow-lg">
+            <AlertDialogPrimitive.Popup className="w-full max-w-md rounded-2xl border bg-popover p-6 shadow-lg">
               <AlertDialogPrimitive.Title className="text-lg font-semibold">
                 Terminate Process
               </AlertDialogPrimitive.Title>
-              <AlertDialogPrimitive.Description className="mt-2 text-sm text-gray-500">
+              <AlertDialogPrimitive.Description className="mt-2 text-sm text-muted-foreground">
                 Are you sure you want to terminate process <span className="font-mono font-medium">{confirmPid}</span>?
                 This will forcefully end the backend and any running queries.
               </AlertDialogPrimitive.Description>

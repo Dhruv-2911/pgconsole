@@ -57,14 +57,14 @@ export function ExportFileDialog({ connectionId, source, onClose }: { connection
                 <label key={f.value} className="flex cursor-pointer items-center gap-2 text-sm">
                   <RadioGroupItem value={f.value} aria-label={f.label} />
                   {f.label}
-                  <span className="text-gray-500">.{f.extension}</span>
+                  <span className="text-muted-foreground">.{f.extension}</span>
                 </label>
               ))}
             </RadioGroup>
             {format === 'xlsx' && estimate !== undefined && exceedsExcelLimit(estimate) && (
-              <p className="text-sm text-amber-700">{excelLimitWarning(estimate)}</p>
+              <p className="text-sm text-warning-foreground">{excelLimitWarning(estimate)}</p>
             )}
-            {error && <p className="text-sm text-red-600">{error}</p>}
+            {error && <p className="text-sm text-destructive">{error}</p>}
           </DialogPanel>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={choosing}>

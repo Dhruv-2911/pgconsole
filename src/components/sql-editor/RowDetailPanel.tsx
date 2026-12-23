@@ -46,11 +46,11 @@ function CopyButton({ value }: { value: string }) {
   return (
     <button
       onClick={handleCopy}
-      className="p-1 rounded hover:bg-accent text-gray-400 hover:text-gray-600 transition-colors"
+      className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
       title="Copy to clipboard"
     >
       {copied ? (
-        <Check className="w-3.5 h-3.5 text-green-500" />
+        <Check className="w-3.5 h-3.5 text-success" />
       ) : (
         <Copy className="w-3.5 h-3.5" />
       )}
@@ -88,7 +88,7 @@ function HighlightedText({ text, search }: { text: string; search: string }) {
     <>
       {parts.map((part, i) =>
         part.highlight ? (
-          <mark key={i} className="bg-yellow-200 rounded-sm">
+          <mark key={i} className="bg-yellow-200 text-inherit rounded-sm dark:bg-yellow-400/30">
             {part.text}
           </mark>
         ) : (
@@ -117,11 +117,11 @@ function formatValue(value: unknown, type: string): string {
   return String(value)
 }
 
-const valueBaseStyles = "w-full px-2 py-1.5 text-xs bg-gray-50 border border-gray-200 rounded"
+const valueBaseStyles = "w-full px-2 py-1.5 text-xs bg-muted/50 border border-border rounded"
 
 function ValueRenderer({ value, search, isJson, isStaged }: { value: string; search: string; isJson: boolean; isStaged?: boolean }) {
   const isMultiline = value.includes('\n') || value.length > 50
-  const stagedStyles = isStaged ? 'bg-amber-50 border-amber-200' : ''
+  const stagedStyles = isStaged ? 'bg-warning/10 border-warning/30' : ''
 
   if (isJson && !search) {
     return (
@@ -200,7 +200,7 @@ function EditableField({
               onChange(e.target.value)
             }
           }}
-          className="w-full px-2 py-1.5 text-xs bg-white border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+          className="w-full px-2 py-1.5 text-xs bg-background border border-border rounded focus:outline-none focus:ring-2 focus:ring-ring focus:border-ring"
         >
           {showDefaultCheckbox && <option value="default">DEFAULT</option>}
           {isNullable && <option value="null">null</option>}
@@ -214,14 +214,14 @@ function EditableField({
   return (
     <div className="space-y-1">
       {isDefault ? (
-        <div className={`${valueBaseStyles} bg-gray-100 italic text-gray-500`}>DEFAULT</div>
+        <div className={`${valueBaseStyles} bg-muted italic text-muted-foreground`}>DEFAULT</div>
       ) : isMultiline ? (
         <textarea
           ref={inputRef as React.RefObject<HTMLTextAreaElement>}
           value={editValue}
           onChange={(e) => onChange(e.target.value)}
           placeholder={isNull ? 'null' : ''}
-          className="w-full px-2 py-1.5 text-xs bg-white border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 min-h-[80px] max-h-64 resize-y font-mono"
+          className="w-full px-2 py-1.5 text-xs bg-background border border-border rounded focus:outline-none focus:ring-2 focus:ring-ring focus:border-ring min-h-[80px] max-h-64 resize-y font-mono"
           rows={4}
         />
       ) : (
@@ -231,12 +231,12 @@ function EditableField({
           value={editValue}
           onChange={(e) => onChange(e.target.value)}
           placeholder={isNull ? 'null' : ''}
-          className="w-full px-2 py-1.5 text-xs bg-white border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+          className="w-full px-2 py-1.5 text-xs bg-background border border-border rounded focus:outline-none focus:ring-2 focus:ring-ring focus:border-ring"
         />
       )}
       <div className="flex items-center gap-4">
         {showDefaultCheckbox && (
-          <label className="flex items-center gap-1.5 text-xs text-gray-500">
+          <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <input
               type="checkbox"
               checked={isDefault}
@@ -247,13 +247,13 @@ function EditableField({
                   onChange('')
                 }
               }}
-              className="rounded border-gray-300"
+              className="rounded border-border"
             />
             Use DEFAULT
           </label>
         )}
         {isNullable && !isDefault && (
-          <label className="flex items-center gap-1.5 text-xs text-gray-500">
+          <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <input
               type="checkbox"
               checked={isNull}
@@ -264,7 +264,7 @@ function EditableField({
                   onChange('')
                 }
               }}
-              className="rounded border-gray-300"
+              className="rounded border-border"
             />
             Set to NULL
           </label>
@@ -410,13 +410,13 @@ export function RowDetailPanel({
   if (!open) return null
 
   return createPortal(
-    <div className="fixed top-0 right-0 h-full w-96 bg-white border-l border-gray-200 shadow-lg flex flex-col z-50">
+    <div className="fixed top-0 right-0 h-full w-96 bg-popover border-l border-border shadow-lg flex flex-col z-50">
       {/* Header */}
       <div className="shrink-0 px-2 py-2 flex flex-col gap-2">
         <div className="flex items-center justify-between">
           {isEditing ? (
             <>
-              <span className="text-xs font-medium text-gray-700">{isNewRow ? 'New row' : 'Editing row'}</span>
+              <span className="text-xs font-medium text-foreground">{isNewRow ? 'New row' : 'Editing row'}</span>
               <div className="flex items-center gap-2">
                 <Button
                   variant="ghost"
@@ -462,7 +462,7 @@ export function RowDetailPanel({
                 >
                   <ChevronDown className="w-4 h-4" />
                 </Button>
-                <span className="text-xs text-gray-500 ml-1">
+                <span className="text-xs text-muted-foreground ml-1">
                   {currentIndex}/{totalCount}
                 </span>
               </div>
@@ -470,7 +470,7 @@ export function RowDetailPanel({
                 {onEdit && (
                   <Tooltip>
                     <TooltipTrigger
-                      className="p-1 rounded hover:text-blue-600 hover:bg-blue-50 disabled:text-gray-300 disabled:hover:bg-transparent disabled:cursor-not-allowed"
+                      className="p-1 rounded hover:text-info-foreground hover:bg-info/10 disabled:text-muted-foreground/40 disabled:hover:bg-transparent disabled:cursor-not-allowed"
                       onClick={stagedType ? undefined : onEdit}
                       disabled={!!stagedType}
                       tabIndex={-1}
@@ -485,7 +485,7 @@ export function RowDetailPanel({
                 {onDelete && (
                   <Tooltip>
                     <TooltipTrigger
-                      className="p-1 rounded text-red-500 hover:text-red-600 hover:bg-red-50 disabled:text-gray-300 disabled:hover:bg-transparent disabled:cursor-not-allowed"
+                      className="p-1 rounded text-destructive hover:text-destructive hover:bg-destructive/10 disabled:text-muted-foreground/40 disabled:hover:bg-transparent disabled:cursor-not-allowed"
                       onClick={stagedType ? undefined : onDelete}
                       disabled={!!stagedType}
                       tabIndex={-1}
@@ -500,7 +500,7 @@ export function RowDetailPanel({
                 {stagedType && onDiscardStaged && (
                   <Tooltip>
                     <TooltipTrigger
-                      className="p-1 rounded text-amber-600 hover:text-amber-700 hover:bg-amber-50"
+                      className="p-1 rounded text-warning-foreground hover:text-warning-foreground hover:bg-warning/10"
                       onClick={onDiscardStaged}
                       tabIndex={-1}
                     >
@@ -537,7 +537,7 @@ export function RowDetailPanel({
       {/* Content */}
       <div ref={contentRef} className="flex-1 overflow-auto p-3 space-y-3">
         {filteredColumns.length === 0 ? (
-          <div className="text-xs text-gray-400 text-center py-4">
+          <div className="text-xs text-muted-foreground text-center py-4">
             No matching columns
           </div>
         ) : (
@@ -569,19 +569,19 @@ export function RowDetailPanel({
               >
                 {/* Column header: name + type */}
                 <div className="flex items-center justify-between mb-1">
-                  <span className={`text-xs font-medium truncate ${isModified || isStaged ? 'text-amber-600' : isHighlighted ? 'text-blue-600' : 'text-gray-700'}`}>
+                  <span className={`text-xs font-medium truncate ${isModified || isStaged ? 'text-warning-foreground' : isHighlighted ? 'text-info-foreground' : 'text-foreground'}`}>
                     {isEditing ? colName : <HighlightedText text={colName} search={search} />}
-                    {col.isPrimaryKey && isNewRow && !col.hasDefault && <span className="ml-1 text-red-500">*</span>}
-                    {col.isPrimaryKey && <span className="ml-1 text-gray-400">(PK{isNewRow && !col.hasDefault ? ', required' : ''})</span>}
-                    {col.hasDefault && <span className="ml-1 text-gray-400">(has default)</span>}
-                    {(isModified || isStaged) && <span className="ml-1 text-amber-500">*</span>}
+                    {col.isPrimaryKey && isNewRow && !col.hasDefault && <span className="ml-1 text-destructive">*</span>}
+                    {col.isPrimaryKey && <span className="ml-1 text-muted-foreground">(PK{isNewRow && !col.hasDefault ? ', required' : ''})</span>}
+                    {col.hasDefault && <span className="ml-1 text-muted-foreground">(has default)</span>}
+                    {(isModified || isStaged) && <span className="ml-1 text-warning">*</span>}
                   </span>
                   <div className="flex items-center gap-1">
-                    <span className="text-xs text-gray-400">{colType}</span>
+                    <span className="text-xs text-muted-foreground">{colType}</span>
                     {!isEditing && isJsonType(colType) && !isNull && !isUndefined && onExpandJson && (
                       <button
                         onClick={() => onExpandJson(value, colName)}
-                        className="p-1 rounded hover:bg-accent text-gray-400 hover:text-gray-600 transition-colors"
+                        className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
                         title="Expand JSON"
                       >
                         <Expand className="w-3.5 h-3.5" />
@@ -605,9 +605,9 @@ export function RowDetailPanel({
                     autoFocus={autoEditColumn === colName}
                   />
                 ) : showDefault ? (
-                  <div className={`${valueBaseStyles} bg-green-50 border-green-200 italic text-gray-500`}>DEFAULT</div>
+                  <div className={`${valueBaseStyles} bg-success/10 border-success/30 italic text-muted-foreground`}>DEFAULT</div>
                 ) : isNull ? (
-                  <div className={`${valueBaseStyles} ${isStaged ? 'bg-amber-50 border-amber-200' : ''} italic text-gray-400`}>null</div>
+                  <div className={`${valueBaseStyles} ${isStaged ? 'bg-warning/10 border-warning/30' : ''} italic text-muted-foreground`}>null</div>
                 ) : (
                   <ValueRenderer value={formattedValue} search={search} isJson={isJsonType(colType)} isStaged={isStaged} />
                 )}

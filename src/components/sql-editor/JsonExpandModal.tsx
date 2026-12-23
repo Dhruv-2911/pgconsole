@@ -104,21 +104,21 @@ export function JsonExpandModal({ open, onClose, value, columnName, onSave }: Js
       <DialogPrimitive.Portal>
         <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/10" />
         <DialogPrimitive.Viewport className="fixed inset-0 z-50 grid place-items-center p-4">
-          <DialogPrimitive.Popup className="relative w-full max-w-2xl rounded-2xl border bg-white shadow-lg">
+          <DialogPrimitive.Popup className="relative w-full max-w-2xl rounded-2xl border bg-popover shadow-lg">
             <div className="flex items-center justify-between p-4 pb-2">
               <div className="flex items-center gap-2">
                 <DialogPrimitive.Title className="text-base font-medium">{columnName}</DialogPrimitive.Title>
                 <button
                   onClick={handleCopy}
-                  className="p-1 rounded hover:bg-gray-100 text-gray-400 hover:text-gray-600 transition-colors"
+                  className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
                   title="Copy to clipboard"
                 >
-                  {copied ? <Check className="w-4 h-4 text-green-500" /> : <Copy className="w-4 h-4" />}
+                  {copied ? <Check className="w-4 h-4 text-success" /> : <Copy className="w-4 h-4" />}
                 </button>
               </div>
               <button
                 onClick={onClose}
-                className="p-1 rounded hover:bg-gray-100 text-gray-400 hover:text-gray-600 transition-colors"
+                className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -126,7 +126,7 @@ export function JsonExpandModal({ open, onClose, value, columnName, onSave }: Js
             <div className="px-4">
               <div
                 ref={initEditor}
-                className="bg-gray-50 border border-gray-200 rounded-lg h-[60vh] overflow-auto"
+                className="bg-muted/50 border border-border rounded-lg h-[60vh] overflow-auto"
               />
             </div>
             <div className="flex items-center justify-end gap-2 p-4 pt-2">

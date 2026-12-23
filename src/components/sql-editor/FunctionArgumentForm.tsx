@@ -6,7 +6,7 @@ interface FunctionArgumentListProps {
 
 export function FunctionArgumentList({ arguments: args }: FunctionArgumentListProps) {
   if (args.length === 0) {
-    return <span className="text-sm text-gray-500">No arguments</span>
+    return <span className="text-sm text-muted-foreground">No arguments</span>
   }
 
   return (
@@ -16,13 +16,13 @@ export function FunctionArgumentList({ arguments: args }: FunctionArgumentListPr
           key={arg.name || `arg_${index}`}
           className="flex items-center gap-1.5 text-sm"
         >
-          <span className="font-medium text-gray-700">
+          <span className="font-medium text-foreground">
             {arg.name || `$${index + 1}`}
           </span>
-          <span className="px-1.5 py-0.5 bg-gray-100 rounded text-gray-600">{arg.type}</span>
-          {arg.mode && <span className="text-gray-400">({arg.mode})</span>}
+          <span className="px-1.5 py-0.5 bg-muted rounded text-muted-foreground">{arg.type}</span>
+          {arg.mode && <span className="text-muted-foreground">({arg.mode})</span>}
           {arg.defaultValue && (
-            <span className="text-gray-400">= {arg.defaultValue}</span>
+            <span className="text-muted-foreground">= {arg.defaultValue}</span>
           )}
         </div>
       ))}

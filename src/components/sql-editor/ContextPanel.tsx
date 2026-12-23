@@ -21,48 +21,48 @@ interface ContextPanelProps {
 
 function ContextPanelHeader({ children }: { children: React.ReactNode }) {
   return (
-    <div className="h-10 px-3 flex items-center border-b border-gray-200">
+    <div className="h-10 px-3 flex items-center border-b border-border">
       {children}
     </div>
   )
 }
 
 function LoadingState({ message }: { message: string }) {
-  return <div className="p-3 text-sm text-gray-500">{message}</div>
+  return <div className="p-3 text-sm text-muted-foreground">{message}</div>
 }
 
 function EmptyState({ message }: { message: string }) {
-  return <div className="p-3 text-sm text-gray-500">{message}</div>
+  return <div className="p-3 text-sm text-muted-foreground">{message}</div>
 }
 
 function ColumnTooltipContent({ col }: { col: ColumnInfo }) {
   return (
     <div className="space-y-1.5 min-w-[160px]">
       <div className="font-medium">{col.name}</div>
-      <div className="space-y-0.5 text-gray-600">
+      <div className="space-y-0.5 text-muted-foreground">
         <div className="flex justify-between gap-4">
           <span>Type:</span>
-          <span className="text-gray-900">{col.type}</span>
+          <span className="text-foreground">{col.type}</span>
         </div>
         <div className="flex justify-between gap-4">
           <span>Nullable:</span>
-          <span className="text-gray-900">{col.nullable ? 'Yes' : 'No'}</span>
+          <span className="text-foreground">{col.nullable ? 'Yes' : 'No'}</span>
         </div>
         {col.isPrimaryKey && (
           <div className="flex justify-between gap-4">
             <span>Primary Key:</span>
-            <span className="text-gray-900">Yes</span>
+            <span className="text-foreground">Yes</span>
           </div>
         )}
         {col.defaultValue && (
           <div className="flex justify-between gap-4">
             <span>Default:</span>
-            <span className="text-gray-900 font-mono text-[10px]">{col.defaultValue}</span>
+            <span className="text-foreground font-mono text-[10px]">{col.defaultValue}</span>
           </div>
         )}
       </div>
       {col.comment && (
-        <div className="pt-1 border-t border-gray-200 text-gray-600 text-[11px]">
+        <div className="pt-1 border-t border-border text-muted-foreground text-[11px]">
           {col.comment}
         </div>
       )}
@@ -91,7 +91,7 @@ export function ContextPanel({ connectionId, selectedObject, onViewSchema }: Con
 
   if (!selectedObject) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center text-gray-500 p-4">
+      <div className="flex-1 flex flex-col items-center justify-center text-muted-foreground p-4">
         <Table2 className="size-8 mb-2 opacity-50" />
         <p className="text-sm text-center">Select an object from the sidebar</p>
       </div>
@@ -129,13 +129,13 @@ export function ContextPanel({ connectionId, selectedObject, onViewSchema }: Con
             <div className="p-2 space-y-3">
               {parsedArgs.length > 0 && (
                 <div>
-                  <div className="text-xs font-medium text-gray-500 mb-1.5">Arguments</div>
+                  <div className="text-xs font-medium text-muted-foreground mb-1.5">Arguments</div>
                   <FunctionArgumentList arguments={parsedArgs} />
                 </div>
               )}
               {functionInfo?.definition && (
                 <div>
-                  <div className="text-xs font-medium text-gray-500 mb-1.5">Definition</div>
+                  <div className="text-xs font-medium text-muted-foreground mb-1.5">Definition</div>
                   <SQLDefinition sql={functionInfo.definition} />
                 </div>
               )}
@@ -179,15 +179,15 @@ export function ContextPanel({ connectionId, selectedObject, onViewSchema }: Con
               {columns.map((col) => (
                 <Tooltip key={col.name}>
                   <TooltipTrigger
-                    className="flex items-center justify-between px-2 py-0.5 hover:bg-gray-100 rounded text-sm w-full text-left"
+                    className="flex items-center justify-between px-2 py-0.5 hover:bg-muted rounded text-sm w-full text-left"
                   >
                     <span className="truncate flex items-center gap-1">
-                      {col.isPrimaryKey && <KeyRound className="size-3 text-amber-500 shrink-0" />}
+                      {col.isPrimaryKey && <KeyRound className="size-3 text-warning shrink-0" />}
                       {col.name}
                     </span>
-                    <span className="text-xs text-gray-500 ml-2 shrink-0">
+                    <span className="text-xs text-muted-foreground ml-2 shrink-0">
                       {col.type}
-                      {!col.nullable && <span className="text-red-400 ml-1">*</span>}
+                      {!col.nullable && <span className="text-destructive ml-1">*</span>}
                     </span>
                   </TooltipTrigger>
                   <TooltipPopup side="left" sideOffset={8}>
