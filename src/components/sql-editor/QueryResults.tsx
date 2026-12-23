@@ -1,5 +1,7 @@
 import { useState, useMemo, useEffect, memo, useRef, useCallback } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { Code, ConnectError } from '@connectrpc/connect'
 import { ChevronLeft, ChevronRight, Clipboard, Download, MoreHorizontal, X, Expand, Plus, Pin, ArrowUp, ArrowDown } from 'lucide-react'
 import { Spinner } from '../ui/spinner'
 import { TabBar } from '../ui/tab-bar'
@@ -7,7 +9,7 @@ import { SearchInput } from '../ui/search-input'
 import { Button } from '../ui/button'
 import { Tooltip, TooltipTrigger, TooltipContent } from '../ui/tooltip'
 import type { QueryResult, ResultTab } from './hooks/useEditorTabs'
-import { EXPORT_FORMATS, exportRows, type ExportFormat } from '@/lib/export-csv'
+import { EXPORT_FORMATS, exportRowBatches, exportRows, type ExportFormat } from '@/lib/export-csv'
 import { Menu, MenuTrigger, MenuPopup, MenuItem, MenuSeparator } from '../ui/menu'
 import { parseSql } from '@/lib/sql/core'
 import { ExportFileDialog } from './ExportFileDialog'
@@ -16,11 +18,13 @@ import { RowDetailPanel } from './RowDetailPanel'
 import { JsonExpandModal } from './JsonExpandModal'
 import { useKeyboardShortcut } from '@/hooks/use-keyboard-shortcuts'
 import { useRowSelection } from '@/hooks/useRowSelection'
-import { useExecuteSQL } from '@/hooks/useQuery'
+import { fetchResultPage, resultRowBatches, useExecuteSQL, type ResultPage } from '@/hooks/useQuery'
 import { useConnectionPermissions } from '@/hooks/usePermissions'
 import { StagedChangesModal } from './StagedChangesModal'
 import { generateDeleteSQL, generateUpdateSQL, generateInsertSQL, type StagedChange } from '@/lib/staged-changes'
 import { rowFilter, sortIndexes } from '@/lib/result-rows'
+import { RESULT_GONE_MESSAGE, RESULT_PAGE_ROWS } from '@/lib/constants'
+import { toastManager } from '../ui/toast'
 
 function isJsonType(type: string): boolean {
   return type === 'json' || type === 'jsonb'
@@ -40,9 +44,30 @@ interface DisplayRow {
 const isStaged = (status: RowStatus) =>
   status === 'staged-delete' || status === 'staged-update' || status === 'staged-insert'
 
-// Helper to update a single row in displayRows
-const updateRow = (rows: DisplayRow[], idx: number, update: Partial<DisplayRow>): DisplayRow[] =>
-  rows.map((row, i) => i === idx ? { ...row, ...update } : row)
+// A staged row put back: an insert goes (null), a delete or an update returns to the row as it was
+const discardChange = (row: DisplayRow): DisplayRow | null =>
+  row.status === 'staged-insert' ? null
+  : row.status === 'staged-delete' ? { ...row, status: 'normal' }
+  : row.status === 'staged-update' ? { data: row.originalData!, status: 'normal', pinned: row.pinned }
+  : row
+
+// A result the backend kept (more than ROWS_PER_PAGE rows, SPEC-result-paging.md): the rows the
+// page holds besides the page shown. Rows are numbered from 1 at the result's start.
+interface KeptChanges {
+  rows: Map<number, DisplayRow> // rows with a staged change or a pin, by number
+  inserts: DisplayRow[] // staged inserts, numbered after the result's last row
+}
+const NO_KEPT_CHANGES: KeptChanges = { rows: new Map(), inserts: [] }
+
+// The pages of a kept result: the parent fetches the page shown
+interface KeptPaging {
+  page: number
+  totalPages: number
+  onPageChange: (page: number) => void
+  firstRow: number // the shown page's first row, from 0, in the sorted and filtered order
+  rowsText: string
+  loading: boolean
+}
 
 interface QueryResultsProps {
   resultTabs: ResultTab[]
@@ -57,7 +82,7 @@ interface QueryResultsProps {
 }
 
 const ROW_HEIGHT = 28
-const ROWS_PER_PAGE = 10000
+const ROWS_PER_PAGE = RESULT_PAGE_ROWS
 const HEADER_ROW_HEIGHT = 29 // sticky header height including border
 
 // Font specifications for text measurement
@@ -206,7 +231,9 @@ type SortState = { column: string; direction: 'asc' | 'desc' } | null
 interface ResultContentProps {
   result: QueryResult
   filter: string
-  allDisplayRows: DisplayRow[]
+  pinnedRows: { row: DisplayRow; number: number }[]
+  rowAt: (number: number) => DisplayRow | undefined
+  paging?: KeptPaging
   displayRows: DisplayRow[]
   canonicalIndexMap: Map<DisplayRow, number>
   selectedRowIndex: number | null
@@ -227,7 +254,7 @@ interface ResultContentProps {
   onSortChange: (sort: SortState) => void
 }
 
-function ResultContent({ result, filter, allDisplayRows, displayRows, canonicalIndexMap, selectedRowIndex, onRowClick, onRowDoubleClick, onExpandJson, selectedIndices, onRowSelect, onDeleteRows, onDuplicateRows, onDiscardRows, onPinRows, onUnpinRows, onRowHover, hasWrite, isExplainResult, sort, onSortChange }: ResultContentProps) {
+function ResultContent({ result, filter, pinnedRows, rowAt, paging, displayRows, canonicalIndexMap, selectedRowIndex, onRowClick, onRowDoubleClick, onExpandJson, selectedIndices, onRowSelect, onDeleteRows, onDuplicateRows, onDiscardRows, onPinRows, onUnpinRows, onRowHover, hasWrite, isExplainResult, sort, onSortChange }: ResultContentProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const [currentPage, setCurrentPage] = useState(1)
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; rowIndex: number; rowStatus: RowStatus } | null>(null)
@@ -295,19 +322,9 @@ function ResultContent({ result, filter, allDisplayRows, displayRows, canonicalI
     setContextMenu(null)
   }, [selectedIndices, onUnpinRows])
 
-  // Collect pinned rows from the full (unfiltered) set for the sticky section
-  const pinnedItems = useMemo(() => {
-    const pinned: { row: DisplayRow; pos: number }[] = []
-    allDisplayRows.forEach((row, idx) => {
-      if (row.pinned) {
-        pinned.push({ row, pos: idx })
-      }
-    })
-    return pinned
-  }, [allDisplayRows])
-
-  // Calculate pagination
-  const totalPages = Math.max(1, Math.ceil(displayRows.length / ROWS_PER_PAGE))
+  // Calculate pagination (a kept result's pages come from the parent)
+  const totalPages = paging ? paging.totalPages : Math.max(1, Math.ceil(displayRows.length / ROWS_PER_PAGE))
+  const shownPage = paging ? paging.page : currentPage
 
   // Reset to page 1 when filter changes or when current page exceeds total
   useEffect(() => {
@@ -322,10 +339,11 @@ function ResultContent({ result, filter, allDisplayRows, displayRows, canonicalI
   }, [filter])
 
   // Get rows for current page
-  const pageStartIndex = (currentPage - 1) * ROWS_PER_PAGE
+  const pageStartIndex = paging ? paging.firstRow : (currentPage - 1) * ROWS_PER_PAGE
+  const isKept = !!paging
   const paginatedRows = useMemo(() => {
-    return displayRows.slice(pageStartIndex, pageStartIndex + ROWS_PER_PAGE)
-  }, [displayRows, pageStartIndex])
+    return isKept ? displayRows : displayRows.slice(pageStartIndex, pageStartIndex + ROWS_PER_PAGE)
+  }, [displayRows, pageStartIndex, isKept])
 
   const virtualizer = useVirtualizer({
     count: paginatedRows.length,
@@ -337,7 +355,7 @@ function ResultContent({ result, filter, allDisplayRows, displayRows, canonicalI
   // Scroll to top when page changes
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 })
-  }, [currentPage])
+  }, [shownPage])
 
   // Calculate adaptive column widths based on header and content
   // Must be called before early returns to follow React's rules of hooks
@@ -394,7 +412,8 @@ function ResultContent({ result, filter, allDisplayRows, displayRows, canonicalI
 
   const handlePageChange = (page: number) => {
     if (page >= 1 && page <= totalPages) {
-      setCurrentPage(page)
+      if (paging) paging.onPageChange(page)
+      else setCurrentPage(page)
     }
   }
 
@@ -430,13 +449,12 @@ function ResultContent({ result, filter, allDisplayRows, displayRows, canonicalI
         </div>
 
         {/* Pinned rows - sticky below header, duplicated from main grid */}
-        {pinnedItems.length > 0 && (
+        {pinnedRows.length > 0 && (
           <div
             className="sticky z-[9] border-b border-border shadow-[0_1px_3px_rgba(0,0,0,0.08)] mb-1"
             style={{ top: HEADER_ROW_HEIGHT }}
           >
-            {pinnedItems.map(({ row: pinnedRow, pos }) => {
-              const globalRowIndex = pos + 1
+            {pinnedRows.map(({ row: pinnedRow, number: globalRowIndex }) => {
               const { data, status, originalData } = pinnedRow
               const isSelected = selectedIndices.has(globalRowIndex) || selectedRowIndex === globalRowIndex
               const isStagedInsert = status === 'staged-insert'
@@ -642,14 +660,17 @@ function ResultContent({ result, filter, allDisplayRows, displayRows, canonicalI
 
         {/* Right: Row count + Pagination */}
         <div className="flex items-center gap-3">
+          {paging?.loading && <Spinner className="w-3 h-3 text-muted-foreground" />}
           <Pagination
-            currentPage={currentPage}
+            currentPage={shownPage}
             totalPages={totalPages}
             onPageChange={handlePageChange}
           />
           <span className="text-xs text-muted-foreground">
-            {pinnedItems.length > 0 && `${pinnedItems.length} pinned · `}
-            {isFiltered
+            {pinnedRows.length > 0 && `${pinnedRows.length} pinned · `}
+            {paging
+              ? paging.rowsText
+              : isFiltered
               ? `${normalRowCount.toLocaleString()} of ${result.rows.length.toLocaleString()} rows`
               : `${displayRows.length.toLocaleString()} rows`}
           </span>
@@ -663,7 +684,7 @@ function ResultContent({ result, filter, allDisplayRows, displayRows, canonicalI
           style={{ left: contextMenu.x, top: contextMenu.y }}
         >
           {/* Pin/Unpin option */}
-          {allDisplayRows[contextMenu.rowIndex - 1]?.pinned ? (
+          {rowAt(contextMenu.rowIndex)?.pinned ? (
             <button
               className="w-full px-3 py-1.5 text-left text-sm hover:bg-muted flex items-center"
               onClick={handleUnpinFromContextMenu}
@@ -716,6 +737,51 @@ function ResultContent({ result, filter, allDisplayRows, displayRows, canonicalI
   )
 }
 
+// The Export menu for a result the backend kept: its rows fetched a page at a time and written
+// as the grid's export writes them, with progress and Cancel in a notice.
+async function exportKeptResult({ connectionId, resultId, total, staged, columns, sql, filename, format }: {
+  connectionId: string
+  resultId: string
+  total: number
+  staged: Set<number> // rows left out, by number
+  columns: QueryResult['columns']
+  sql: string
+  filename: string
+  format: ExportFormat
+}) {
+  const controller = new AbortController()
+  const of = `${total.toLocaleString()} rows`
+  const toastId = toastManager.add({
+    type: 'loading',
+    title: `Exporting ${of}`,
+    description: filename,
+    timeout: 0,
+    actionProps: { children: 'Cancel', onClick: () => controller.abort() },
+  })
+  async function* batches() {
+    let read = 0
+    let shown = Date.now()
+    for await (const batch of resultRowBatches(connectionId, resultId, controller.signal)) {
+      yield staged.size === 0 ? batch.rows : batch.rows.filter((_, i) => !staged.has(batch.indexes[i] + 1))
+      read += batch.rows.length
+      if (Date.now() - shown > 250) {
+        shown = Date.now()
+        toastManager.update(toastId, { title: `Exporting ${read.toLocaleString()} of ${of}` })
+      }
+    }
+  }
+  try {
+    const rows = await exportRowBatches(columns, batches(), filename, format)
+    queryClient.auditExport({ connectionId, sql, rowCount: rows, format }).catch(() => {})
+    toastManager.update(toastId, { type: 'success', title: `Exported ${rows.toLocaleString()} rows`, description: filename, timeout: 5_000, actionProps: undefined })
+  } catch (err) {
+    const error = ConnectError.from(err)
+    toastManager.update(toastId, controller.signal.aborted || error.code === Code.Canceled
+      ? { type: 'info', title: 'Export cancelled', description: `${filename} was not written`, timeout: 5_000, actionProps: undefined }
+      : { type: 'error', title: "Couldn't export the result", description: error.code === Code.NotFound ? RESULT_GONE_MESSAGE : error.rawMessage, timeout: 0, actionProps: undefined })
+  }
+}
+
 export function QueryResults({
   resultTabs,
   activeResultTabId,
@@ -746,6 +812,7 @@ export function QueryResults({
   const [isEditingRow, setIsEditingRow] = useState(false)
   const [autoEditColumn, setAutoEditColumn] = useState<string | null>(null)
   const [displayRowsMap, setDisplayRowsMap] = useState<Record<string, DisplayRow[]>>({})
+  const [keptChangesMap, setKeptChangesMap] = useState<Record<string, KeptChanges>>({})
   const [pendingNewRow, setPendingNewRow] = useState<Record<string, unknown> | null>(null)
 
   // Per-tab display rows: derive current tab's rows from the map
@@ -760,6 +827,11 @@ export function QueryResults({
       const next = typeof updater === 'function' ? updater(current) : updater
       return { ...prev, [tabId]: next }
     })
+  }, [])
+  const setKeptChanges = useCallback((updater: (prev: KeptChanges) => KeptChanges) => {
+    const tabId = activeTabIdRef.current
+    if (!tabId) return
+    setKeptChangesMap(prev => ({ ...prev, [tabId]: updater(prev[tabId] ?? NO_KEPT_CHANGES) }))
   }, [])
 
   // Debounce filter input
@@ -777,7 +849,7 @@ export function QueryResults({
     setIsEditingRow(false)
     setAutoEditColumn(null)
     setPendingNewRow(null)
-    setSort(null)
+    setSortState({ resultTabId: null, sort: null })
   }, [activeResultTabId])
 
   // Exit edit mode when switching to a different row (but not for pending new rows)
@@ -795,24 +867,6 @@ export function QueryResults({
 
     prevSelectedRowRef.current = currentRow
   }, [selectedRow?.displayRow, pendingNewRow])
-
-  // Space key to toggle pin on selected or hovered row
-  useKeyboardShortcut(
-    'toggle-row-pin',
-    ' ',
-    () => {
-      const targetIndex = selectedCanonicalIndex ?? hoveredRowIndex
-      if (targetIndex === null) return
-      const row = displayRows[targetIndex - 1]
-      if (!row) return
-      if (row.pinned) {
-        handleUnpinRows([targetIndex])
-      } else {
-        handlePinRows([targetIndex])
-      }
-    },
-    { when: () => (selectedRow !== null || hoveredRowIndex !== null) && !isEditingRow }
-  )
 
   useEffect(() => {
     if (!isExecuting) {
@@ -860,7 +914,7 @@ export function QueryResults({
 
   // Initialize displayRows for new result tabs (preserves existing tabs' state)
   useEffect(() => {
-    if (!activeResult) return
+    if (!activeResult || activeResult.result.resultId) return // a kept result's rows are fetched
     setDisplayRowsMap(prev => {
       if (prev[activeResult.id]) return prev // Already initialized
       const rows: DisplayRow[] = activeResult.result.rows.map(row => ({
@@ -881,6 +935,13 @@ export function QueryResults({
       for (const k of stale) delete next[k]
       return next
     })
+    setKeptChangesMap(prev => {
+      const stale = Object.keys(prev).filter(k => !tabIds.has(k))
+      if (stale.length === 0) return prev
+      const next = { ...prev }
+      for (const k of stale) delete next[k]
+      return next
+    })
   }, [resultTabs])
 
   // Apply text filter to displayRows (filter does not apply to the pinned area)
@@ -891,20 +952,125 @@ export function QueryResults({
     return displayRows.filter((displayRow) => matches(columns.map((col) => displayRow.data[col.name])))
   }, [displayRows, debouncedFilter, activeResult])
 
-  const [sort, setSort] = useState<SortState>(null)
+  // The sort belongs to the result tab it was chosen on
+  const [sortState, setSortState] = useState<{ resultTabId: string | null; sort: SortState }>({ resultTabId: null, sort: null })
+  const sort = sortState.resultTabId === activeResultTabId ? sortState.sort : null
+  const setSort = useCallback((next: SortState) => setSortState({ resultTabId: activeTabIdRef.current, sort: next }), [])
+
+  // A result the backend kept: the page shown is fetched with the sort and filter applied to
+  // every row (page 1 in the result's own order came with the query), and the rows with staged
+  // changes or pins are held in keptChangesMap.
+  const keptId = activeResult?.result.resultId
+  const keptTotal = keptId ? activeResult.result.rowCount : 0
+  const keptChanges = (activeResultTabId && keptChangesMap[activeResultTabId]) || NO_KEPT_CHANGES
+  const keptViewKey = JSON.stringify([activeResultTabId, sort, debouncedFilter])
+  const [keptPageState, setKeptPageState] = useState({ key: '', page: 1 })
+  const keptPage = keptPageState.key === keptViewKey ? keptPageState.page : 1
+  const keptFirstPage: ResultPage | undefined = keptId && keptPage === 1 && !sort && !debouncedFilter
+    ? { resultId: keptId, offset: 0, rows: activeResult.result.rows, indexes: null, matchingRows: keptTotal }
+    : undefined
+  const keptQuery = useQuery({
+    queryKey: ['resultRows', connectionId, keptId, keptPage, sort?.column ?? '', sort?.direction ?? '', debouncedFilter],
+    queryFn: ({ signal }) => fetchResultPage({
+      connectionId,
+      resultId: keptId!,
+      offset: (keptPage - 1) * ROWS_PER_PAGE,
+      limit: ROWS_PER_PAGE,
+      sortColumn: sort?.column ?? '',
+      sortDescending: sort?.direction === 'desc',
+      filter: debouncedFilter,
+    }, activeResult!.result.columns, signal),
+    initialData: keptFirstPage,
+    enabled: !!keptId && !activeResult.result.released,
+    placeholderData: keepPreviousData,
+    staleTime: Infinity,
+    gcTime: 0, // only the page shown stays in memory
+    retry: false,
+  })
+  const keptGone = !!keptId && (!!activeResult.result.released || (!!keptQuery.error && ConnectError.from(keptQuery.error).code === Code.NotFound))
+  const keptError = keptId && !keptGone && keptQuery.error ? ConnectError.from(keptQuery.error).rawMessage : null
+  const keptPageShown = keptQuery.data?.resultId === keptId ? keptQuery.data : undefined
+  const keptMatching = keptPageShown?.matchingRows ?? keptTotal
+
+  const keptBaseRows = useMemo(() => new Map((keptPageShown?.rows ?? []).map((data, i): [number, DisplayRow] => [
+    (keptPageShown!.indexes ? keptPageShown!.indexes[i] : keptPageShown!.offset + i) + 1,
+    { data, status: 'normal' },
+  ])), [keptPageShown])
+  // The page shown, a row with a staged change or pin as it now is
+  const keptPageRows = useMemo(() => Array.from(keptBaseRows, ([number, row]) => ({ number, row: keptChanges.rows.get(number) ?? row })), [keptBaseRows, keptChanges])
+  const keptInserts = useMemo(() => keptChanges.inserts.map((row, i) => ({ number: keptTotal + i + 1, row })), [keptChanges, keptTotal])
+
+  // The rows that may be staged or pinned, with their numbers: every row the page holds, or a
+  // kept result's changed rows and inserts
+  const numberedRows = useMemo(() => keptId
+    ? [...Array.from(keptChanges.rows, ([number, row]) => ({ number, row })).sort((a, b) => a.number - b.number), ...keptInserts]
+    : displayRows.map((row, idx) => ({ number: idx + 1, row })),
+  [keptId, keptChanges, keptInserts, displayRows])
+  const pinnedRows = useMemo(() => numberedRows.filter(({ row }) => row.pinned), [numberedRows])
 
   const visualRows = useMemo(() => {
+    if (keptId) {
+      const matches = debouncedFilter ? rowFilter(debouncedFilter) : null
+      const columns = activeResult.result.columns
+      const inserts = keptInserts.filter(({ row }) => !matches || matches(columns.map((col) => row.data[col.name])))
+      return [...keptPageRows, ...inserts].map(({ row }) => row)
+    }
     if (!sort || !activeResult) return filteredDisplayRows
     const type = activeResult.result.columns.find(c => c.name === sort.column)?.type ?? ''
     const order = sortIndexes(filteredDisplayRows.map((_, i) => i), (i) => filteredDisplayRows[i].data[sort.column], type, sort.direction)
     return Array.from(order, (i) => filteredDisplayRows[i])
-  }, [filteredDisplayRows, sort, activeResult])
+  }, [keptId, keptPageRows, keptInserts, debouncedFilter, filteredDisplayRows, sort, activeResult])
+  // Where the rows shown start among all those that pass the filter, and how many there are
+  const visualOffset = keptId ? (keptPageShown?.offset ?? 0) : 0
+  const visualTotal = keptId ? keptMatching + keptInserts.length : visualRows.length
 
   const canonicalIndexMap = useMemo(() => {
     const map = new Map<DisplayRow, number>()
-    displayRows.forEach((row, idx) => map.set(row, idx + 1))
+    if (keptId) {
+      for (const { number, row } of [...keptPageRows, ...numberedRows]) map.set(row, number)
+    } else {
+      displayRows.forEach((row, idx) => map.set(row, idx + 1))
+    }
     return map
-  }, [displayRows])
+  }, [keptId, keptPageRows, numberedRows, displayRows])
+
+  // The row with this number
+  const rowAt = useCallback((number: number): DisplayRow | undefined => {
+    if (!keptId) return displayRows[number - 1]
+    if (number > keptTotal) return keptChanges.inserts[number - keptTotal - 1]
+    return keptChanges.rows.get(number) ?? keptBaseRows.get(number)
+  }, [keptId, keptTotal, keptChanges, keptBaseRows, displayRows])
+
+  // Applies `change` to the rows with these numbers; a change that returns null drops the row
+  // (a staged insert). A kept result's row that's back to normal and unpinned isn't held.
+  const changeRows = useCallback((numbers: number[], change: (row: DisplayRow) => DisplayRow | null) => {
+    const wanted = new Set(numbers)
+    const changeInList = (rows: DisplayRow[], firstNumber: number) => rows.flatMap((row, idx) => {
+      if (!wanted.has(firstNumber + idx)) return [row]
+      const next = change(row)
+      return next ? [next] : []
+    })
+    if (!keptId) {
+      setDisplayRows(prev => changeInList(prev, 1))
+      return
+    }
+    setKeptChanges(prev => {
+      const rows = new Map(prev.rows)
+      for (const number of wanted) {
+        const row = number <= keptTotal ? prev.rows.get(number) ?? keptBaseRows.get(number) : undefined
+        if (!row) continue
+        const next = change(row)
+        if (next && (next.status !== 'normal' || next.pinned)) rows.set(number, next)
+        else rows.delete(number)
+      }
+      return { rows, inserts: changeInList(prev.inserts, keptTotal + 1) }
+    })
+  }, [keptId, keptTotal, keptBaseRows, setDisplayRows, setKeptChanges])
+
+  const addInsert = useCallback((row: DisplayRow) => {
+    if (keptId) setKeptChanges(prev => ({ ...prev, inserts: [...prev.inserts, row] }))
+    else setDisplayRows(prev => [...prev, row])
+  }, [keptId, setDisplayRows, setKeptChanges])
 
   const visualIndexMap = useMemo(() => {
     const map = new Map<DisplayRow, number>()
@@ -935,11 +1101,11 @@ export function QueryResults({
     const updates: { row: Record<string, unknown>; original: Record<string, unknown>; index: number }[] = []
     const inserts: { row: Record<string, unknown> }[] = []
 
-    displayRows.forEach((displayRow, idx) => {
+    numberedRows.forEach(({ row: displayRow, number }) => {
       if (displayRow.status === 'staged-delete') {
-        deletes.push({ row: displayRow.data, index: idx + 1 })
+        deletes.push({ row: displayRow.data, index: number })
       } else if (displayRow.status === 'staged-update' && displayRow.originalData) {
-        updates.push({ row: displayRow.data, original: displayRow.originalData, index: idx + 1 })
+        updates.push({ row: displayRow.data, original: displayRow.originalData, index: number })
       } else if (displayRow.status === 'staged-insert') {
         inserts.push({ row: displayRow.data })
       }
@@ -1024,7 +1190,7 @@ export function QueryResults({
     }
 
     return changes
-  }, [displayRows, activeResult])
+  }, [numberedRows, activeResult])
 
   // Count total SQL statements
   const statementCount = useMemo(() => {
@@ -1038,60 +1204,55 @@ export function QueryResults({
   }, [stagedChanges])
 
   // Check if there are any staged changes
-  const hasStagedChanges = displayRows.some(r => isStaged(r.status))
+  const hasStagedChanges = numberedRows.some(({ row }) => isStaged(row.status))
 
   // Row selection - define first with a ref to allow callback to call clearSelection
   const selectionRef = useRef<ReturnType<typeof useRowSelection> | null>(null)
 
   const handleDeleteSelection = useCallback((indices: number[]) => {
-    const indexSet = new Set(indices.map(i => i - 1)) // Convert to 0-based
-    setDisplayRows(prev => prev.map((row, idx) =>
-      indexSet.has(idx) && row.status === 'normal' ? { ...row, status: 'staged-delete' as RowStatus } : row
-    ))
+    changeRows(indices, row => row.status === 'normal' ? { ...row, status: 'staged-delete' } : row)
     selectionRef.current?.clearSelection()
-  }, [])
+  }, [changeRows])
 
   const handleDiscardSelection = useCallback((indices: number[]) => {
-    const indexSet = new Set(indices.map(i => i - 1)) // Convert to 0-based
-    setDisplayRows(prev => prev
-      .filter((row, idx) => {
-        // Remove staged-insert rows
-        if (indexSet.has(idx) && row.status === 'staged-insert') return false
-        return true
-      })
-      .map((row, idx) => {
-        if (!indexSet.has(idx)) return row
-        // Revert staged-delete and staged-update rows
-        if (row.status === 'staged-delete') return { ...row, status: 'normal' as RowStatus }
-        if (row.status === 'staged-update') return { data: row.originalData!, status: 'normal' as RowStatus, pinned: row.pinned }
-        return row
-      })
-    )
+    changeRows(indices, discardChange)
     selectionRef.current?.clearSelection()
-  }, [])
+  }, [changeRows])
 
   const handlePinRows = useCallback((indices: number[]) => {
-    const indexSet = new Set(indices.map(i => i - 1))
-    setDisplayRows(prev => prev.map((row, idx) =>
-      indexSet.has(idx) ? { ...row, pinned: true } : row
-    ))
+    changeRows(indices, row => ({ ...row, pinned: true }))
     selectionRef.current?.clearSelection()
-  }, [])
+  }, [changeRows])
 
   const handleUnpinRows = useCallback((indices: number[]) => {
-    const indexSet = new Set(indices.map(i => i - 1))
-    setDisplayRows(prev => prev.map((row, idx) =>
-      indexSet.has(idx) ? { ...row, pinned: false } : row
-    ))
+    changeRows(indices, row => ({ ...row, pinned: false }))
     selectionRef.current?.clearSelection()
-  }, [])
+  }, [changeRows])
+
+  // Space key to toggle pin on selected or hovered row
+  useKeyboardShortcut(
+    'toggle-row-pin',
+    ' ',
+    () => {
+      const targetIndex = selectedCanonicalIndex ?? hoveredRowIndex
+      if (targetIndex === null) return
+      const row = rowAt(targetIndex)
+      if (!row) return
+      if (row.pinned) {
+        handleUnpinRows([targetIndex])
+      } else {
+        handlePinRows([targetIndex])
+      }
+    },
+    { when: () => (selectedRow !== null || hoveredRowIndex !== null) && !isEditingRow }
+  )
 
   const handleSaveEdit = useCallback((updatedRow: Record<string, unknown>) => {
     if (!selectedRow) return
 
     // Handle pending new row (add or duplicate)
     if (pendingNewRow) {
-      setDisplayRows(prev => [...prev, { data: updatedRow, status: 'staged-insert' }])
+      addInsert({ data: updatedRow, status: 'staged-insert' })
       setPendingNewRow(null)
       setSelectedRow(null)
       setDrawerOpen(false)
@@ -1102,17 +1263,15 @@ export function QueryResults({
     if (!selectedRow.displayRow) return
     const canonIdx = canonicalIndexMap.get(selectedRow.displayRow)
     if (canonIdx === undefined) return
-    const row = displayRows[canonIdx - 1]
-    if (!row) return
+    if (!rowAt(canonIdx)) return
 
-    const originalData = row.originalData || row.data
-    setDisplayRows(prev => updateRow(prev, canonIdx - 1, { data: updatedRow, status: 'staged-update', originalData }))
+    changeRows([canonIdx], row => ({ ...row, data: updatedRow, status: 'staged-update', originalData: row.originalData || row.data }))
     setIsEditingRow(false)
-  }, [selectedRow, displayRows, pendingNewRow, canonicalIndexMap])
+  }, [selectedRow, pendingNewRow, canonicalIndexMap, rowAt, changeRows, addInsert])
 
   const handleDuplicateSelection = useCallback((indices: number[]) => {
     if (!activeResult || indices.length !== 1) return
-    const source = displayRows[indices[0] - 1]
+    const source = rowAt(indices[0])
     if (!source) return
 
     // Copy values, leave PK empty for user to fill (use DEFAULT if available)
@@ -1133,7 +1292,7 @@ export function QueryResults({
     setIsEditingRow(true)
     setAutoEditColumn(firstFocusableCol?.name ?? null)
     selectionRef.current?.clearSelection()
-  }, [activeResult, displayRows])
+  }, [activeResult, rowAt])
 
   const handleAddRow = useCallback(() => {
     if (!activeResult) return
@@ -1158,20 +1317,26 @@ export function QueryResults({
   }, [activeResult])
 
   const selection = useRowSelection({
-    totalRows: displayRows.length,
+    totalRows: keptId ? keptTotal + keptChanges.inserts.length : displayRows.length,
     onDelete: hasWrite ? handleDeleteSelection : undefined,
   })
 
   // Keep ref updated
   selectionRef.current = selection
 
+  // A kept result's other pages aren't held: a new page, sort or filter starts a new selection
+  const { clearSelection } = selection
+  useEffect(() => {
+    if (keptId) clearSelection()
+  }, [keptId, keptViewKey, keptPage, clearSelection])
+
   // Row navigation: j/ArrowDown = next, k/ArrowUp = previous
   const selectRowByCanonicalIndex = useCallback((index: number) => {
-    const row = displayRows[index - 1]
+    const row = rowAt(index)
     if (!row) return
     setSelectedRow({ displayRow: row, data: row.data })
     selection.handleRowClick(index, { shiftKey: false, metaKey: false, ctrlKey: false })
-  }, [displayRows, selection])
+  }, [rowAt, selection])
 
   useKeyboardShortcut(
     'row-nav-prev',
@@ -1229,15 +1394,8 @@ export function QueryResults({
 
   // Discard all staged changes
   const handleDiscardAll = useCallback(() => {
-    setDisplayRows(prev => prev
-      .filter(r => r.status !== 'staged-insert')
-      .map(r => {
-        if (r.status === 'staged-delete') return { data: r.data, status: 'normal' as RowStatus, pinned: r.pinned }
-        if (r.status === 'staged-update') return { data: r.originalData!, status: 'normal' as RowStatus, pinned: r.pinned }
-        return r
-      })
-    )
-  }, [])
+    changeRows(numberedRows.map(({ number }) => number), discardChange)
+  }, [changeRows, numberedRows])
 
   const handleSaveJsonModal = useCallback((newValue: string) => {
     if (!jsonModal) return
@@ -1263,38 +1421,34 @@ export function QueryResults({
       return
     }
 
-    const idx = jsonModal.rowIndex - 1
-    const row = displayRows[idx]
+    const row = rowAt(jsonModal.rowIndex)
     if (!row) return
 
     const updatedData = { ...row.data, [jsonModal.columnName]: valueToStore }
 
-    if (row.status === 'staged-insert') {
-      setDisplayRows(prev => updateRow(prev, idx, { data: updatedData }))
-    } else {
-      const originalData = row.originalData || row.data
-      setDisplayRows(prev => updateRow(prev, idx, { data: updatedData, status: 'staged-update', originalData }))
-    }
+    changeRows([jsonModal.rowIndex], r => r.status === 'staged-insert'
+      ? { ...r, data: updatedData }
+      : { ...r, data: updatedData, status: 'staged-update', originalData: r.originalData || r.data })
 
     // Update selectedRow data if it's the same row
     if (selectedRow && selectedRow.displayRow === row) {
       setSelectedRow({ ...selectedRow, data: updatedData })
     }
-  }, [jsonModal, displayRows, selectedRow, pendingNewRow])
+  }, [jsonModal, rowAt, changeRows, selectedRow, pendingNewRow])
 
   const handleRowClick = useCallback((rowIndex: number, row: Record<string, unknown>, column?: string) => {
     // Don't open detail panel for EXPLAIN results
     if (isExplainResult) return
-    const dr = displayRows[rowIndex - 1]
+    const dr = rowAt(rowIndex)
     if (!dr) return
     setSelectedRow({ displayRow: dr, data: row, column })
     setDrawerOpen(true)
-  }, [isExplainResult, displayRows])
+  }, [isExplainResult, rowAt])
 
   const handleRowDoubleClick = useCallback((rowIndex: number, row: Record<string, unknown>, column: string) => {
     // Don't do anything for EXPLAIN results
     if (isExplainResult) return
-    const dr = displayRows[rowIndex - 1]
+    const dr = rowAt(rowIndex)
     if (!dr) return
     // Check if row is already staged or user lacks write permission - if so, don't auto-enter edit mode
     if (!hasWrite || dr.status !== 'normal') {
@@ -1308,7 +1462,7 @@ export function QueryResults({
     setDrawerOpen(true)
     setIsEditingRow(true)
     setAutoEditColumn(column)
-  }, [displayRows, hasWrite, isExplainResult])
+  }, [rowAt, hasWrite, isExplainResult])
 
   const handleClosePanel = useCallback(() => {
     // If closing a pending new row, discard it
@@ -1364,8 +1518,8 @@ export function QueryResults({
     // Separator row
     lines.push(`| ${columnNames.map(() => '---').join(' | ')} |`)
 
-    // Data rows (only normal rows, not staged)
-    for (const displayRow of displayRows) {
+    // Data rows (only normal rows, not staged; of a kept result, the page shown)
+    for (const displayRow of keptId ? visualRows : displayRows) {
       if (displayRow.status !== 'normal') continue
       const cells = columnNames.map((colName) => {
         const value = displayRow.data[colName]
@@ -1376,7 +1530,7 @@ export function QueryResults({
     }
 
     await navigator.clipboard.writeText(lines.join('\n'))
-  }, [activeResult, displayRows])
+  }, [activeResult, keptId, visualRows, displayRows])
 
   const handleExport = useCallback((format: ExportFormat) => {
     if (!activeResult) return
@@ -1387,6 +1541,13 @@ export function QueryResults({
     if (!exportFormat) return
     const filename = `export-${timestamp}.${exportFormat.extension}`
 
+    if (keptId) {
+      // Rows with staged changes are left out, as for a result the page holds
+      const staged = new Set(numberedRows.filter(({ row }) => row.status !== 'normal').map(({ number }) => number))
+      void exportKeptResult({ connectionId, resultId: keptId, total: keptTotal, staged, columns: activeResult.result.columns, sql: activeResult.sql || '', filename, format })
+      return
+    }
+
     const rows = displayRows.filter(r => r.status === 'normal').map(r => r.data)
     exportRows(activeResult.result.columns, rows, filename, format)
 
@@ -1396,7 +1557,7 @@ export function QueryResults({
       rowCount: rows.length,
       format,
     }).catch(() => {})
-  }, [activeResult, displayRows, connectionId])
+  }, [activeResult, keptId, keptTotal, numberedRows, displayRows, connectionId])
 
   const executingContent = isExecuting && (
     <>
@@ -1488,7 +1649,7 @@ export function QueryResults({
               variant="ghost"
               size="xs"
               onClick={handleAddRow}
-              disabled={!activeResult || !!activeResult.result.error}
+              disabled={!activeResult || !!activeResult.result.error || keptGone}
               title="Add row"
             >
               <Plus className="w-4 h-4" />
@@ -1540,11 +1701,27 @@ export function QueryResults({
         </div>
       </div>
       <div className="flex-1 min-h-0 relative">
-        {activeResult && (
+        {activeResult && (keptGone || keptError) && (
+          <div className={`h-full flex items-center justify-center p-4 text-sm ${keptGone ? 'text-muted-foreground' : 'text-destructive'}`}>
+            {keptGone ? RESULT_GONE_MESSAGE : keptError}
+          </div>
+        )}
+        {activeResult && !keptGone && !keptError && (
           <ResultContent
             result={activeResult.result}
             filter={debouncedFilter}
-            allDisplayRows={displayRows}
+            pinnedRows={pinnedRows}
+            rowAt={rowAt}
+            paging={keptId ? {
+              page: keptPage,
+              totalPages: Math.max(1, Math.ceil(keptMatching / ROWS_PER_PAGE)),
+              onPageChange: (page) => setKeptPageState({ key: keptViewKey, page }),
+              firstRow: visualOffset,
+              rowsText: debouncedFilter
+                ? `${keptMatching.toLocaleString()} of ${keptTotal.toLocaleString()} rows`
+                : `${(keptTotal + keptInserts.length).toLocaleString()} rows`,
+              loading: keptQuery.isFetching,
+            } : undefined}
             displayRows={visualRows}
             canonicalIndexMap={canonicalIndexMap}
             selectedRowIndex={selectedCanonicalIndex}
@@ -1606,8 +1783,8 @@ export function QueryResults({
               hasPrevious={false}
               hasNext={false}
               scrollToColumn={selectedRow.column}
-              currentIndex={visualRows.length + 1}
-              totalCount={visualRows.length + 1}
+              currentIndex={visualTotal + 1}
+              totalCount={visualTotal + 1}
               onExpandJson={(value, columnName) => {
                 const ci = selectedCanonicalIndex
                 if (ci !== null) handleExpandJson(value, columnName, ci)
@@ -1660,8 +1837,8 @@ export function QueryResults({
             hasPrevious={visIdx !== null && visIdx > 1}
             hasNext={visIdx !== null && visIdx < visualRows.length}
             scrollToColumn={selectedRow.column}
-            currentIndex={visIdx ?? 0}
-            totalCount={visualRows.length}
+            currentIndex={visIdx !== null ? visualOffset + visIdx : 0}
+            totalCount={visualTotal}
             onExpandJson={(value, columnName) => handleExpandJson(value, columnName, canonIdx)}
             onEdit={hasWrite && !isStagedInsert ? () => setIsEditingRow(true) : undefined}
             isEditing={isEditingRow}
@@ -1676,15 +1853,10 @@ export function QueryResults({
             stagedType={stagedType}
             stagedOverrides={stagedOverrides}
             onDiscardStaged={() => {
-              const idx0 = canonIdx - 1
+              changeRows([canonIdx], discardChange)
               if (status === 'staged-insert') {
-                setDisplayRows(prev => prev.filter((_, i) => i !== idx0))
                 setSelectedRow(null)
                 setDrawerOpen(false)
-              } else if (status === 'staged-delete') {
-                setDisplayRows(prev => updateRow(prev, idx0, { status: 'normal' }))
-              } else if (status === 'staged-update') {
-                setDisplayRows(prev => updateRow(prev, idx0, { data: originalData!, status: 'normal' }))
               }
             }}
             isNewRow={false}

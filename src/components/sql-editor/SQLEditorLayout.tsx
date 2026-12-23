@@ -225,6 +225,7 @@ export function SQLEditorLayout({
         rowCount: result.error ? 0 : result.rowCount,
         executionTime: result.executionTime,
         error: result.error || undefined,
+        resultId: result.error ? undefined : result.resultId,
       }], { isExecuting: false, sql: query, searchPath })
     } catch (err) {
       editorTabs.setTabResults(tabId, [{
@@ -267,6 +268,7 @@ export function SQLEditorLayout({
         rowCount: result.error ? 0 : result.rowCount,
         executionTime: result.executionTime,
         error: result.error || undefined,
+        resultId: result.error ? undefined : result.resultId,
       }], { isExecuting: false, sql, searchPath })
     } catch (err) {
       editorTabs.setTabResults(tabId, [{

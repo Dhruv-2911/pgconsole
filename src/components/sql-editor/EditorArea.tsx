@@ -194,6 +194,7 @@ export function EditorArea({ editorTabs, connectionId, selectedSchema, rightPane
               rows: result.rows,
               rowCount: result.rowCount,
               executionTime: result.executionTime,
+              resultId: result.resultId,
             })
 
             // Check if this was a DDL statement that succeeded

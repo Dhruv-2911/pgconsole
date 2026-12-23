@@ -2,7 +2,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createWriter, type ExportFormat } from '../src/lib/export/formats'
 import { categoryForOid, categoryForTypeName, type ExportColumn } from '../src/lib/export/types'
-import { serializeExport } from '../src/lib/export-csv'
+import { serializeExport, serializeExportBatches, serializeExportBytes, type ExportFormat as GridExportFormat } from '../src/lib/export-csv'
 
 // Runs a writer over rows and returns the whole output as text.
 function write(format: ExportFormat, columns: ExportColumn[], rows: unknown[][], target?: { schema: string; table: string }): string {
@@ -173,5 +173,21 @@ describe("the grid's export", () => {
   it('is unchanged for empty, null and quoted values', () => {
     expect(serializeExport([{ name: 'a' }], [{ a: '' }, { a: null }], 'csv')).toBe('a\r\n\r\n')
     expect(serializeExport([{ name: 'a' }], [{ a: ' x ' }, { a: 'a,b' }, { a: 'q"q' }], 'csv')).toBe('a\r\n" x "\r\n"a,b"\r\n"q""q"')
+  })
+
+  it('writes rows that come in batches (a result the backend kept) as it writes them all at once', async () => {
+    const gridColumns = [{ name: 'id', type: 'int4' }, { name: 'note', type: 'text' }, { name: 'ok', type: 'bool' }]
+    const values = [['1', 'a,b', 'true'], ['2', '', 'false'], ['3', '=x', ''], ['4', 'line\nbreak', 'true']]
+    const objects = values.map(([id, note, ok]) => ({ id, note, ok }))
+    async function* batches() {
+      yield values.slice(0, 3)
+      yield []
+      yield values.slice(3)
+    }
+    for (const format of ['csv', 'tsv', 'json', 'markdown', 'xlsx'] as GridExportFormat[]) {
+      const { parts, rows } = await serializeExportBatches(gridColumns, batches(), format)
+      expect(rows).toBe(4)
+      expect(Buffer.concat(parts).equals(Buffer.from(serializeExportBytes(gridColumns, objects, format))), format).toBe(true)
+    }
   })
 })

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { queryClient, connectionClient, aiClient } from '../lib/connect-client';
-import { AUDIT_LOG_FETCH_LIMIT, LIVE_QUERY_REFETCH_INTERVAL_MS } from '../lib/constants';
+import { AUDIT_LOG_FETCH_LIMIT, LIVE_QUERY_REFETCH_INTERVAL_MS, RESULT_PAGE_ROWS } from '../lib/constants';
 import type { ColumnMetadata } from '../components/sql-editor/hooks/useEditorTabs';
 import type { Connection } from '../gen/connection_pb';
 import type { ExecuteSQLResponse } from '../gen/query_pb';
@@ -250,7 +250,57 @@ export async function collectExecuteSQL(responses: AsyncIterable<ExecuteSQLRespo
     executionTime: last.executionTimeMs,
     error: last.error,
     backendPid: last.backendPid,
+    // Set when the backend kept the result (more than RESULT_PAGE_ROWS rows): `rows` is its
+    // first page and `rowCount` its total; fetchResultPage returns the other pages.
+    resultId: last.resultId || undefined,
   };
+}
+
+// A page of a result the backend kept: its rows after the grid's sort and filter, keyed by
+// column name as collectExecuteSQL's are, and the position of each in the result.
+export interface ResultPage {
+  resultId: string;
+  offset: number;
+  rows: Record<string, unknown>[];
+  indexes: number[] | null; // null: the rows from `offset` in the result's own order
+  matchingRows: number;
+}
+
+export async function fetchResultPage(
+  request: { connectionId: string; resultId: string; offset: number; limit: number; sortColumn: string; sortDescending: boolean; filter: string },
+  columns: { name: string }[],
+  signal?: AbortSignal,
+): Promise<ResultPage> {
+  const indexes: number[] = [];
+  const page: ResultPage = { resultId: request.resultId, offset: request.offset, rows: [], indexes, matchingRows: 0 };
+  for await (const response of queryClient.fetchResultRows(request, { signal })) {
+    for (const row of response.rows) {
+      const obj: Record<string, unknown> = {};
+      for (let i = 0; i < columns.length; i++) obj[columns[i].name] = row.values[i];
+      page.rows.push(obj);
+    }
+    indexes.push(...response.rowIndexes);
+    page.matchingRows = response.matchingRows;
+  }
+  return page;
+}
+
+// Every row of a kept result in its own order ('' for NULL, as ExecuteSQL sends them), a page
+// at a time, with each row's position in the result.
+export async function* resultRowBatches(connectionId: string, resultId: string, signal?: AbortSignal) {
+  for (let offset = 0; ; offset += RESULT_PAGE_ROWS) {
+    let received = 0;
+    for await (const response of queryClient.fetchResultRows({ connectionId, resultId, offset, limit: RESULT_PAGE_ROWS }, { signal })) {
+      received += response.rows.length;
+      yield { rows: response.rows.map((row) => row.values), indexes: response.rowIndexes };
+    }
+    if (received < RESULT_PAGE_ROWS) return;
+  }
+}
+
+// Lets the backend drop a result it kept. Best effort: it lets results go after an hour anyway.
+export function releaseResult(connectionId: string, resultId: string) {
+  queryClient.releaseResult({ connectionId, resultId }).catch(() => {});
 }
 
 // Execute SQL (streaming; see collectExecuteSQL)

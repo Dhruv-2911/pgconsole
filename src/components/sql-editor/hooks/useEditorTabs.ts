@@ -3,6 +3,7 @@ import type { ObjectType } from '../ObjectTree' // Used for SchemaTab.objectType
 import { createId } from '@/lib/create-id'
 import type { SqlFile } from '@/lib/desktop'
 import { toastManager } from '../../ui/toast'
+import { releaseResult } from '@/hooks/useQuery'
 
 // The file a query tab is tied to (desktop app), and the hash of its text as last opened or
 // saved (see sql-file-tabs.ts).
@@ -46,6 +47,11 @@ export interface QueryResult {
   rowCount: number
   executionTime: number
   error?: string
+  // Set when the backend kept the result (more than RESULT_PAGE_ROWS rows, SPEC-result-paging.md):
+  // `rows` is its first page and `rowCount` its total; the grid fetches the other pages.
+  resultId?: string
+  // The backend was told to let the result go (its query ran again), and `rows` emptied.
+  released?: boolean
 }
 
 export interface ResultTab {
@@ -136,6 +142,30 @@ function loadLayoutFromStorage(): PersistedLayout {
   } catch {
     return { byConnection: {} }
   }
+}
+
+// The same query ran again in an editor tab: its earlier kept results can go. Their tabs stay,
+// with "This result is no longer kept" (the backend is told by the effect in useEditorTabs).
+export function releaseRerunResults(resultTabs: ResultTab[], sql: string | undefined): ResultTab[] {
+  if (sql === undefined) return resultTabs
+  return resultTabs.map((rt) =>
+    rt.sql === sql && rt.result.resultId && !rt.result.released
+      ? { ...rt, result: { ...rt.result, rows: [], released: true } }
+      : rt
+  )
+}
+
+// The results the backend keeps for these tabs, by id, with their connection's id.
+export function keptResults(tabsByConnection: Record<string, Pick<ConnectionTabsState, 'tabs'>>): Map<string, string> {
+  const kept = new Map<string, string>()
+  for (const [connectionId, state] of Object.entries(tabsByConnection)) {
+    for (const t of state.tabs) {
+      for (const rt of t.resultTabs) {
+        if (rt.result.resultId && !rt.result.released) kept.set(rt.result.resultId, connectionId)
+      }
+    }
+  }
+  return kept
 }
 
 // Exported for tests.
@@ -240,6 +270,20 @@ export function useEditorTabs(connectionId: string) {
     }
     storageFull.current = !saved
   }, [tabsByConnection])
+
+  // The backend lets go of a result it kept once no result tab shows it: its editor tab was
+  // closed, or its query ran again. And of all of them when the editor goes.
+  const keptRef = useRef(new Map<string, string>())
+  useEffect(() => {
+    const kept = keptResults(tabsByConnection)
+    for (const [resultId, connId] of keptRef.current) {
+      if (!kept.has(resultId)) releaseResult(connId, resultId)
+    }
+    keptRef.current = kept
+  }, [tabsByConnection])
+  useEffect(() => () => {
+    for (const [resultId, connId] of keptRef.current) releaseResult(connId, resultId)
+  }, [])
 
   // Get global active tab from any existing connection, or default to 'context'
   const getGlobalActiveTab = (): PanelTab => {
@@ -477,7 +521,7 @@ export function useEditorTabs(connectionId: string) {
         t.tab.id === id
           ? {
               ...t,
-              resultTabs: [...newResultTabs, ...t.resultTabs],
+              resultTabs: [...newResultTabs, ...releaseRerunResults(t.resultTabs, options?.sql)],
               activeResultTabId: newResultTabs[0]?.id ?? t.activeResultTabId,
               ...(options?.isExecuting !== undefined && { isExecuting: options.isExecuting }),
             }

@@ -57,6 +57,22 @@ describe('collectExecuteSQL', () => {
     expect(onPid).toHaveBeenCalledTimes(1)
   })
 
+  it('returns the id of a result the backend kept, with its first page and total', async () => {
+    const result = await collectExecuteSQL(stream(
+      { backendPid: 7 },
+      { columns, rows: [{ values: ['1', 'a'] }], backendPid: 7 },
+      { rows: [{ values: ['2', 'b'] }], rowCount: 20000, executionTimeMs: 9, backendPid: 7, resultId: 'r1' },
+    ))
+    expect(result.rows).toEqual([{ id: '1', label: 'a' }, { id: '2', label: 'b' }])
+    expect(result.rowCount).toBe(20000)
+    expect(result.resultId).toBe('r1')
+  })
+
+  it('has no result id for a result sent whole', async () => {
+    const result = await collectExecuteSQL(stream({ backendPid: 7 }, { columns, rows: [{ values: ['1', 'a'] }], rowCount: 1, backendPid: 7 }))
+    expect(result.resultId).toBeUndefined()
+  })
+
   it('fails when the stream is empty', async () => {
     await expect(collectExecuteSQL(stream())).rejects.toThrow('No response received from server')
   })
