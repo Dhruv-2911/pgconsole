@@ -22,6 +22,10 @@ import { ExcelRowLimitError } from "../../src/lib/export/xlsx";
 // Track active queries by queryId -> { pid, connectionDetails, email }
 const activeQueries = new Map<string, { pid: number; details: ConnectionDetails; email: string }>();
 
+// ExecuteSQL sends a result's rows in batches of at most this many rows, or about this much text.
+const RESULT_BATCH_ROWS = 1000;
+const RESULT_BATCH_BYTES = 1024 * 1024;
+
 // Map an in-memory audit event to the wire AuditLogEntry. Fields absent on a given
 // event kind map to undefined (numbers, so presence is preserved) or '' (strings).
 function toAuditLogEntry(event: AuditEvent) {
@@ -254,30 +258,44 @@ export const queryServiceHandlers: ServiceImpl<typeof QueryService> = {
       // Get column names for row value mapping
       const columns = columnMeta.map(cm => cm.name);
 
-      // Convert rows to string values
-      const rowsData = result.map((row: Record<string, unknown>) => ({
-        values: columns.map((col) => {
+      auditSQL(user.email, req.connectionId, details.database, req.sql, true, executionTimeMs, result.length)
+
+      // Send the rows in batches (the columns go with the first): one message for a whole result
+      // makes both ends build a single string or buffer the size of the result, and the browser's
+      // Connect client copies everything it has buffered for each network chunk it receives.
+      let columnsToSend = columnMeta.map(cm => ({
+        name: cm.name,
+        type: cm.type,
+        tableName: cm.tableName,
+        schemaName: cm.schemaName,
+        isPrimaryKey: cm.isPrimaryKey,
+        isNullable: cm.isNullable,
+        hasDefault: cm.hasDefault,
+      }));
+      let batch: { values: string[] }[] = [];
+      let batchBytes = 0;
+      for (const row of result as Record<string, unknown>[]) {
+        const values = columns.map((col) => {
           const val = row[col];
           if (val === null || val === undefined) return "";
           if (val instanceof Date) return val.toISOString();
           if (typeof val === "object") return JSON.stringify(val);
           return String(val);
-        }),
-      }));
+        });
+        batch.push({ values });
+        for (const value of values) batchBytes += value.length;
+        if (batch.length >= RESULT_BATCH_ROWS || batchBytes >= RESULT_BATCH_BYTES) {
+          yield { columns: columnsToSend, rows: batch, backendPid };
+          columnsToSend = [];
+          batch = [];
+          batchBytes = 0;
+        }
+      }
 
-      // Yield the final results
-      auditSQL(user.email, req.connectionId, details.database, req.sql, true, executionTimeMs, result.length)
+      // The last batch, with the totals
       yield {
-        columns: columnMeta.map(cm => ({
-          name: cm.name,
-          type: cm.type,
-          tableName: cm.tableName,
-          schemaName: cm.schemaName,
-          isPrimaryKey: cm.isPrimaryKey,
-          isNullable: cm.isNullable,
-          hasDefault: cm.hasDefault,
-        })),
-        rows: rowsData,
+        columns: columnsToSend,
+        rows: batch,
         rowCount: result.count ?? result.length,
         executionTimeMs,
         error: "",

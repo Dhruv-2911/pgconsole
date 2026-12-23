@@ -3,6 +3,7 @@ import { queryClient, connectionClient, aiClient } from '../lib/connect-client';
 import { AUDIT_LOG_FETCH_LIMIT, LIVE_QUERY_REFETCH_INTERVAL_MS } from '../lib/constants';
 import type { ColumnMetadata } from '../components/sql-editor/hooks/useEditorTabs';
 import type { Connection } from '../gen/connection_pb';
+import type { ExecuteSQLResponse } from '../gen/query_pb';
 
 // Query keys
 export const queryKeys = {
@@ -210,10 +211,52 @@ export function useFunctionDependencies(connectionId: string, schema: string, na
   });
 }
 
-// Execute SQL (streaming - first message has PID, last has results)
+// Reads an ExecuteSQL stream: the first message has the PID, then the rows come in batches (the
+// columns with the first batch), and the last message has the row count, time and any error.
+export async function collectExecuteSQL(responses: AsyncIterable<ExecuteSQLResponse>, onPid?: (pid: number) => void) {
+  let columns: ColumnMetadata[] = [];
+  const rows: Record<string, unknown>[] = [];
+  let last: ExecuteSQLResponse | null = null;
+
+  for await (const response of responses) {
+    if (!last && response.backendPid) onPid?.(response.backendPid);
+    if (response.columns.length > 0) {
+      columns = response.columns.map(col => ({
+        name: col.name,
+        type: col.type,
+        tableName: col.tableName,
+        schemaName: col.schemaName,
+        isPrimaryKey: col.isPrimaryKey,
+        isNullable: col.isNullable,
+        hasDefault: col.hasDefault,
+      }));
+    }
+    for (const row of response.rows) {
+      const obj: Record<string, unknown> = {};
+      for (let i = 0; i < columns.length; i++) obj[columns[i].name] = row.values[i];
+      rows.push(obj);
+    }
+    last = response;
+  }
+
+  if (!last) {
+    throw new Error('No response received from server');
+  }
+
+  return {
+    columns,
+    rows,
+    rowCount: last.rowCount,
+    executionTime: last.executionTimeMs,
+    error: last.error,
+    backendPid: last.backendPid,
+  };
+}
+
+// Execute SQL (streaming; see collectExecuteSQL)
 export function useExecuteSQL() {
   return useMutation({
-    mutationFn: async ({
+    mutationFn: ({
       connectionId,
       sql,
       queryId,
@@ -225,56 +268,7 @@ export function useExecuteSQL() {
       queryId?: string
       searchPath?: string  // PostgreSQL search_path (e.g., "myschema, public")
       onPid?: (pid: number) => void
-    }) => {
-      let lastResponse: {
-        columns: ColumnMetadata[]
-        rows: Record<string, unknown>[]
-        rowCount: number
-        executionTime: number
-        error: string
-        backendPid: number
-      } | null = null;
-
-      // Iterate over the stream
-      for await (const response of queryClient.executeSQL({ connectionId, sql, queryId, searchPath })) {
-        // First message contains just the PID
-        if (response.backendPid && onPid && response.columns.length === 0 && !response.error) {
-          onPid(response.backendPid);
-        }
-
-        // Map the response
-        const mappedRows = response.rows.map(row => {
-          const obj: Record<string, unknown> = {};
-          response.columns.forEach((col, i) => {
-            obj[col.name] = row.values[i];
-          });
-          return obj;
-        });
-
-        lastResponse = {
-          columns: response.columns.map(col => ({
-            name: col.name,
-            type: col.type,
-            tableName: col.tableName,
-            schemaName: col.schemaName,
-            isPrimaryKey: col.isPrimaryKey,
-            isNullable: col.isNullable,
-            hasDefault: col.hasDefault,
-          })),
-          rows: mappedRows,
-          rowCount: response.rowCount,
-          executionTime: response.executionTimeMs,
-          error: response.error,
-          backendPid: response.backendPid,
-        };
-      }
-
-      if (!lastResponse) {
-        throw new Error('No response received from server');
-      }
-
-      return lastResponse;
-    },
+    }) => collectExecuteSQL(queryClient.executeSQL({ connectionId, sql, queryId, searchPath }), onPid),
   });
 }
 
