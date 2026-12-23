@@ -148,13 +148,15 @@ describe.each(SETUPS)('the catalog on $name', (setup) => {
 
   it('reads the sequences the tables own or name, with their values', () => {
     const sequences = Object.fromEntries(catalog.sequences.map((s) => [s.name, s]))
-    expect(Object.keys(sequences)).toEqual(['customers_id_seq', 'shared_seq', 'shipments_id_seq'])
+    expect(Object.keys(sequences)).toEqual(['bookings_id_seq', 'customers_id_seq', 'events_id_seq', 'orders_id_seq', 'shared_seq', 'shipments_id_seq'])
+    expect(sequences.orders_id_seq).toMatchObject({ identity: true, ownedBy: { table: 'orders', column: 'id' }, lastValue: '1802', isCalled: true, start: '1000' })
+    expect(sequences.customers_id_seq.identity).toBeUndefined()
     expect(sequences.customers_id_seq).toMatchObject({ schema: 'app', ownedBy: { table: 'customers', column: 'id' }, lastValue: '300', isCalled: true, type: 'integer' })
     expect(sequences.shared_seq).toMatchObject({ type: 'bigint', start: '100', increment: '5', lastValue: '2760', isCalled: true, cycle: false })
     expect(sequences.shared_seq.ownedBy).toBeUndefined()
     expect(sequences.shipments_id_seq).toMatchObject({ ownedBy: { table: 'shipments', column: 'id' }, lastValue: '133' })
-    expect(table('orders').sequences).toEqual(['app.shared_seq'])
-    expect(table('shipments').sequences.sort()).toEqual(['app.shared_seq', 'app.shipments_id_seq'])
+    expect(table('orders').sequences).toEqual(['app.orders_id_seq', 'app.shared_seq'])
+    expect(table('shipments').sequences).toEqual(['app.shared_seq', 'app.shipments_id_seq'])
     expect(catalog.requiredSequences).toEqual([])
   })
 
@@ -166,7 +168,7 @@ describe.each(SETUPS)('the catalog on $name', (setup) => {
       { kind: 'domain', schema: 'app', name: 'positive_int', baseType: 'integer', default: '1', notNull: true,
         checks: [{ name: 'positive_int_check', definition: 'CHECK (VALUE > 0)', validated: true }] },
     ])
-    expect(catalog.requiredTypes).toEqual(clusters ? [{ schema: 'public', name: 'citext', extension: 'citext', usedBy: 'app.tags.label' }] : [])
+    expect(catalog.requiredTypes).toEqual(clusters ? [{ schema: 'public', name: 'citext', extension: 'citext', usedBy: [{ schema: 'app', table: 'tags', column: 'label' }] }] : [])
   })
 
   it('counts what isn’t copied', () => {

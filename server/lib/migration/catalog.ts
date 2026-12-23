@@ -142,7 +142,7 @@ export interface SourceTable extends QualifiedName {
   keys: SourceKey[]
   foreignKeys: SourceForeignKey[]
   indexes: SourceIndex[]
-  sequences: string[] // the keys of the sequences its columns own or name in a default (not identity)
+  sequences: string[] // the keys of the sequences its columns own (identity too) or name in a default
 }
 
 export interface SourceSequence extends QualifiedName, SequenceOptions {
@@ -150,6 +150,7 @@ export interface SourceSequence extends QualifiedName, SequenceOptions {
   lastValue: string
   isCalled: boolean
   ownedBy?: { table: string; column: string } // a column of a table in the same schema
+  identity?: true // an identity column's, which CREATE TABLE makes
 }
 
 export interface SourceEnum extends QualifiedName {
@@ -169,10 +170,18 @@ export interface SourceDomain extends QualifiedName {
 
 export type SourceType = SourceEnum | SourceDomain
 
+export interface ColumnName {
+  schema: string
+  table: string
+  column: string
+}
+
+export const columnLabel = (use: ColumnName) => `${use.schema}.${use.table}.${use.column}`
+
 // A type or sequence outside what the run creates, which must exist in the target.
 export interface Requirement extends QualifiedName {
   extension?: string
-  usedBy: string // schema.table.column
+  usedBy: ColumnName[]
 }
 
 export interface NotCopied {
@@ -192,7 +201,7 @@ export interface SourceCatalog {
   serverVersion: number
   schemas: string[] // the copied schemas
   tables: SourceTable[] // in the order asked for
-  sequences: SourceSequence[] // those the tables own or name, apart from identity sequences
+  sequences: SourceSequence[] // those the tables own (identity too) or name in a default
   types: SourceType[] // enums and domains of the copied schemas that the columns use
   requiredTypes: Requirement[] // types of other schemas, other kinds, or extensions
   requiredSequences: Requirement[] // sequences of other schemas named in defaults
@@ -320,16 +329,16 @@ export async function readSourceCatalog(tx: Queryable, request: { schemas: strin
   }
   const createdTypes = new Set<number>() // enums and domains of copied schemas, made by the run
   const requiredTypes = new Map<string, Requirement>()
-  const visit = (oid: number, usedBy: string) => {
+  const visit = (oid: number, usedBy: ColumnName) => {
     const { type } = named(oid)
     if (type.schema === 'pg_catalog') return
     if (copied.has(type.schema) && !type.extension && (type.kind === 'e' || type.kind === 'd')) {
       createdTypes.add(type.oid)
     } else {
       const key = qualifiedKey(type)
-      if (!requiredTypes.has(key)) {
-        requiredTypes.set(key, { schema: type.schema, name: type.name, usedBy, ...(type.extension && { extension: type.extension }) })
-      }
+      const requirement = requiredTypes.get(key) ?? { schema: type.schema, name: type.name, usedBy: [], ...(type.extension && { extension: type.extension }) }
+      if (!requirement.usedBy.some((use) => columnLabel(use) === columnLabel(usedBy))) requirement.usedBy.push(usedBy)
+      requiredTypes.set(key, requirement)
       return
     }
     if (type.base) visit(type.base, usedBy)
@@ -373,7 +382,7 @@ export async function readSourceCatalog(tx: Queryable, request: { schemas: strin
       }
       table.columns.push(column)
       columnAt.set(`${row.table}:${row.attnum}`, column)
-      visit(row.type_oid, `${table.schema}.${table.name}.${row.name}`)
+      visit(row.type_oid, { schema: table.schema, table: table.name, column: row.name })
     }
 
     const constraints = (await tx.unsafe(`
@@ -438,17 +447,17 @@ export async function readSourceCatalog(tx: Queryable, request: { schemas: strin
       const table = tables.get(row.table)!
       const column = columnAt.get(`${row.table}:${row.attnum}`)!
       const options: SequenceOptions = { type: row.type, start: row.start, increment: row.increment, min: row.min, max: row.max, cache: row.cache, cycle: row.cycle }
-      if (row.dependency === 'i') {
-        column.identitySequence = { name: row.name, ...options }
-        continue
-      }
+      if (row.dependency === 'i') column.identitySequence = { name: row.name, ...options }
       if (!copied.has(row.schema)) {
         const key = qualifiedKey(row)
-        if (!requiredSequences.has(key)) requiredSequences.set(key, { schema: row.schema, name: row.name, usedBy: `${table.schema}.${table.name}.${column.name}` })
+        const requirement = requiredSequences.get(key) ?? { schema: row.schema, name: row.name, usedBy: [] }
+        requirement.usedBy.push({ schema: table.schema, table: table.name, column: column.name })
+        requiredSequences.set(key, requirement)
         continue
       }
       const sequence = sequences.get(row.oid) ?? { schema: row.schema, name: row.name, ...options, unlogged: row.unlogged, lastValue: row.start, isCalled: false }
-      if (row.dependency === 'a') sequence.ownedBy = { table: table.name, column: column.name }
+      if (row.dependency !== 'n') sequence.ownedBy = { table: table.name, column: column.name }
+      if (row.dependency === 'i') sequence.identity = true
       sequences.set(row.oid, sequence)
       const key = qualifiedKey(sequence)
       if (!table.sequences.includes(key)) table.sequences.push(key)

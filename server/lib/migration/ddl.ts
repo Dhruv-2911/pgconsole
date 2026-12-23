@@ -75,13 +75,14 @@ const sequenceOptions = (options: SequenceOptions) =>
   `INCREMENT BY ${integer(options.increment)} MINVALUE ${integer(options.min)} MAXVALUE ${integer(options.max)}`
   + ` START WITH ${integer(options.start)} CACHE ${integer(options.cache)}${options.cycle ? ' CYCLE' : ' NO CYCLE'}`
 
+// Not for an identity's sequence, which CREATE TABLE makes.
 export function createSequence(ctx: DdlContext, sequence: SourceSequence): Statement {
   const unlogged = sequence.unlogged && ctx.targetVersion >= 150000 ? 'UNLOGGED ' : ''
   return { sql: `CREATE ${unlogged}SEQUENCE ${targetName(ctx, sequence)} AS ${sequence.type} ${sequenceOptions(sequence)}` }
 }
 
 export function sequenceOwnedBy(ctx: DdlContext, sequence: SourceSequence): Statement | undefined {
-  if (!sequence.ownedBy) return undefined
+  if (!sequence.ownedBy || sequence.identity) return undefined
   const table = targetName(ctx, { schema: sequence.schema, name: sequence.ownedBy.table })
   return { sql: `ALTER SEQUENCE ${targetName(ctx, sequence)} OWNED BY ${table}.${quoteIdent(sequence.ownedBy.column)}` }
 }

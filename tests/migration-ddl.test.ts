@@ -150,6 +150,7 @@ describe('the DDL builder', () => {
     expect(createSequence(ctx({}, 140000), { ...sequence, schema: 'x' }).sql).toMatch(/^CREATE SEQUENCE "x"/)
     expect(sequenceOwnedBy(ctx(), sequence)).toEqual({ sql: 'ALTER SEQUENCE "app_copy"."orders_id_seq" OWNED BY "app_copy"."orders"."id"' })
     expect(sequenceOwnedBy(ctx(), { ...sequence, ownedBy: undefined })).toBeUndefined()
+    expect(sequenceOwnedBy(ctx(), { ...sequence, identity: true })).toBeUndefined()
     expect(setSequenceValue(ctx(), sequence, false)).toEqual({ sql: 'SELECT setval($1::regclass, $2::bigint, $3::boolean)', params: ['"app_copy"."orders_id_seq"', '300', 'true'] })
     expect(setSequenceValue(ctx(), sequence, true).params).toEqual(['"app_copy"."orders_id_seq"', '300', 'true'])
     expect(() => createSequence(ctx(), { ...sequence, start: '1; DROP TABLE x' })).toThrow()
@@ -171,10 +172,10 @@ function structure(catalog: SourceCatalog, c: DdlContext, newSchemas: string[]):
   return [
     ...newSchemas.map(createSchema),
     ...orderTypes(catalog.types).flatMap((type) => createType(c, type)),
-    ...catalog.sequences.map((sequence) => createSequence(c, sequence)),
+    ...catalog.sequences.filter((sequence) => !sequence.identity).map((sequence) => createSequence(c, sequence)),
     ...catalog.tables.flatMap((t) => [
       createTable(c, t),
-      ...catalog.sequences.filter((s) => s.schema === t.schema && s.ownedBy?.table === t.name).map((s) => sequenceOwnedBy(c, s)!),
+      ...catalog.sequences.filter((s) => s.schema === t.schema && s.ownedBy?.table === t.name && !s.identity).map((s) => sequenceOwnedBy(c, s)!),
       ...tableComments(c, t),
       ...postData(c, t),
     ]),
@@ -217,10 +218,7 @@ function comparable(catalog: SourceCatalog, rename: Record<string, string>, keep
     })),
     sequences: catalog.sequences.map((q) => ({ ...q, schema: s(q.schema), lastValue: undefined, isCalled: undefined })),
     types: catalog.types.map((type) => (type.kind === 'domain' ? { ...type, schema: s(type.schema), baseRef: ref(type.baseRef) } : { ...type, schema: s(type.schema) })),
-    requiredTypes: catalog.requiredTypes.map((r) => {
-      const [schema, ...rest] = r.usedBy.split('.')
-      return { ...r, usedBy: [s(schema), ...rest].join('.') }
-    }),
+    requiredTypes: catalog.requiredTypes.map((r) => ({ ...r, usedBy: r.usedBy.map((use) => ({ ...use, schema: s(use.schema) })) })),
     requiredSequences: catalog.requiredSequences,
   }
 }
