@@ -8,6 +8,12 @@ pgconsole is a desktop app for PostgreSQL. You can:
 
 It runs on Windows 10 and 11, Ubuntu 22.04 and later, and Debian 12 and later (64-bit), in light or dark.
 
+New in 0.6.2:
+- the AI chat works from the schemas you chose; before, it could keep the tables of the first schema it was asked about and guess the rest;
+- changing the schema in the sidebar starts a new chat about that schema;
+- each chat message tells the AI which table you're looking at, so "this table" means the one open or selected;
+- the schema picker's list opens below it and scrolls, instead of filling the window.
+
 New in 0.6.1:
 - edits waiting in the result grid stay when you switch to another tab, a table's schema or another database;
 - each result tab keeps its own filter;
