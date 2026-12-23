@@ -8,6 +8,12 @@ pgconsole is a desktop app for PostgreSQL. You can:
 
 It runs on Windows 10 and 11, Ubuntu 22.04 and later, and Debian 12 and later (64-bit), in light or dark.
 
+New in 0.6.1:
+- edits waiting in the result grid stay when you switch to another tab, a table's schema or another database;
+- each result tab keeps its own filter;
+- the editor tab's close button has a name for screen readers and shows when it has keyboard focus;
+- the result tab bar follows the theme's colour.
+
 New in 0.6.0:
 - separate Server and Database pickers;
 - dark mode (**View → Theme**);
