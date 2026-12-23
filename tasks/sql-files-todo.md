@@ -948,9 +948,44 @@ logs through `gh run view --log`); the full vitest suite; `pnpm build`; `pnpm te
 - **Success criteria 1–9:** 1–2 by Tasks 11, 13, 14 and the smoke; 3 by Tasks 3, 5 and 15; 4
   by Task 4 (74/74); 5–6 by Tasks 6, 7, 16 and 17; 7 by Task 9 and the Windows smoke; 8 by Task 4
   (1 GB); 9 by vitest, the build, `test:api`, `tsc` and lint at each merge.
-- **Open:** `pg_dump` 17+ writes `SET transaction_timeout = 0` even for an older server, so its
-  dump of a 16 server fails when run back there in one transaction. The fix is the user's
-  call.
+- **Open, then fixed in Task 19:** `pg_dump` 17+ writes `SET transaction_timeout = 0` even for
+  an older server, so its dump of a 16 server failed when run back there in one transaction.
+  Task 19 skips that `SET` and says so (decision 9, the user's call).
+
+---
+
+## Task 19: Skip a SET of a setting the server doesn't have
+
+**Description:** the packaged app's Run SQL File of a `pg_dump` 19 dump of a 16 server, back on
+that server in one transaction, stopped with "Line 15: unrecognized configuration parameter
+"transaction_timeout"" and changed nothing. Spec decision 9: `run.ts` skips a `SET` of a
+setting the server doesn't have (asked with `SHOW`, under a savepoint in a transaction) and
+lists it in `RunSqlFileResponse.skipped`; the end notice names it. The `sql.file` audit event
+is unchanged.
+
+**Files:** `server/lib/sql-file/run.ts`, `proto/query.proto`,
+`server/services/query-service.ts`, `src/hooks/useQuery.ts`,
+`src/components/sql-editor/RunSqlFileDialog.tsx`, `tests/sql-files-run.test.ts`,
+`tests/sql-files-rpc.test.ts`, `tests/sql-files-roundtrip.test.ts`
+
+**Done (81b177a, dd544ec, 5fccf00):**
+- **Red first:** the new scratch-cluster case failed in both modes with "Line 13:
+  unrecognized configuration parameter "transaction_timeout"" (line 13: the test dumps
+  without `--verbose`, whose "Started on" lines make it 15 in the app's dumps).
+- **PGlite:** made-up names are skipped and reported in both modes (mixed case, `LOCAL`,
+  `TO DEFAULT`); a dotted and a known setting run; a `SET TRANSACTION ISOLATION LEVEL` after
+  the check still works, in one transaction and in the file's own `BEGIN`. The RPC's last
+  message carries `skipped`.
+- **Scratch cluster 16, `pg_dump` 19** (`PGCONSOLE_PG_DUMP_TEST=1`): the dump runs back in
+  both modes with `transaction_timeout` skipped, and the same schema and rows. A setting the
+  role can't read (`session_preload_libraries`, after `GRANT SET`) runs; without the
+  savepoint that run failed with "current transaction is aborted".
+- **Checks:** full vitest 1,461 passed, 50 skipped; the gated suites 63 (`sql-files-dump`'s
+  "streams the objects pg_dump works on" failed once, then passed 41/41 three times: a
+  timing flake in the dump's progress, untouched here); `tsc -b`, `pnpm build`,
+  `pnpm test:api`; lint on the touched files: no findings, before or after.
+- **Not checked in the app:** a run needs the desktop app's file token, and Electron doesn't
+  start from a worktree here; the notice's text was checked on sample results.
 
 ---
 

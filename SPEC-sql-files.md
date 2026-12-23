@@ -120,7 +120,8 @@ make a dump.
   one-time token, as import does (30 minutes; the run uses it up).
 - **RPC `RunSqlFile`** (streaming): connection, token, mode (`transaction` | `statements`),
   `continue_on_error`. It streams progress (statements run, bytes read, the current line)
-  and ends with the counts and up to 1,000 errors (line and message).
+  and ends with the counts, up to 1,000 errors (line and message) and up to 1,000 skipped
+  `SET`s (line and setting; decision 9).
 - **Reading:** the file is read as a stream and decoded as UTF-8. A statement-boundary lexer
   finds where each statement ends, the way psql's own lexer does: it follows `'…'`, `E'…'`,
   `"…"`, dollar quotes (`$tag$…$tag$`), `--` and nested `/* */` comments, and parentheses,
@@ -141,7 +142,9 @@ make a dump.
   stop with the line and message. A statement that can't run in a transaction (`VACUUM`,
   `CREATE DATABASE`, `CREATE INDEX CONCURRENTLY`…) or one that ends it (`BEGIN`, `COMMIT`,
   `ROLLBACK`) stops the run when it is reached, and nothing is changed: "Line 40: VACUUM
-  can't run inside a transaction. Choose 'Each statement on its own'."
+  can't run inside a transaction. Choose 'Each statement on its own'." A `SET` of a setting
+  the server doesn't have is skipped, in both modes (decision 9), so a newer `pg_dump`'s
+  `SET transaction_timeout = 0` doesn't stop its dump of an older server here.
 - **Each statement on its own:** one session, autocommit; the file's own `BEGIN`/`COMMIT`
   work. **Stop at the first error** (the default) or **continue past errors**, as psql
   does without and with `ON_ERROR_STOP`.
@@ -325,6 +328,30 @@ tests/sql-files-*.test.ts, tests/desktop-sql-files.test.ts, tests/desktop-smoke/
    exact source releases (open question 3).
 8. **Portable dumps by default:** `--no-owner --no-privileges`; a checkbox adds owners and
    privileges back (open question 4).
+9. **A `SET` of a setting the server doesn't have is skipped and reported** (Task 19, after
+   the packaged check): `pg_dump` 17 and later write `SET transaction_timeout = 0;` in every
+   dump's preamble, even for an older server, which refuses it. psql prints the error and
+   goes on; one transaction stopped there and changed nothing (on Windows, where the bundled
+   `pg_dump` is 19, that was every dump of a server older than 17).
+   - **What is skipped:** a top-level `SET name = value` or `SET name TO DEFAULT`, with or
+     without `LOCAL` or `SESSION` (the parser's `VariableSetStmt` with `VAR_SET_VALUE` or
+     `VAR_SET_DEFAULT`), whose name has no dot, when the server doesn't have that setting. A
+     dotted name is a custom setting, which the server always takes, so it runs. `SET ROLE`,
+     `SET SESSION AUTHORIZATION`, `SET TIME ZONE`, `SET NAMES`, `SET SCHEMA` and `SET XML
+     OPTION` come through as their settings (`role`, `timezone`…), which every server has.
+     `SET TRANSACTION` and `SET SESSION CHARACTERISTICS` (`VAR_SET_MULTI`), `RESET` and `SET
+     CONSTRAINTS` always run as written.
+   - **How the server is asked:** `SHOW "name"`, once per name per run (names are
+     case-insensitive); `undefined_object` (42704) means it doesn't have it. In a transaction
+     it runs under a savepoint. Not `current_setting(name, true)`: its `SELECT` takes a
+     snapshot, after which a `SET TRANSACTION ISOLATION LEVEL` fails, and for a setting this
+     role can't read it raises 42501 even with `missing_ok`. Any error but 42704 runs the
+     `SET` as written.
+   - **Reported:** a skipped statement counts as neither run nor failed. The last message
+     lists the first 1,000 (line and setting); the end notice names each setting once, with
+     its first line and how many more times it was skipped: "Skipped SET transaction_timeout
+     (line 15): this server doesn't have that setting." The `sql.file` audit event is
+     unchanged.
 
 ## Open Questions
 
