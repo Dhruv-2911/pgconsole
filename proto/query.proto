@@ -540,6 +540,12 @@ message RunSqlFileError {
   string message = 2;  // starting with its line
 }
 
+// A SET of a setting the server doesn't have, which the run skipped
+message RunSqlFileSkipped {
+  int32 line = 1;
+  string setting = 2;
+}
+
 message RunSqlFileResponse {
   int64 statements = 1;   // statements run so far without an error
   int64 failed = 2;
@@ -548,6 +554,7 @@ message RunSqlFileResponse {
   bool done = 5;          // the last message
   string outcome = 6;     // when done: completed, or failed (the run stopped at an error)
   repeated RunSqlFileError errors = 7;  // when done: the first 1,000
+  repeated RunSqlFileSkipped skipped = 8;  // when done: the first 1,000
 }
 
 message FetchResultRowsRequest {

@@ -128,7 +128,7 @@ describe('RunSqlFile', () => {
     expect(responses.length).toBeGreaterThan(1)
     expect(responses[0]).toMatchObject({ statements: 1n, failed: 0n, line: 1 })
     expect(responses.at(-1)).toEqual({
-      statements: 3n, failed: 0n, bytesRead: BigInt(Buffer.byteLength(ORDINARY)), line: 3, done: true, outcome: 'completed', errors: [],
+      statements: 3n, failed: 0n, bytesRead: BigInt(Buffer.byteLength(ORDINARY)), line: 3, done: true, outcome: 'completed', errors: [], skipped: [],
     })
     expect(await rowsOf('rpc_a')).toEqual(['(1,one)', '(2,two)'])
 
@@ -148,6 +148,15 @@ describe('RunSqlFile', () => {
     const continued = await rpcRun({ fileToken: choose(await file('go-on.sql', FAILING)), mode: 'statements', continueOnError: true })
     expect(continued.at(-1)).toMatchObject({ statements: 3n, failed: 1n, done: true, outcome: 'completed', errors: [{ line: 3 }] })
     expect(await rowsOf('rpc_a')).toEqual(['(1,one)', '(2,two)'])
+  })
+
+  it("ends with the SETs it skipped, of settings the server doesn't have", async () => {
+    const content = 'CREATE TABLE rpc_a (id int);\nSET no_such_setting = 0;\nINSERT INTO rpc_a VALUES (1);\n'
+    const responses = await rpcRun({ fileToken: choose(await file('skip.sql', content)) })
+    expect(responses.at(-1)).toMatchObject({
+      statements: 2n, failed: 0n, done: true, outcome: 'completed', errors: [], skipped: [{ line: 2, setting: 'no_such_setting' }],
+    })
+    expect(await rowsOf('rpc_a')).toEqual(['(1)'])
   })
 
   it("refuses unknown and expired tokens, and an export's or an import's token", async () => {

@@ -1702,7 +1702,7 @@ export const queryServiceHandlers: ServiceImpl<typeof QueryService> = {
         if (!settled) yield counts();
       }
       const result = await run;
-      yield { ...counts(), done: true, outcome: result.outcome, errors: result.errors };
+      yield { ...counts(), done: true, outcome: result.outcome, errors: result.errors, skipped: result.skipped };
     } catch (err) {
       if (err instanceof RunCancelledError || context.signal.aborted) {
         throw new ConnectError("The run was cancelled", Code.Canceled);
