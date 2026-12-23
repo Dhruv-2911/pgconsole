@@ -68,10 +68,12 @@ export default function Header({ selectedConnectionId }: HeaderProps) {
             }
           />
           <MenuPopup align="end" side="bottom">
-            <MenuRadioGroup value={theme} onValueChange={(value) => setTheme(value as ThemeSetting)}>
-              <MenuRadioItem value="system">System</MenuRadioItem>
-              <MenuRadioItem value="light">Light</MenuRadioItem>
-              <MenuRadioItem value="dark">Dark</MenuRadioItem>
+            {/* After the click: changing theme inside it re-renders and restyles the page mid-close,
+                and base-ui's menu then never finishes closing. */}
+            <MenuRadioGroup value={theme} onValueChange={(value) => setTimeout(() => setTheme(value as ThemeSetting))}>
+              <MenuRadioItem value="system" closeOnClick>System</MenuRadioItem>
+              <MenuRadioItem value="light" closeOnClick>Light</MenuRadioItem>
+              <MenuRadioItem value="dark" closeOnClick>Dark</MenuRadioItem>
             </MenuRadioGroup>
           </MenuPopup>
         </Menu>
