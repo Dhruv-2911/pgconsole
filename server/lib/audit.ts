@@ -63,7 +63,22 @@ interface DataImportEvent extends BaseEvent {
   source: 'web'
 }
 
-export type AuditEvent = AuthLoginEvent | AuthLogoutEvent | SQLExecuteEvent | DataExportEvent | DataImportEvent
+interface DataDumpEvent extends BaseEvent {
+  action: 'data.dump'
+  connection: string
+  database: string
+  scope: 'database' | 'schema' | 'table'
+  object: string // the database, the schema, or schema.table
+  content: 'structure_and_data' | 'structure' | 'data'
+  file: string // the file's name
+  size: number // bytes written: 0 unless completed
+  outcome: 'completed' | 'failed' | 'cancelled'
+  success: boolean
+  error?: string
+  source: 'web'
+}
+
+export type AuditEvent = AuthLoginEvent | AuthLogoutEvent | SQLExecuteEvent | DataExportEvent | DataImportEvent | DataDumpEvent
 
 const auditEvents: AuditEvent[] = []
 
@@ -234,4 +249,23 @@ export function listSystemAuditEvents(limit: number): AuditEvent[] {
 
 export function clearAuditEventsForTest(): void {
   auditEvents.length = 0
+}
+
+export function auditDump(
+  actor: string,
+  connection: string,
+  database: string,
+  details: Pick<DataDumpEvent, 'scope' | 'object' | 'content' | 'file' | 'size' | 'outcome' | 'error'>
+): void {
+  emit({
+    type: 'audit',
+    ts: now(),
+    action: 'data.dump',
+    actor,
+    connection,
+    database,
+    ...details,
+    success: details.outcome === 'completed',
+    source: 'web',
+  })
 }

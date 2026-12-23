@@ -36,6 +36,18 @@ export class PgDumpNotFoundError extends Error {
   }
 }
 
+// The desktop app's own pg_dump (Windows: resources\pg\bin\pg_dump.exe), as its main
+// process tells the backend; unset in the browser version and on Linux.
+let bundledPgDump: string | undefined
+
+export function setBundledPgDump(file: string | undefined): void {
+  bundledPgDump = file
+}
+
+export function getBundledPgDump(): string | undefined {
+  return bundledPgDump
+}
+
 // server_version_num: 190002 is 19, 90624 is 9.6.
 export function majorFromVersionNum(num: number): number {
   return num >= 100000 ? Math.floor(num / 10000) : Math.floor(num / 10000) + (Math.floor(num / 100) % 100) / 10

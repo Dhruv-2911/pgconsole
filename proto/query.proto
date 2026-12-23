@@ -32,6 +32,9 @@ service QueryService {
   // Desktop app only: loads the file chosen in the app's Open dialog into a table, in one
   // transaction. Streams progress, then the result.
   rpc ImportFromFile(ImportFromFileRequest) returns (stream ImportFromFileResponse);
+  // Desktop app only: dumps a database, a schema or a table as plain SQL with pg_dump, into
+  // the file chosen in the app's Save dialog. Streams what is being dumped, then the result.
+  rpc DumpToFile(DumpToFileRequest) returns (stream DumpToFileResponse);
 }
 
 message ExecuteSQLRequest {
@@ -484,4 +487,23 @@ message ImportFromFileRequest {
 message ImportFromFileResponse {
   int64 rows = 1;  // rows loaded so far
   bool done = 2;   // the last message: the import is committed
+}
+
+message DumpToFileRequest {
+  string connection_id = 1;
+  string file_token = 2;           // from the desktop app's Save dialog; works once
+  string scope = 3;                // database, schema or table
+  string schema = 4;               // the schema, or the table's
+  string table = 5;                // the table
+  string content = 6;              // structure_and_data, structure or data
+  bool owners_and_privileges = 7;  // keep OWNER TO and GRANT (off: --no-owner --no-privileges)
+  bool clean = 8;                  // DROP … IF EXISTS before each CREATE (not with data only)
+  bool inserts = 9;                // INSERT statements of up to 1,000 rows, instead of COPY
+}
+
+message DumpToFileResponse {
+  string current = 1;    // what pg_dump is working on, e.g. "public.orders"
+  bool done = 2;         // the last message: the file is complete
+  string file_name = 3;  // when done
+  int64 size = 4;        // when done: the file's size in bytes
 }

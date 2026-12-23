@@ -8,7 +8,7 @@ import { getUserFromContext } from "../connect";
 import { hasPermission, requirePermission, requirePermissions, requireAnyPermission } from "../lib/iam";
 import { detectRequiredPermissions } from "../lib/sql-permissions";
 import { buildExecutableSql, formatExecutionError } from "../lib/execute-sql";
-import { auditSQL, auditExport, auditImport, listAuditEvents, listSystemAuditEvents, type AuditEvent } from "../lib/audit";
+import { auditSQL, auditExport, auditImport, auditDump, listAuditEvents, listSystemAuditEvents, type AuditEvent } from "../lib/audit";
 import { AUDIT_LOG_FETCH_LIMIT, AUDIT_LOG_DEFAULT_LIMIT } from "../../src/lib/constants";
 import path from "node:path";
 import type { Permission } from "../lib/config";
@@ -18,6 +18,8 @@ import { IMPORT_FORMATS, ImportFileError, type ImportFormat, type ImportOptions 
 import type { ImportFileOptions as ImportFileOptionsMessage } from "../../src/gen/query_pb";
 import type { ExportFormat } from "../../src/lib/export/formats";
 import { ExcelRowLimitError } from "../../src/lib/export/xlsx";
+import { DUMP_CONTENTS, DumpCancelledError, dumpToFile, type DumpContent, type DumpScope } from "../lib/dump-file";
+import { PgDumpNotFoundError, getBundledPgDump } from "../lib/pg-tools";
 
 // Track active queries by queryId -> { pid, connectionDetails, email }
 const activeQueries = new Map<string, { pid: number; details: ConnectionDetails; email: string }>();
@@ -35,7 +37,10 @@ function toAuditLogEntry(event: AuditEvent) {
     action: event.action,
     connection: 'connection' in event ? event.connection : '',
     database: 'database' in event ? event.database : '',
-    sql: 'sql' in event ? event.sql : event.action === 'data.import' ? `${event.mode} ${event.table} from ${event.file}` : '',
+    sql: 'sql' in event ? event.sql
+      : event.action === 'data.import' ? `${event.mode} ${event.table} from ${event.file}`
+      : event.action === 'data.dump' ? `dump ${event.scope} ${event.object} (${event.content}) to ${event.file}`
+      : '',
     success: 'success' in event ? event.success : true,
     durationMs: 'duration_ms' in event ? event.duration_ms : undefined,
     rowCount: 'row_count' in event && event.row_count !== undefined ? event.row_count : undefined,
@@ -1500,6 +1505,102 @@ export const queryServiceHandlers: ServiceImpl<typeof QueryService> = {
         format: options.format,
         file: path.basename(filePath),
         row_count: progress.rows,
+        ...end,
+      });
+    }
+  },
+
+  // Desktop app only (SPEC-sql-files.md): pg_dump writes the file the app's Save dialog
+  // chose, named here by a one-time token, as for ExportToFile.
+  async *dumpToFile(req, context) {
+    const registry = getExportFileRegistry();
+    if (!registry) {
+      throw new ConnectError("Dumping to a file is only available in the desktop app", Code.FailedPrecondition);
+    }
+    if (!req.connectionId) {
+      throw new ConnectError("connection_id is required", Code.InvalidArgument);
+    }
+    let scope: DumpScope;
+    if (req.scope === 'database') {
+      scope = { kind: 'database' };
+    } else if (req.scope === 'schema' && req.schema) {
+      scope = { kind: 'schema', schema: req.schema };
+    } else if (req.scope === 'table' && req.schema && req.table) {
+      scope = { kind: 'table', schema: req.schema, table: req.table };
+    } else {
+      throw new ConnectError("scope must be database, schema (with its name) or table (with its schema and name)", Code.InvalidArgument);
+    }
+    const content = req.content as DumpContent;
+    if (!DUMP_CONTENTS.includes(content)) {
+      throw new ConnectError(`Unknown dump content: ${req.content}`, Code.InvalidArgument);
+    }
+    if (req.clean && content === 'data') {
+      throw new ConnectError("Clean can't be used with Data Only", Code.InvalidArgument);
+    }
+
+    const user = await getUserFromContext(context.values);
+    if (!user) {
+      throw new ConnectError('Authentication required', Code.Unauthenticated);
+    }
+    requirePermissions(user, req.connectionId, new Set<Permission>(['read', 'export']), 'dump to a file');
+    const details = getConnectionDetails(req.connectionId);
+
+    const filePath = registry.take(req.fileToken);
+    if (!filePath) {
+      throw new ConnectError("The file chosen for this dump is no longer available; dump again and choose the file", Code.NotFound);
+    }
+
+    // The dump runs on its own; this loop wakes on its progress and on its end.
+    let current = '';
+    let wake: (() => void) | undefined;
+    let settled = false;
+    const run = dumpToFile({
+      details, appUser: user.email, filePath, scope, content,
+      ownersAndPrivileges: req.ownersAndPrivileges, clean: req.clean, inserts: req.inserts,
+      signal: context.signal,
+      onProgress: (object) => {
+        current = object;
+        wake?.();
+      },
+      pgDump: { bundledPath: getBundledPgDump() },
+    }).finally(() => {
+      settled = true;
+      wake?.();
+    });
+    run.catch(() => {});
+
+    try {
+      let reported = '';
+      while (!settled) {
+        await new Promise<void>((resolve) => { wake = resolve; });
+        wake = undefined;
+        if (!settled && current !== reported) {
+          reported = current;
+          yield { current };
+        }
+      }
+      const result = await run;
+      yield { done: true, fileName: path.basename(filePath), size: BigInt(result.size) };
+    } catch (err) {
+      if (err instanceof DumpCancelledError || context.signal.aborted) {
+        throw new ConnectError("The dump was cancelled", Code.Canceled);
+      }
+      if (err instanceof PgDumpNotFoundError) throw new ConnectError(err.message, Code.FailedPrecondition);
+      if (err instanceof ConnectError) throw err;
+      throw new ConnectError(err instanceof Error ? err.message : String(err), Code.Unknown);
+    } finally {
+      // Wait for pg_dump to stop (a closed stream returns here early) before recording it.
+      const end = await run.then(
+        (result) => ({ outcome: 'completed' as const, size: result.size }),
+        (err: unknown) => err instanceof DumpCancelledError
+          ? { outcome: 'cancelled' as const, size: 0 }
+          : { outcome: 'failed' as const, size: 0, error: err instanceof Error ? err.message : String(err) },
+      );
+      auditDump(user.email, req.connectionId, details.database, {
+        scope: scope.kind,
+        object: scope.kind === 'database' ? details.database : scope.kind === 'schema' ? scope.schema : `${scope.schema}.${scope.table}`,
+        content,
+        file: path.basename(filePath),
         ...end,
       });
     }
