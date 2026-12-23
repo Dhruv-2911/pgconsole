@@ -46,6 +46,10 @@ module.exports = {
       'libgtk-3-0', 'libnotify4', 'libnss3', 'libxss1', 'libxtst6', 'xdg-utils', 'libatspi2.0-0', 'libuuid1', 'libsecret-1-0',
       'libgbm1', 'libasound2t64 | libasound2',
     ],
+    // Dumps run the installed PostgreSQL client's pg_dump (SPEC-sql-files.md); apt installs
+    // recommended packages by default. This replaces electron-builder's default
+    // recommendation, libappindicator3-1, which only a tray icon would use.
+    recommends: ['postgresql-client'],
   },
   win: {
     target: [{ target: 'nsis', arch: ['x64'] }],

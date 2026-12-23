@@ -210,6 +210,8 @@ jobs:
           echo "DEB=$PWD/release/$name" >> "$GITHUB_ENV"
           echo "$name: $(du -m "release/$name" | cut -f1) MB, SHA-256 $(cut -d' ' -f1 "release/$name.sha256")"
           dpkg-deb --info "release/$name"
+          test "$(dpkg-deb -f "release/$name" Recommends)" = postgresql-client ||
+            { echo "The .deb doesn't recommend postgresql-client"; exit 1; }
           head -6 release/latest-linux.yml
 
       # The same build one patch version higher, in release/next/: what the update test
