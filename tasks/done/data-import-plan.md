@@ -1,9 +1,9 @@
 # Implementation Plan: data-import
 
-Active module: `data-import` ([SPEC-data-import.md](../SPEC-data-import.md), approved
-2026-12-22). Index: [CAPABILITY-MAP.md](../CAPABILITY-MAP.md). Previous module:
-[done/data-export-plan.md](done/data-export-plan.md).
-Detailed tasks: [todo.md](todo.md). Archive both files to `tasks/done/` when the module is done.
+Active module: `data-import` ([SPEC-data-import.md](../../SPEC-data-import.md), approved
+2026-12-22). Index: [CAPABILITY-MAP.md](../../CAPABILITY-MAP.md). Previous module:
+[done/data-export-plan.md](data-export-plan.md).
+Detailed tasks: [data-import-todo.md](data-import-todo.md). Archive both files to `tasks/done/` when the module is done.
 
 Status: **Approved 2026-12-22.** One commit per task on `feat/desktop-settings`.
 Pushes are CI dry runs. Shipping it (`v0.5.0`, with the updater's Try Again already on the

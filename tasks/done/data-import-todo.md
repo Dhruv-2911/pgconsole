@@ -1,6 +1,6 @@
 # Tasks: data-import
 
-Plan: [plan.md](plan.md). Spec: [SPEC-data-import.md](../SPEC-data-import.md).
+Plan: [data-import-plan.md](data-import-plan.md). Spec: [SPEC-data-import.md](../../SPEC-data-import.md).
 Status: **Approved 2026-12-22.**
 
 ---

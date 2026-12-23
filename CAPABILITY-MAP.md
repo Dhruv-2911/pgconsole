@@ -19,10 +19,11 @@ a settings UI instead of `pgconsole.toml`, and it ships as an installable Window
 | `data-export` | Right-click a table to export all of it (read server-side, not limited to the loaded grid rows); add Excel (`.xlsx`) and SQL `INSERT` to the existing CSV / TSV / JSON / Markdown formats | — |
 | `data-import` | Import wizard: CSV, TSV, Excel or JSON into a new or existing table; column mapping; append, replace, or update-existing-rows (upsert) modes; loads in batches in one transaction (spec decision 1: not `COPY`) | `data-export` (shared file-format layer) |
 | `sql-files` | Open, save and run `.sql` files from the editor; dump a schema or database as SQL (structure and data) | `desktop-shell` (native file dialogs; may bundle `pg_dump`) |
+| `data-migration` | Copy schemas' tables, with structure and data, to another server, database, or schema in the same database (Navicat Data Transfer–style): source/target pickers, table checkboxes with Select All/Deselect All, actions for existing tables, one target transaction, progress and cancel | `data-import`, `data-export`, `server-connections` |
 
 Build order (proposed):
 - **Phase 1:** `settings-store` → `server-connections`, `ai-provider-settings`, `desktop-shell` (spike early) → `release-windows`
-- **Phase 2:** `release-linux`; `connection-transfer`, `data-export` → `data-import` → `sql-files`
+- **Phase 2:** `release-linux`; `connection-transfer`, `data-export` → `data-import` → `sql-files`, `data-migration` (in parallel)
 - **Phase 3:** `release-autoupdate`
 
 ## Decisions (approved 2026-12-18)
@@ -51,4 +52,5 @@ Each module gets a `SPEC-<module-id>.md` next to this file. This table is the in
 | `connection-transfer` | [SPEC-connection-transfer.md](SPEC-connection-transfer.md) | Implemented 2026-12-21 on `feat/desktop-settings` (834 tests; smoke 19/19 on Linux and Windows); released in `v0.3.0`; your review not reported |
 | `data-export` | [SPEC-data-export.md](SPEC-data-export.md) | Implemented 2026-12-22 on `feat/desktop-settings` (whole tables and query results to file in the desktop app; Excel in the grid); CI run 50993564626 green on Windows and Linux, with LibreOffice opening the Excel export; empty text in CSV/TSV written as `""` like `COPY` (decision 8, at your review); approved 2026-12-22; tag `v0.4.0` run 51006563265 green (smoke 23/23, update 7/7 on both; `check-deb.sh` on all three images), draft release checked, waiting for you to publish it |
 | `data-import` | [SPEC-data-import.md](SPEC-data-import.md) | Spec approved 2026-12-22 (batched `INSERT`, three modes, new tables, `saxes` for Excel, formula guard removed on import); plan approved 2026-12-22 (9 tasks). Implemented 2026-12-22 on `feat/desktop-settings` (Import… on a table, Import into New Table… on the Tables heading; CSV, TSV, Excel, JSON; JSON limit 50 MB after the scale test); CI run 51057656443 green on Windows and Linux (smoke 25/25 and 26/26, the Linux one importing a workbook LibreOffice saved; update 7/7 on both); reviewed 2026-12-22 with one fix (a failed import's notice covered the next dialog's Import button; the dialog now shows its message, cee1c1d); tag `v0.5.0` (with Try Again) run 51062587024 green, draft release checked (SHA-256s, `latest*.yml` SHA-512 and sizes); published 2026-12-22 (re-published 13:33 UTC after an edit of mine had turned it back into a draft) |
-| `sql-files` | — | Not started |
+| `sql-files` | [SPEC-sql-files.md](SPEC-sql-files.md) | Spec approved 2026-12-23 (tabs tied to files; Run SQL File with `pg_dump` plain output and both run modes; dumps by `pg_dump`, 19 bundled on Windows; the four open questions accepted as proposed); plan in progress |
+| `data-migration` | [SPEC-data-migration.md](SPEC-data-migration.md) | Spec approved 2026-12-23 (1A tables from our own DDL, 2A one target transaction, 3A Skip existing tables, 4A Tools menu and Tables heading, 5A `read` + `export` on the source; browser version too); plan in progress |
