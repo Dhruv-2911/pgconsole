@@ -347,14 +347,14 @@ the regex grep
 - `serverMajor(client)` from `server_version_num` (≥ 10: ÷ 10000; 9.x: ÷ 100).
 
 **Acceptance criteria (fake `pg_dump` scripts in temp folders; skipped on Windows):**
-- [ ] The newest suitable one is chosen across bundled and installed; an older one than the
+- [x] The newest suitable one is chosen across bundled and installed; an older one than the
       server is never chosen
-- [ ] None suitable, and none at all, give the message with the server's version and the
+- [x] None suitable, and none at all, give the message with the server's version and the
       commands
-- [ ] A suitable Settings path wins over a newer installed one; one too old falls back
-- [ ] `--version` runs once per path, and again after the file's mtime changes
-- [ ] `pg_wrapper` on `PATH` is skipped
-- [ ] The real installed `pg_dump` 16–19 are found here, each with its major (skipped when
+- [x] A suitable Settings path wins over a newer installed one; one too old falls back
+- [x] `--version` runs once per path, and again after the file's mtime changes
+- [x] `pg_wrapper` on `PATH` is skipped
+- [x] The real installed `pg_dump` 16–19 are found here, each with its major (skipped when
       not installed)
 
 **Verification:** `pnpm vitest run --exclude '.claude/**' --exclude '**/node_modules/**' tests/sql-files-pg-tools.test.ts`;
@@ -399,17 +399,17 @@ the regex grep
   `toAuditLogEntry` gives `data.dump` a summary.
 
 **Acceptance criteria:**
-- [ ] Fake `pg_dump` (records its arguments and environment; skipped on Windows):
+- [x] Fake `pg_dump` (records its arguments and environment; skipped on Windows):
   - each option combination gives the spec's arguments;
   - schema and table names with `"`, `*`, `?`, `.` and capitals are quoted literally;
   - the password is in the environment and nowhere in the arguments;
   - inherited `PGSERVICE`/`PGPASSFILE` don't reach it.
-- [ ] Failure: the message holds `pg_dump`'s last lines, there's no `.part`, and an existing
+- [x] Failure: the message holds `pg_dump`'s last lines, there's no `.part`, and an existing
       file at the path is untouched
-- [ ] Cancel: the process is gone, there's no `.part`, and the RPC ends `Canceled`
-- [ ] Tokens, the missing registry and IAM (`read` + `export`) as for `ExportToFile`; each
+- [x] Cancel: the process is gone, there's no `.part`, and the RPC ends `Canceled`
+- [x] Tokens, the missing registry and IAM (`read` + `export`) as for `ExportToFile`; each
       completed, failed and cancelled dump leaves one `data.dump` event
-- [ ] Scratch cluster (`PGCONSOLE_PG_DUMP_TEST=1`, `tests/pg-cluster.ts`):
+- [x] Scratch cluster (`PGCONSOLE_PG_DUMP_TEST=1`, `tests/pg-cluster.ts`):
   - each scope × content, made with the installed `pg_dump`, runs back with `runSqlFile`
     into an empty database (data only after the structure only, open question 11), with the
     same schema dump and rows;
@@ -522,9 +522,9 @@ files, in order), 6
   containers still prove the app's own `Depends`.
 
 **Acceptance criteria:**
-- [ ] Locally, `pnpm desktop:pack:deb`, then `dpkg-deb -f release/pgconsole_*_amd64.deb
+- [x] Locally, `pnpm desktop:pack:deb`, then `dpkg-deb -f release/pgconsole_*_amd64.deb
       Recommends` prints `postgresql-client`
-- [ ] A dry run is green on Linux with the new check, and `check-deb.sh` passes on all three
+- [x] A dry run is green on Linux with the new check, and `check-deb.sh` passes on all three
       images
 
 **Verification:** `pnpm desktop:pack:deb && dpkg-deb -f release/pgconsole_*_amd64.deb Recommends`;
