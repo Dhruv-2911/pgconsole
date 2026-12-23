@@ -44,6 +44,13 @@ service QueryService {
   rpc FetchResultRows(FetchResultRowsRequest) returns (stream FetchResultRowsResponse);
   // Lets a kept result go (the grid's tab with it was closed, or its query ran again).
   rpc ReleaseResult(ReleaseResultRequest) returns (ReleaseResultResponse);
+  // Data migration: the tables of some schemas, with their kinds and estimated rows.
+  rpc ListMigrationTables(ListMigrationTablesRequest) returns (ListMigrationTablesResponse);
+  // Data migration: what a migration would do, and what stops it. Only reads, on both sides.
+  rpc PlanMigration(MigrationRequest) returns (PlanMigrationResponse);
+  // Data migration: copies tables from one connection to another, in one target transaction.
+  // Plans again first. Streams progress and each table's result, then the summary.
+  rpc MigrateData(MigrationRequest) returns (stream MigrateDataResponse);
 }
 
 message ExecuteSQLRequest {
@@ -565,3 +572,109 @@ message ReleaseResultRequest {
 }
 
 message ReleaseResultResponse {}
+
+// ---- Data migration (SPEC-data-migration.md)
+
+message ListMigrationTablesRequest {
+  string connection_id = 1;
+  repeated string schemas = 2;
+}
+
+message MigrationTable {
+  string schema = 1;
+  string name = 2;
+  string kind = 3;                       // table, partitioned, partition, inheritance or foreign
+  optional double estimated_rows = 4;    // unset before the table's first ANALYZE
+}
+
+message ListMigrationTablesResponse {
+  repeated MigrationTable tables = 1;
+}
+
+message MigrationSchemaMap {
+  string source = 1;
+  string target = 2;
+}
+
+message MigrationTableChoice {
+  string schema = 1;
+  string name = 2;
+  string action = 3;  // when it exists in the target: skip, append, replace or recreate
+}
+
+message MigrationRequest {
+  string source_connection_id = 1;
+  string target_connection_id = 2;
+  repeated MigrationSchemaMap schema_map = 3;
+  repeated MigrationTableChoice tables = 4;
+  bool copy_structure = 5;
+  bool copy_data = 6;
+  bool continue_on_error = 7;
+}
+
+message MigrationPlannedTable {
+  string schema = 1;
+  string name = 2;
+  string target_schema = 3;
+  string action = 4;            // create, skip, append, replace or recreate
+  bool exists = 5;              // in the target
+  string skip_reason = 6;
+  string create_sql = 7;        // CREATE TABLE, for create and recreate
+  repeated string problems = 8;
+  repeated string warnings = 9;
+}
+
+message MigrationForeignKey {
+  string table = 1;        // the source table, schema.name
+  string name = 2;
+  string references = 3;   // the target table, schema.name
+  bool made = 4;
+  string reason = 5;       // why it isn't made
+}
+
+message MigrationNotCopied {
+  int32 views = 1;
+  int32 materialized_views = 2;
+  int32 functions = 3;
+  int32 procedures = 4;
+  int32 triggers = 5;
+  int32 rules = 6;
+  int32 policies = 7;
+  int32 sequences = 8;
+  int32 types = 9;
+  int32 storage_settings = 10;  // tables with storage parameters, a tablespace, or column storage settings
+}
+
+message PlanMigrationResponse {
+  repeated MigrationPlannedTable tables = 1;
+  repeated string schemas = 2;     // target schemas created
+  repeated string types = 3;       // target types created, schema.name
+  repeated string sequences = 4;   // target sequences created, schema.name
+  repeated MigrationForeignKey foreign_keys = 5;
+  MigrationNotCopied not_copied = 6;
+  repeated string problems = 7;    // the run can't start while there are any
+  repeated string warnings = 8;
+}
+
+message MigrationTableResult {
+  string schema = 1;
+  string name = 2;
+  string target_schema = 3;
+  string action = 4;
+  int64 rows = 5;
+  int64 ms = 6;
+  string error = 7;        // Continue on error: why it failed
+  string skip_reason = 8;
+}
+
+message MigrateDataResponse {
+  int32 table = 1;          // the table it is on, from 1
+  int32 tables = 2;         // how many it copies
+  string current = 3;       // that table, schema.name
+  int64 rows = 4;           // its rows so far
+  int64 total_rows = 5;
+  repeated MigrationTableResult results = 6;  // tables finished since the last message; when done, every table
+  bool done = 7;            // the last message: the target has committed
+  repeated MigrationForeignKey foreign_keys = 8;  // when done
+  int32 failed = 9;         // when done: tables that failed (Continue on error)
+}

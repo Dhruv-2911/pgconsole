@@ -15,6 +15,14 @@ import type { Permission } from "../lib/config";
 import { EXPORT_FILE_FORMATS, ExportCancelledError, exportToFile, getExportFileRegistry, getImportFileRegistry, getSqlFileRegistry, isSingleSelect, sourceSql, type ExportSource } from "../lib/export-file";
 import { ImportCancelledError, importFile, previewImport, type ImportMode } from "../lib/import-file";
 import { IMPORT_FORMATS, ImportFileError, type ImportFormat, type ImportOptions } from "../lib/import/types";
+import { isDemoMode } from "../lib/config";
+import { getUserPermissions } from "../lib/iam";
+import { auditMigration, type MigratedTable } from "../lib/audit";
+import { listMigrationTables } from "../lib/migration/catalog";
+import type { ExistingAction, MigrationPlan, MigrationRequest } from "../lib/migration/plan";
+import { migrate, MigrationCancelledError, MigrationPlanError, newProgress, previewMigration, type ForeignKeyResult, type TableResult } from "../lib/migration/run";
+import type { MigrationRequest as MigrationRequestMessage } from "../../src/gen/query_pb";
+import type { HandlerContext } from "@connectrpc/connect";
 import type { ImportFileOptions as ImportFileOptionsMessage } from "../../src/gen/query_pb";
 import type { ExportFormat } from "../../src/lib/export/formats";
 import { ExcelRowLimitError } from "../../src/lib/export/xlsx";
@@ -61,7 +69,9 @@ function toAuditLogEntry(event: AuditEvent) {
     sql: 'sql' in event ? event.sql
       : event.action === 'data.import' ? `${event.mode} ${event.table} from ${event.file}`
       : event.action === 'data.dump' ? `dump ${event.scope} ${event.object} (${event.content}) to ${event.file}`
-      : event.action === 'sql.file' ? `run ${event.file} (${event.mode})` : '',
+      : event.action === 'sql.file' ? `run ${event.file} (${event.mode})`
+      : event.action === 'data.migrate' ? `${event.role === 'source' ? 'to' : 'from'} ${event.other_connection}/${event.other_database}: ${event.tables.map((t) => `${t.action} ${event.role === 'source' ? t.table : t.target}`).join(', ')}`
+      : '',
     success: 'success' in event ? event.success : true,
     durationMs: 'duration_ms' in event ? event.duration_ms : undefined,
     rowCount: 'row_count' in event && event.row_count !== undefined ? event.row_count : undefined,
@@ -1761,6 +1771,97 @@ export const queryServiceHandlers: ServiceImpl<typeof QueryService> = {
     resultStore.release(req.resultId, user.email, req.connectionId);
     return {};
   },
+
+  // Data migration (SPEC-data-migration.md): a connection's tables, for the dialog to choose
+  // from (the source) and to mark what exists (the target).
+  async listMigrationTables(req, context) {
+    if (isDemoMode()) {
+      throw new ConnectError(MIGRATION_NOT_IN_DEMO, Code.FailedPrecondition);
+    }
+    if (!req.connectionId) {
+      throw new ConnectError("connection_id is required", Code.InvalidArgument);
+    }
+    const user = await getUserFromContext(context.values);
+    requireAnyPermission(user, req.connectionId);
+    const details = getConnectionDetails(req.connectionId);
+    const tables = await withConnection(details, (sql) => listMigrationTables(sql, req.schemas), user?.email);
+    return { tables: tables.map((t) => ({ schema: t.schema, name: t.name, kind: t.kind, estimatedRows: t.estimatedRows ?? undefined })) };
+  },
+
+  // Only reads. A permission missing on the target is one of the plan's problems.
+  async planMigration(req, context) {
+    const { user, request, source, target } = await migrationSides(req, context);
+    try {
+      const plan = await previewMigration({
+        source, target, appUser: user.email, request, targetPermissions: getUserPermissions(user.email, req.targetConnectionId),
+      });
+      return planResponse(plan);
+    } catch (err) {
+      throw migrationError(err, context.signal);
+    }
+  },
+
+  // Plans again, then copies in one target transaction; audited on both connections.
+  async *migrateData(req, context) {
+    const { user, request, source, target } = await migrationSides(req, context);
+    const needsDdl = request.copyStructure || request.tables.some((t) => t.action === 'recreate');
+    requirePermissions(user, req.targetConnectionId, new Set<Permission>(needsDdl ? ['write', 'ddl'] : ['write']),
+      `migrating data into ${connectionLabel(req.targetConnectionId)}`);
+
+    // The run goes on its own; this loop wakes on its progress and on its end.
+    const progress = newProgress();
+    let wake: (() => void) | undefined;
+    let settled = false;
+    const run = migrate({
+      source, target, appUser: user.email, request, signal: context.signal, progress,
+      onProgress: () => wake?.(),
+    }).finally(() => {
+      settled = true;
+      wake?.();
+    });
+    run.catch(() => {});
+
+    try {
+      let sent = 0;
+      let reported = '';
+      while (!settled) {
+        await new Promise<void>((resolve) => { wake = resolve; });
+        wake = undefined;
+        const now = `${progress.table}/${progress.rows}/${progress.results.length}`;
+        if (settled || now === reported) continue;
+        reported = now;
+        const results = progress.results.slice(sent);
+        sent += results.length;
+        yield {
+          table: progress.table, tables: progress.tables, current: progress.current,
+          rows: BigInt(progress.rows), totalRows: BigInt(progress.totalRows), results: results.map(tableResultMessage),
+        };
+      }
+      const result = await run;
+      yield {
+        done: true, table: progress.table, tables: progress.tables, totalRows: BigInt(result.rows),
+        results: result.tables.map(tableResultMessage), foreignKeys: result.foreignKeys.map(foreignKeyMessage), failed: result.failed,
+      };
+    } catch (err) {
+      throw migrationError(err, context.signal);
+    } finally {
+      // Wait for the run to stop (a closed stream returns here early) before recording it.
+      const end = await run.then(
+        (result) => ({ outcome: 'completed' as const, tables: result.tables.map((t) => migratedTable(t, 'completed')), row_count: result.rows }),
+        (err: unknown) => ({
+          ...(err instanceof MigrationCancelledError || context.signal.aborted
+            ? { outcome: 'cancelled' as const }
+            : { outcome: 'failed' as const, error: err instanceof Error ? err.message : String(err) }),
+          tables: progress.results.map((t) => migratedTable(t, 'rolled back')),
+          row_count: 0,
+        }),
+      );
+      auditMigration(user.email, {
+        source: { connection: req.sourceConnectionId, database: source.database },
+        target: { connection: req.targetConnectionId, database: target.database },
+      }, end);
+    }
+  },
 };
 
 const IMPORT_DESKTOP_ONLY = "Importing a file is only available in the desktop app";
@@ -1782,5 +1883,83 @@ function importOptions(options: ImportFileOptionsMessage | undefined): ImportOpt
 function importError(err: unknown): ConnectError {
   if (err instanceof ConnectError) return err;
   if (err instanceof ImportFileError) return new ConnectError(err.message, Code.InvalidArgument);
+  return new ConnectError(err instanceof Error ? err.message : String(err), Code.Unknown);
+}
+
+// ---- Data migration
+
+const MIGRATION_NOT_IN_DEMO = "Data migration isn't available in the demo";
+const MIGRATION_ACTIONS: ExistingAction[] = ['skip', 'append', 'replace', 'recreate'];
+
+const connectionLabel = (id: string) => getConnectionById(id)?.name ?? id;
+
+// The request, checked, with both connections; refused without read and export on the source.
+async function migrationSides(req: MigrationRequestMessage, context: HandlerContext) {
+  if (isDemoMode()) {
+    throw new ConnectError(MIGRATION_NOT_IN_DEMO, Code.FailedPrecondition);
+  }
+  if (!req.sourceConnectionId || !req.targetConnectionId) {
+    throw new ConnectError("source_connection_id and target_connection_id are required", Code.InvalidArgument);
+  }
+  const unknown = req.tables.find((t) => !MIGRATION_ACTIONS.includes(t.action as ExistingAction));
+  if (unknown) {
+    throw new ConnectError(`Unknown action for ${unknown.schema}.${unknown.name}: ${unknown.action}`, Code.InvalidArgument);
+  }
+  const user = await getUserFromContext(context.values);
+  if (!user) {
+    throw new ConnectError('Authentication required', Code.Unauthenticated);
+  }
+  requireAnyPermission(user, req.targetConnectionId);
+  requirePermissions(user, req.sourceConnectionId, new Set<Permission>(['read', 'export']), `migrating data from ${connectionLabel(req.sourceConnectionId)}`);
+  const request: MigrationRequest = {
+    schemaMap: req.schemaMap.map((m) => ({ source: m.source, target: m.target })),
+    tables: req.tables.map((t) => ({ schema: t.schema, name: t.name, action: t.action as ExistingAction })),
+    copyStructure: req.copyStructure,
+    copyData: req.copyData,
+    continueOnError: req.continueOnError,
+  };
+  return { user, request, source: getConnectionDetails(req.sourceConnectionId), target: getConnectionDetails(req.targetConnectionId) };
+}
+
+function planResponse(plan: MigrationPlan) {
+  return {
+    tables: plan.tables.map((t) => ({
+      schema: t.schema, name: t.name, targetSchema: t.targetSchema, action: t.action, exists: t.exists,
+      skipReason: t.skipReason ?? '', createSql: t.createSql ?? '', problems: t.problems, warnings: t.warnings,
+    })),
+    schemas: plan.schemas,
+    types: plan.types,
+    sequences: plan.sequences,
+    foreignKeys: plan.foreignKeys.map((fk) => foreignKeyMessage({
+      table: `${plan.tables[fk.table].schema}.${plan.tables[fk.table].name}`, name: fk.name, references: fk.references, made: fk.made, reason: fk.reason,
+    })),
+    notCopied: plan.notCopied,
+    problems: plan.problems,
+    warnings: plan.warnings,
+  };
+}
+
+const foreignKeyMessage = (fk: ForeignKeyResult) => ({ table: fk.table, name: fk.name, references: fk.references, made: fk.made, reason: fk.reason ?? '' });
+
+const tableResultMessage = (t: TableResult) => ({
+  schema: t.schema, name: t.name, targetSchema: t.targetSchema, action: t.action, rows: BigInt(t.rows), ms: BigInt(t.ms),
+  error: t.error ?? '', skipReason: t.skipReason ?? '',
+});
+
+function migratedTable(t: TableResult, done: 'completed' | 'rolled back'): MigratedTable {
+  return {
+    table: `${t.schema}.${t.name}`,
+    target: `${t.targetSchema}.${t.name}`,
+    action: t.action,
+    rows: done === 'completed' && !t.error ? t.rows : 0,
+    outcome: t.action === 'skip' ? 'skipped' : t.error ? 'failed' : done,
+    ...(t.error && { error: t.error }),
+  };
+}
+
+function migrationError(err: unknown, signal: AbortSignal): ConnectError {
+  if (err instanceof MigrationCancelledError || signal.aborted) return new ConnectError("The migration was cancelled; nothing was changed", Code.Canceled);
+  if (err instanceof MigrationPlanError) return new ConnectError(err.message, Code.FailedPrecondition);
+  if (err instanceof ConnectError) return err;
   return new ConnectError(err instanceof Error ? err.message : String(err), Code.Unknown);
 }

@@ -119,6 +119,27 @@ class SourceError extends Error {}
 const isTargetRefusal = (err: unknown) => !(err instanceof SourceError)
   && (err instanceof postgres.PostgresError || (err instanceof Error && err.cause instanceof postgres.PostgresError))
 
+// Both catalogs, read in the callers' transactions, and the plan.
+async function planIn(stx: postgres.TransactionSql, ttx: postgres.TransactionSql, request: MigrationRequest, targetPermissions?: Set<string>): Promise<MigrationPlan> {
+  const sourceCatalog = await readSourceCatalog(stx, { schemas: request.schemaMap.map((m) => m.source), tables: request.tables })
+  const [sourceIdentity] = await stx.unsafe(IDENTITY_SQL)
+  const [targetIdentity] = await ttx.unsafe(IDENTITY_SQL)
+  const targetCatalog = await readTargetCatalog(ttx, targetLookups(sourceCatalog, request))
+  return planMigration(sourceCatalog, targetCatalog, request, { sameDatabase: sameIdentity(sourceIdentity, targetIdentity), targetPermissions })
+}
+
+// The plan alone, for Review: it only reads, on both sides.
+export async function previewMigration(options: Pick<MigrateOptions, 'source' | 'target' | 'appUser' | 'request' | 'targetPermissions'>): Promise<MigrationPlan> {
+  const source = createClient(options.source, options.appUser)
+  const target = createClient(options.target, options.appUser)
+  try {
+    return await source.begin('isolation level repeatable read read only', (stx) =>
+      target.begin('read only', (ttx) => planIn(stx, ttx, options.request, options.targetPermissions)))
+  } finally {
+    await Promise.all([source.end({ timeout: 0 }), target.end({ timeout: 0 })])
+  }
+}
+
 function describe(err: unknown): string {
   if (err instanceof postgres.PostgresError) return err.detail ? `${err.message} (${err.detail})` : err.message
   return err instanceof Error ? err.message : String(err)
@@ -188,18 +209,11 @@ export async function migrate(options: MigrateOptions): Promise<MigrationResult>
         await stx.unsafe(`SET LOCAL ${setting}`)
       }
       if (toLock.length > 0) await stx.unsafe(`LOCK TABLE ${toLock.map((t) => `ONLY ${qualified(t.schema, t.name)}`).join(', ')} IN ACCESS SHARE MODE`)
-      const sourceCatalog = await readSourceCatalog(stx, { schemas, tables: request.tables })
-      const [sourceIdentity] = await stx.unsafe(IDENTITY_SQL)
 
       await target.begin(async (ttx) => {
         await ttx.unsafe("SET LOCAL DateStyle = 'ISO'")
         await ttx.unsafe("SET LOCAL IntervalStyle = 'postgres'")
-        const [targetIdentity] = await ttx.unsafe(IDENTITY_SQL)
-        const targetCatalog = await readTargetCatalog(ttx, targetLookups(sourceCatalog, request))
-        const plan = await planMigration(sourceCatalog, targetCatalog, request, {
-          sameDatabase: sameIdentity(sourceIdentity, targetIdentity),
-          targetPermissions: options.targetPermissions,
-        })
+        const plan = await planIn(stx, ttx, request, options.targetPermissions)
         if (plan.problems.length > 0) throw new MigrationPlanError(plan.problems)
         result = await runPlan(plan, stx, ttx)
         checkCancel()

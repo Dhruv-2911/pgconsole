@@ -93,7 +93,33 @@ interface DataDumpEvent extends BaseEvent {
   source: 'web'
 }
 
+// A data migration (SPEC-data-migration.md): one event on each of its two connections.
+export interface MigratedTable {
+  table: string // the source table, schema.table
+  target: string // schema.table in the target
+  action: 'create' | 'append' | 'replace' | 'recreate' | 'skip'
+  rows: number
+  outcome: 'completed' | 'failed' | 'skipped' | 'rolled back'
+  error?: string
+}
+
+interface DataMigrateEvent extends BaseEvent {
+  action: 'data.migrate'
+  connection: string
+  database: string
+  role: 'source' | 'target' // which side of the migration this connection was
+  other_connection: string
+  other_database: string
+  tables: MigratedTable[]
+  row_count: number
+  outcome: 'completed' | 'failed' | 'cancelled'
+  success: boolean
+  error?: string
+  source: 'web'
+}
+
 export type AuditEvent = AuthLoginEvent | AuthLogoutEvent | SQLExecuteEvent | DataExportEvent | DataImportEvent | DataDumpEvent | SqlFileEvent
+  | DataMigrateEvent
 
 const auditEvents: AuditEvent[] = []
 
@@ -302,4 +328,29 @@ export function auditSqlFile(
     success: details.outcome === 'completed' && details.failed === 0,
     source: 'web',
   })
+}
+
+// One data.migrate event on the source connection and one on the target.
+export function auditMigration(
+  actor: string,
+  sides: { source: { connection: string; database: string }; target: { connection: string; database: string } },
+  details: Pick<DataMigrateEvent, 'tables' | 'row_count' | 'outcome' | 'error'>
+): void {
+  for (const role of ['source', 'target'] as const) {
+    const other = role === 'source' ? sides.target : sides.source
+    emit({
+      type: 'audit',
+      ts: now(),
+      action: 'data.migrate',
+      actor,
+      connection: sides[role].connection,
+      database: sides[role].database,
+      role,
+      other_connection: other.connection,
+      other_database: other.database,
+      ...details,
+      success: details.outcome === 'completed',
+      source: 'web',
+    })
+  }
 }
