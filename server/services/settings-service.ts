@@ -1,3 +1,5 @@
+import { stat } from "fs/promises"
+import path from "path"
 import { ConnectError, Code } from "@connectrpc/connect"
 import type { ServiceImpl } from "@connectrpc/connect"
 import { SettingsService } from "../../src/gen/settings_connect"
@@ -9,17 +11,20 @@ import { importFromToml } from "../lib/settings/toml-import"
 import { readServersFile, TransferError, writeServersFile } from "../lib/settings/transfer"
 import { describeModelsError, listModels, ModelsError } from "../lib/settings/models"
 import { describeAIError, testModel } from "../ai/vendors"
+import { pgDumpVersion } from "../lib/pg-tools"
 import {
   addImportedServers,
   checkImportedServers,
   deleteAIProvider,
   deleteServer,
   exportServerEntries,
+  getPgDumpPath,
   listAIProviders,
   listServers,
   resolveAIProviderSource,
   resolveConnectionDetails,
   setDefaultAIProvider,
+  setPgDumpPath,
   upsertAIProvider,
   upsertServer,
   SettingsNotFoundError,
@@ -290,5 +295,33 @@ export const settingsServiceHandlers: ServiceImpl<typeof SettingsService> = {
     requireSettingsMode()
     await toConnectErrors(() => setDefaultAIProvider(req.id))
     return {}
+  },
+
+  async getPgDumpPath() {
+    requireSettingsMode()
+    const file = getPgDumpPath()
+    if (!file) return { path: "", version: "", error: "" }
+    const pgDump = await pgDumpVersion(file)
+    return { path: file, version: pgDump?.version ?? "", error: pgDump ? "" : `${file} doesn't run as pg_dump` }
+  },
+
+  // Runs pg_dump --version first, so only a pg_dump is saved. Empty clears it.
+  async savePgDumpPath(req) {
+    requireSettingsMode()
+    // A path copied with quotes around it, as Windows' Copy as path does.
+    let file = req.path.trim()
+    if (file.length > 1 && file.startsWith('"') && file.endsWith('"')) file = file.slice(1, -1).trim()
+    return toConnectErrors(async () => {
+      if (!file) {
+        await setPgDumpPath(undefined)
+        return { path: "", version: "" }
+      }
+      if (!path.isAbsolute(file)) throw new SettingsValidationError("pg_dump_path", `Enter the full path to pg_dump, not ${file}`)
+      if (!(await stat(file).then((s) => s.isFile(), () => false))) throw new SettingsValidationError("pg_dump_path", `There's no file at ${file}`)
+      const pgDump = await pgDumpVersion(file)
+      if (!pgDump) throw new SettingsValidationError("pg_dump_path", `${file} isn't pg_dump: it didn't answer --version as pg_dump does`)
+      await setPgDumpPath(file)
+      return { path: file, version: pgDump.version }
+    })
   },
 }

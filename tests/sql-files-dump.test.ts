@@ -16,6 +16,7 @@ import { createExportFileRegistry, setExportFileRegistry, type ExportFileRegistr
 import { dumpToFile, type DumpContent, type DumpScope } from '../server/lib/dump-file'
 import { PgDumpNotFoundError, setBundledPgDump } from '../server/lib/pg-tools'
 import { loadConfigFromString } from '../server/lib/config'
+import { initSettingsStore, resetSettingsStoreForTest, setPgDumpPath } from '../server/lib/settings/store'
 import { clearAuditEventsForTest, listAuditEvents } from '../server/lib/audit'
 import { startDemoDatabase, stopDemoDatabase } from '../server/lib/demo'
 import { installedMajors, startCluster, type ScratchCluster } from './pg-cluster'
@@ -192,6 +193,31 @@ lazy = true
     expect(responses).toEqual([{ current: 'public.orders' }, { done: true, fileName: 'done.sql', size: 10n }])
     expect(await readdir(tmp)).toEqual(['bin', 'done.sql'])
     expect(await readFile(filePath, 'utf8')).toBe('-- a dump\n')
+  })
+
+  it('uses the pg_dump set in Settings when it fits, over a newer one', async () => {
+    const settingsPgDump = path.join(tmp, 'bin', 'pg_dump-settings')
+    await writeFile(settingsPgDump, `#!/bin/sh
+if [ "$1" = "--version" ]; then echo "pg_dump (PostgreSQL) 98.0"; exit 0; fi
+for arg in "$@"; do case "$arg" in --file=*) out="\${arg#--file=}";; esac; done
+printf -- '-- from the pg_dump in Settings\\n' > "$out"
+`)
+    await chmod(settingsPgDump, 0o755)
+    const dataDir = path.join(tmp, 'data')
+    await run('mkdir', ['-p', dataDir])
+    resetSettingsStoreForTest()
+    await initSettingsStore(dataDir)
+    try {
+      await setPgDumpPath(settingsPgDump)
+      await loadConfigFromString(connectionToml())  // the connection, after the store made settings live
+      const { token, filePath } = chooseFile('settings.sql')
+
+      await runDump({ connectionId: 'pg', fileToken: token, ...database })
+
+      expect(await readFile(filePath, 'utf8')).toBe('-- from the pg_dump in Settings\n')
+    } finally {
+      resetSettingsStoreForTest()
+    }
   })
 
   it("fails with pg_dump's own message, leaves no part file, and keeps a file already there", async () => {

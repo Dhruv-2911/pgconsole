@@ -42,6 +42,7 @@ export interface StoredSettings {
   cipher: string
   servers: StoredServer[]
   ai_providers: StoredAIProvider[]
+  pg_dump_path?: string  // the pg_dump chosen in Settings; files written before it have none
 }
 
 // What callers (RPCs, UI) see: never the secret itself.
@@ -310,6 +311,19 @@ export function mutateSettings<T>(change: (draft: StoredSettings, cipher: Secret
   return run
 }
 
+// The pg_dump chosen in Settings, for dumps; none outside settings mode.
+export function getPgDumpPath(): string | undefined {
+  return state?.settings.pg_dump_path
+}
+
+// Checked by the caller (it runs pg_dump --version); undefined clears it.
+export async function setPgDumpPath(file: string | undefined): Promise<void> {
+  await mutateSettings((draft) => {
+    if (file) draft.pg_dump_path = file
+    else delete draft.pg_dump_path
+  })
+}
+
 export function resetSettingsStoreForTest(): void {
   state = undefined
   writeQueue = Promise.resolve()
@@ -568,11 +582,13 @@ function parseStoredSettings(raw: unknown): StoredSettings {
   if (obj.version !== SETTINGS_VERSION) {
     throw new Error(`version must be ${SETTINGS_VERSION}`)
   }
+  const pgDumpPath = asStringOrNull(obj.pg_dump_path, 'pg_dump_path')
   return {
     version: SETTINGS_VERSION,
     cipher: asString(obj.cipher, 'cipher'),
     servers: asArray(obj.servers, 'servers').map((s, i) => parseServer(s, `servers[${i}]`)),
     ai_providers: asArray(obj.ai_providers, 'ai_providers').map((p, i) => parseProvider(p, `ai_providers[${i}]`)),
+    ...(pgDumpPath ? { pg_dump_path: pgDumpPath } : {}),
   }
 }
 

@@ -14,6 +14,8 @@ import {
   SettingsValidationError,
   upsertAIProvider,
   deleteAIProvider,
+  getPgDumpPath,
+  setPgDumpPath,
   type ServerInput,
   type AIProviderInput,
 } from '../server/lib/settings/store'
@@ -451,5 +453,31 @@ describe('deleteAIProvider', () => {
     await initSettingsStore(tmp)
 
     await expect(deleteAIProvider('missing')).rejects.toThrow('AI provider not found: missing')
+  })
+})
+
+describe('the pg_dump path', () => {
+  it('is none in a file written before it existed, and none before the store is initialized', async () => {
+    expect(getPgDumpPath()).toBeUndefined()
+    await writeSettings({ version: 1, cipher: 'keyfile', servers: [await serverRecord()], ai_providers: [] })
+
+    await initSettingsStore(tmp)
+
+    expect(getPgDumpPath()).toBeUndefined()
+    expect(listServers()).toHaveLength(1)
+  })
+
+  it('is kept in the file, survives a restart, and clears', async () => {
+    await initSettingsStore(tmp)
+
+    await setPgDumpPath('/opt/pg/bin/pg_dump')
+    expect(JSON.parse(await readFile(settingsPath(), 'utf8')).pg_dump_path).toBe('/opt/pg/bin/pg_dump')
+    resetSettingsStoreForTest()
+    await initSettingsStore(tmp)
+    expect(getPgDumpPath()).toBe('/opt/pg/bin/pg_dump')
+
+    await setPgDumpPath(undefined)
+    expect(getPgDumpPath()).toBeUndefined()
+    expect(JSON.parse(await readFile(settingsPath(), 'utf8'))).not.toHaveProperty('pg_dump_path')
   })
 })

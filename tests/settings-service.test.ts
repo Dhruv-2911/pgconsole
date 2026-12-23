@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'fs/promises'
+import { chmod, mkdtemp, readFile, rm, writeFile } from 'fs/promises'
 import { randomBytes } from 'crypto'
 import http from 'http'
 import net from 'net'
@@ -105,6 +105,8 @@ lazy = true
       client.testAIProvider({ provider: { vendor: 'openai', model: 'gpt-4o', apiKey: 'sk-x' } }),
       client.exportServers({ serverIds: ['any'] }),
       client.importServers({ content: '{}', dryRun: true }),
+      client.getPgDumpPath({}),
+      client.savePgDumpPath({ path: '' }),
     ]
 
     for (const call of calls) {
@@ -748,5 +750,78 @@ describe('server export and import in settings mode', () => {
     const err = await rejection(client.importServers({ content: 'not json', dryRun: true }))
     expect(err.code).toBe(Code.InvalidArgument)
     expect(err.rawMessage).toContain("This file isn't a pgconsole servers file")
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('the pg_dump path in settings mode', () => {
+  beforeEach(async () => {
+    tmp = await mkdtemp(path.join(os.tmpdir(), 'pgconsole-pgdump-'))
+    resetSettingsStoreForTest()
+    await initSettingsStore(tmp)
+  })
+
+  afterEach(async () => {
+    await rm(tmp, { recursive: true, force: true })
+  })
+
+  // A stand-in that answers --version as pg_dump does, or as another program.
+  async function script(name: string, version: string): Promise<string> {
+    const file = path.join(tmp, name)
+    await writeFile(file, `#!/bin/sh\necho "${version}"\n`)
+    await chmod(file, 0o755)
+    return file
+  }
+
+  it('is none at first', async () => {
+    expect(await client.getPgDumpPath({})).toMatchObject({ path: '', version: '', error: '' })
+  })
+
+  it('saves a pg_dump and reports its version, which the next read reports too', async () => {
+    const file = await script('pg_dump', 'pg_dump (PostgreSQL) 17.2')
+
+    expect(await client.savePgDumpPath({ path: `  ${file}  ` })).toMatchObject({ path: file, version: '17.2' })
+    expect(await client.getPgDumpPath({})).toMatchObject({ path: file, version: '17.2', error: '' })
+  })
+
+  it('takes a path pasted with quotes around it', async () => {
+    const file = await script('pg_dump', 'pg_dump (PostgreSQL) 17.2')
+
+    expect(await client.savePgDumpPath({ path: `"${file}"` })).toMatchObject({ path: file, version: '17.2' })
+  })
+
+  it("refuses a program that isn't pg_dump, a missing file and a relative path, and keeps what was saved", async () => {
+    const good = await script('pg_dump', 'pg_dump (PostgreSQL) 17.2')
+    await client.savePgDumpPath({ path: good })
+    const other = await script('psql', 'psql (PostgreSQL) 17.2')
+
+    for (const [given, message] of [
+      [other, `${other} isn't pg_dump`],
+      [path.join(tmp, 'missing', 'pg_dump'), `There's no file at ${path.join(tmp, 'missing', 'pg_dump')}`],
+      ['bin/pg_dump', 'Enter the full path to pg_dump'],
+    ]) {
+      const err = await rejection(client.savePgDumpPath({ path: given }))
+      expect(err.code).toBe(Code.InvalidArgument)
+      expect(err.rawMessage).toContain(message)
+    }
+    expect((await client.getPgDumpPath({})).path).toBe(good)
+  })
+
+  it('clears with an empty path', async () => {
+    await client.savePgDumpPath({ path: await script('pg_dump', 'pg_dump (PostgreSQL) 17.2') })
+
+    expect(await client.savePgDumpPath({ path: ' ' })).toMatchObject({ path: '', version: '' })
+    expect(await client.getPgDumpPath({})).toMatchObject({ path: '', version: '', error: '' })
+  })
+
+  it('survives a reload of the store, and says when the saved one no longer runs', async () => {
+    const file = await script('pg_dump', 'pg_dump (PostgreSQL) 17.2')
+    await client.savePgDumpPath({ path: file })
+
+    resetSettingsStoreForTest()
+    await initSettingsStore(tmp)
+    expect(await client.getPgDumpPath({})).toMatchObject({ path: file, version: '17.2' })
+
+    await rm(file)
+    expect(await client.getPgDumpPath({})).toMatchObject({ path: file, version: '', error: `${file} doesn't run as pg_dump` })
   })
 })

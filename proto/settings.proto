@@ -19,6 +19,10 @@ service SettingsService {
   rpc SaveAIProvider(SaveAIProviderRequest) returns (SaveAIProviderResponse);
   rpc DeleteAIProvider(DeleteAIProviderRequest) returns (DeleteAIProviderResponse);
   rpc SetDefaultAIProvider(SetDefaultAIProviderRequest) returns (SetDefaultAIProviderResponse);
+
+  // The pg_dump that Dump SQL File… uses before any other that fits (SPEC-sql-files.md).
+  rpc GetPgDumpPath(GetPgDumpPathRequest) returns (GetPgDumpPathResponse);
+  rpc SavePgDumpPath(SavePgDumpPathRequest) returns (SavePgDumpPathResponse);
 }
 
 // A saved server. Never carries the password.
@@ -222,3 +226,20 @@ message SetDefaultAIProviderRequest {
 }
 
 message SetDefaultAIProviderResponse {}
+
+message GetPgDumpPathRequest {}
+
+message GetPgDumpPathResponse {
+  string path = 1;     // empty: none set
+  string version = 2;  // as pg_dump --version says it, e.g. "17.2"; empty when it doesn't run
+  string error = 3;    // the saved path no longer runs as pg_dump
+}
+
+message SavePgDumpPathRequest {
+  string path = 1;  // an absolute path; empty clears it
+}
+
+message SavePgDumpPathResponse {
+  string path = 1;
+  string version = 2;
+}

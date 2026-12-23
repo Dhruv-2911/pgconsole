@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { ServersSection } from '@/components/settings/ServersSection'
 import { AIProvidersSection } from '@/components/settings/AIProvidersSection'
 import { AppearanceSection } from '@/components/settings/AppearanceSection'
+import { ToolsSection } from '@/components/settings/ToolsSection'
 import { useSetting } from '@/hooks/useSetting'
 
 interface SettingsProps {
@@ -31,6 +32,7 @@ export default function Settings({ connectionId }: SettingsProps) {
           <div className="space-y-12">
             <ServersSection />
             <AIProvidersSection />
+            {window.pgconsoleDesktop && <ToolsSection />}
             <AppearanceSection />
           </div>
         ) : (

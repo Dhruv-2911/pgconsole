@@ -20,6 +20,7 @@ import type { ExportFormat } from "../../src/lib/export/formats";
 import { ExcelRowLimitError } from "../../src/lib/export/xlsx";
 import { DUMP_CONTENTS, DumpCancelledError, dumpToFile, type DumpContent, type DumpScope } from "../lib/dump-file";
 import { PgDumpNotFoundError, getBundledPgDump } from "../lib/pg-tools";
+import { getPgDumpPath } from "../lib/settings/store";
 import { RUN_MODES, RunCancelledError, runSqlFile, type RunMode } from "../lib/sql-file/run";
 
 // Track active queries by queryId -> { pid, connectionDetails, email }
@@ -1563,7 +1564,7 @@ export const queryServiceHandlers: ServiceImpl<typeof QueryService> = {
         current = object;
         wake?.();
       },
-      pgDump: { bundledPath: getBundledPgDump() },
+      pgDump: { bundledPath: getBundledPgDump(), settingsPath: getPgDumpPath() },
     }).finally(() => {
       settled = true;
       wake?.();
