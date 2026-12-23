@@ -1,18 +1,22 @@
 import { useNavigate } from 'react-router-dom';
-import { LogOut, Settings } from 'lucide-react';
+import { LogOut, Moon, Settings, Sun, SunMoon } from 'lucide-react';
 import { ConnectionSwitcher } from './ConnectionSwitcher';
-import { Menu, MenuTrigger, MenuPopup, MenuItem } from './ui/menu';
+import { Menu, MenuTrigger, MenuPopup, MenuItem, MenuRadioGroup, MenuRadioItem } from './ui/menu';
 import { Button } from './ui/button';
 import { useSession, signOut } from '@/lib/auth-client';
 import { useOwner } from '@/hooks/useOwner';
 import { useSetting } from '@/hooks/useSetting';
 import { useConnections } from '@/hooks/useQuery';
+import { useTheme } from '@/hooks/useTheme';
+import type { ThemeSetting } from '@/lib/theme';
 import UserAvatar from './UserAvatar';
 import logoFull from '@/assets/logo-light-full.svg';
 
 interface HeaderProps {
   selectedConnectionId: string
 }
+
+const THEME_ICONS = { system: SunMoon, light: Sun, dark: Moon };
 
 // ~10% opacity (hex alpha) for a subtle tint wash that keeps dark text legible.
 const TINT_ALPHA = '1A';
@@ -29,6 +33,8 @@ export default function Header({ selectedConnectionId }: HeaderProps) {
   const isOwner = useOwner();
   const { branding, mode } = useSetting();
   const { data: connections } = useConnections();
+  const [theme, setTheme] = useTheme();
+  const ThemeIcon = THEME_ICONS[theme];
 
   const isGuest = user?.email === 'guest';
   const showSignIn = !user && authEnabled;
@@ -47,12 +53,28 @@ export default function Header({ selectedConnectionId }: HeaderProps) {
 
   return (
     <header
-      className={`h-12 flex items-center px-3 justify-between ${tint ? '' : 'bg-gray-100 border-b border-gray-300'}`}
+      className={`h-12 flex items-center px-3 justify-between ${tint ? '' : 'bg-muted border-b border-border'}`}
       style={tintStyle}
     >
       <ConnectionSwitcher selectedConnectionId={selectedConnectionId} />
 
       <div className="flex items-center gap-1.5">
+        <Menu>
+          <MenuTrigger
+            render={
+              <Button variant="ghost" size="icon-sm" aria-label="Theme" title="Theme">
+                <ThemeIcon />
+              </Button>
+            }
+          />
+          <MenuPopup align="end" side="bottom">
+            <MenuRadioGroup value={theme} onValueChange={(value) => setTheme(value as ThemeSetting)}>
+              <MenuRadioItem value="system">System</MenuRadioItem>
+              <MenuRadioItem value="light">Light</MenuRadioItem>
+              <MenuRadioItem value="dark">Dark</MenuRadioItem>
+            </MenuRadioGroup>
+          </MenuPopup>
+        </Menu>
         {mode === 'settings' && (
           <Button variant="ghost" size="sm" onClick={() => navigate('/settings')}>
             <Settings />
@@ -89,19 +111,19 @@ export default function Header({ selectedConnectionId }: HeaderProps) {
               }
             />
             <MenuPopup align="end" side="bottom">
-              <div className="px-3 py-2 border-b border-gray-200">
-                <div className="text-sm font-medium text-gray-900">{user.name}</div>
-                <div className="text-xs text-gray-500">
+              <div className="px-3 py-2 border-b border-border">
+                <div className="text-sm font-medium text-foreground">{user.name}</div>
+                <div className="text-xs text-muted-foreground">
                   {user.name !== user.email && <span>{user.email}</span>}
-                  {isOwner && <span className="ml-1 text-blue-600 font-medium">(Owner)</span>}
+                  {isOwner && <span className="ml-1 text-info-foreground font-medium">(Owner)</span>}
                 </div>
               </div>
               <MenuItem onClick={handleSignOut}>
                 <LogOut size={14} />
                 Sign Out
               </MenuItem>
-              <div className="px-3 py-2 border-t border-gray-200">
-                <div className="text-xs text-gray-400">
+              <div className="px-3 py-2 border-t border-border">
+                <div className="text-xs text-muted-foreground">
                   v{__APP_VERSION__} ({__GIT_COMMIT__}) &middot; {new Date(__BUILD_DATE__).toLocaleDateString()}
                 </div>
               </div>
@@ -109,7 +131,7 @@ export default function Header({ selectedConnectionId }: HeaderProps) {
           </Menu>
         ) : showSignIn ? (
           <button
-            className="text-xs text-gray-500 hover:text-gray-700 transition-colors px-2"
+            className="text-xs text-muted-foreground hover:text-foreground transition-colors px-2"
             onClick={() => navigate('/signin')}
           >
             Sign In

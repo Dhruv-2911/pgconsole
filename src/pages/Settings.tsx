@@ -3,6 +3,7 @@ import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ServersSection } from '@/components/settings/ServersSection'
 import { AIProvidersSection } from '@/components/settings/AIProvidersSection'
+import { AppearanceSection } from '@/components/settings/AppearanceSection'
 import { useSetting } from '@/hooks/useSetting'
 
 interface SettingsProps {
@@ -14,7 +15,7 @@ export default function Settings({ connectionId }: SettingsProps) {
   const { mode, isLoading } = useSetting()
 
   return (
-    <div className="flex-1 bg-white text-gray-900 overflow-auto">
+    <div className="flex-1 bg-background text-foreground overflow-auto">
       <div className="p-8">
         <Button
           variant="ghost"
@@ -30,20 +31,24 @@ export default function Settings({ connectionId }: SettingsProps) {
           <div className="space-y-12">
             <ServersSection />
             <AIProvidersSection />
+            <AppearanceSection />
           </div>
         ) : (
-          <p className="text-gray-600">
-            Settings are managed by pgconsole.toml. See the{' '}
-            <a
-              href="https://docs.pgconsole.com/configuration/config"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-blue-500 hover:underline"
-            >
-              configuration reference
-            </a>
-            .
-          </p>
+          <div className="space-y-12">
+            <p className="text-muted-foreground">
+              Settings are managed by pgconsole.toml. See the{' '}
+              <a
+                href="https://docs.pgconsole.com/configuration/config"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-info-foreground hover:underline"
+              >
+                configuration reference
+              </a>
+              .
+            </p>
+            <AppearanceSection />
+          </div>
         )}
       </div>
     </div>
