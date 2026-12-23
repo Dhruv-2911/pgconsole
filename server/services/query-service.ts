@@ -85,6 +85,8 @@ interface ColumnMeta {
   hasDefault: boolean;
 }
 
+// `client` returns every value as text (createClient's `text` option): OIDs go in as an array
+// literal, and column names come back as JSON.
 async function getColumnMetadata(
   client: ReturnType<typeof postgres>,
   columns: { name: string; type: number; table?: number }[]
@@ -99,11 +101,11 @@ async function getColumnMetadata(
   const typeRows = await client`
     SELECT oid::int as oid, typname
     FROM pg_type
-    WHERE oid = ANY(${typeOids}::oid[])
+    WHERE oid = ANY(${`{${typeOids.join(',')}}`}::oid[])
   `;
   const oidToType = new Map<number, string>();
   for (const row of typeRows) {
-    oidToType.set(row.oid as number, row.typname as string);
+    oidToType.set(Number(row.oid), row.typname as string);
   }
 
   // Get table info, primary key columns, column nullability, and columns with defaults
@@ -115,35 +117,35 @@ async function getColumnMetadata(
         n.nspname as schema_name,
         c.relname as table_name,
         COALESCE(
-          (SELECT array_agg(a.attname)
+          (SELECT json_agg(a.attname)
            FROM pg_constraint con
            JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = ANY(con.conkey)
            WHERE con.conrelid = c.oid AND con.contype = 'p'),
-          ARRAY[]::text[]
+          '[]'
         ) as pk_columns,
         COALESCE(
-          (SELECT array_agg(a.attname)
+          (SELECT json_agg(a.attname)
            FROM pg_attribute a
            WHERE a.attrelid = c.oid AND a.attnum > 0 AND a.attnotnull),
-          ARRAY[]::text[]
+          '[]'
         ) as not_null_columns,
         COALESCE(
-          (SELECT array_agg(a.attname)
+          (SELECT json_agg(a.attname)
            FROM pg_attribute a
            WHERE a.attrelid = c.oid AND a.attnum > 0 AND a.atthasdef),
-          ARRAY[]::text[]
+          '[]'
         ) as default_columns
       FROM pg_class c
       JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE c.oid = ANY(${tableOids}::oid[])
+      WHERE c.oid = ANY(${`{${tableOids.join(',')}}`}::oid[])
     `;
     for (const row of tableRows) {
-      tableInfo.set(row.oid as number, {
+      tableInfo.set(Number(row.oid), {
         schema: row.schema_name as string,
         table: row.table_name as string,
-        pkColumns: new Set(row.pk_columns as string[]),
-        notNullColumns: new Set(row.not_null_columns as string[]),
-        defaultColumns: new Set(row.default_columns as string[]),
+        pkColumns: new Set(JSON.parse(row.pk_columns as string) as string[]),
+        notNullColumns: new Set(JSON.parse(row.not_null_columns as string) as string[]),
+        defaultColumns: new Set(JSON.parse(row.default_columns as string) as string[]),
       });
     }
   }
@@ -188,7 +190,7 @@ export const queryServiceHandlers: ServiceImpl<typeof QueryService> = {
 
     const details = getConnectionDetails(req.connectionId);
     const queryId = req.queryId;
-    const client = createClient(details, user.email);
+    const client = createClient(details, user.email, { text: true });
 
     const start = Date.now();
     let backendPid = 0;
@@ -201,7 +203,7 @@ export const queryServiceHandlers: ServiceImpl<typeof QueryService> = {
     try {
       // Get backend PID for cancellation support and monitoring correlation
       const pidResult = await client`SELECT pg_backend_pid() as pid`;
-      backendPid = pidResult[0]?.pid as number ?? 0;
+      backendPid = Number(pidResult[0]?.pid ?? 0);
 
       if (queryId && backendPid) {
         activeQueries.set(queryId, { pid: backendPid, details, email: user.email });
@@ -227,7 +229,8 @@ export const queryServiceHandlers: ServiceImpl<typeof QueryService> = {
         backendPid,
       };
 
-      const result = await client.unsafe(executableSql);
+      // Rows as arrays of PostgreSQL's text (null for NULL)
+      const result = await client.unsafe(executableSql).values();
 
       const executionTimeMs = Date.now() - start;
 
@@ -255,9 +258,6 @@ export const queryServiceHandlers: ServiceImpl<typeof QueryService> = {
         }));
       }
 
-      // Get column names for row value mapping
-      const columns = columnMeta.map(cm => cm.name);
-
       auditSQL(user.email, req.connectionId, details.database, req.sql, true, executionTimeMs, result.length)
 
       // Send the rows in batches (the columns go with the first): one message for a whole result
@@ -272,15 +272,17 @@ export const queryServiceHandlers: ServiceImpl<typeof QueryService> = {
         isNullable: cm.isNullable,
         hasDefault: cm.hasDefault,
       }));
+      // Booleans still read true and false, the values the grid's editor offers.
+      const isBool = (result.columns ?? []).map(col => col.type === 16);
       let batch: { values: string[] }[] = [];
       let batchBytes = 0;
-      for (const row of result as Record<string, unknown>[]) {
-        const values = columns.map((col) => {
-          const val = row[col];
+      for (const row of result as unknown[][]) {
+        const values = columnMeta.map((_, i) => {
+          const val = row[i];
           if (val === null || val === undefined) return "";
-          if (val instanceof Date) return val.toISOString();
-          if (typeof val === "object") return JSON.stringify(val);
-          return String(val);
+          if (typeof val === "string") return isBool[i] ? (val === "t" ? "true" : "false") : val;
+          // A multi-statement batch resolves to its statements' results, which are not text
+          return JSON.stringify(val);
         });
         batch.push({ values });
         for (const value of values) batchBytes += value.length;

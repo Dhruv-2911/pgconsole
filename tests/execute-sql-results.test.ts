@@ -61,7 +61,7 @@ async function execute(sql: string): Promise<PartialMessage<ExecuteSQLResponse>[
   return messages
 }
 
-const rowsOf = (messages: PartialMessage<ExecuteSQLResponse>[]) => messages.flatMap((m) => (m.rows ?? []).map((r) => r.values))
+const rowsOf = (messages: PartialMessage<ExecuteSQLResponse>[]) => messages.flatMap((m) => (m.rows ?? []).map((r) => r.values ?? []))
 
 describe('ExecuteSQL results', () => {
   it('sends a large result in batches, in order, with the columns in the first batch', async () => {
@@ -99,6 +99,32 @@ describe('ExecuteSQL results', () => {
       expect(bytes).toBeLessThanOrEqual(1024 * 1024 + 300000)
     }
     expect(rowsOf(messages).map((r) => r[0])).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'])
+  })
+
+  it("returns values as PostgreSQL's own text, with booleans as true and false", async () => {
+    const messages = await execute(`SELECT
+      '2024-01-01 10:00'::timestamp AS ts,
+      '2024-01-01'::date AS d,
+      'infinity'::timestamptz AS inf,
+      '\\x00ff'::bytea AS b,
+      '{"n": 12345678901234567890}'::jsonb AS j,
+      true AS yes, false AS no,
+      1.5::float8 AS f, 42::int4 AS i, 9007199254740993::int8 AS big,
+      ARRAY[1, 2] AS arr,
+      NULL::text AS nothing`)
+    expect(rowsOf(messages)).toEqual([[
+      '2024-01-01 10:00:00',
+      '2024-01-01',
+      'infinity',
+      '\\x00ff',
+      '{"n": 12345678901234567890}',
+      'true', 'false',
+      '1.5', '42', '9007199254740993',
+      '{1,2}',
+      '',
+    ]])
+    const columns = messages.find((m) => m.columns?.length)!.columns!
+    expect(columns.map((c) => c.type)).toEqual(['timestamp', 'date', 'timestamptz', 'bytea', 'jsonb', 'bool', 'bool', 'float8', 'int4', 'int8', '_int4', 'text'])
   })
 
   it('audits the statement once, with its row count', async () => {

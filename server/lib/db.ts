@@ -37,8 +37,23 @@ export function formatAppName(appUser?: string): string {
   return `pgconsole/${truncated}`;
 }
 
-export function createClient(details: ConnectionDetails, appUser?: string) {
+// postgres.js turns numbers, booleans, JSON, dates and bytea into JavaScript values: the types
+// it parses by default. A client made with `text: true` leaves them as PostgreSQL's text, as psql
+// shows it. Parsing a large result costs more than reading it; a Date moves a timestamp without
+// time zone into this process's zone and fails on infinity; JSON.parse rounds big numbers.
+// fetch_types: false leaves arrays as text too, and saves a catalog query per connection.
+const TEXT_TYPES: Record<string, postgres.PostgresType> = {
+  text: {
+    to: 25,
+    from: [16, 17, 21, 23, 26, 114, 700, 701, 1082, 1114, 1184, 3802],
+    serialize: (x: unknown) => String(x),
+    parse: (x: string) => x,
+  },
+};
+
+export function createClient(details: ConnectionDetails, appUser?: string, options: { text?: boolean } = {}) {
   return postgres({
+    ...(options.text && { types: TEXT_TYPES, fetch_types: false }),
     host: details.host,
     port: details.port,
     database: details.database,
