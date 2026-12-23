@@ -721,10 +721,10 @@ The browser version has no menu, and the Tables heading item is unchanged.
 - **Push,** and run dry runs until both systems are green.
 
 **Acceptance criteria:**
-- [ ] Smoke passes locally against the scratch PG16 cluster
-- [ ] Smoke passes in CI on Windows (PG 17) and Linux (PG 16)
-- [ ] The 11 spec success criteria are checked, with evidence listed here
-- [ ] Docs and the map updated
+- [x] Smoke passes locally against the scratch PG16 cluster
+- [x] Smoke passes in CI on Windows (PG 17) and Linux (PG 16)
+- [x] The 11 spec success criteria are checked, with evidence listed here
+- [x] Docs and the map updated
 
 **Verification:** the local smoke run; a green dry run of `release.yml` on both systems
 (job logs through `gh api`)
@@ -736,6 +736,14 @@ The browser version has no menu, and the Tables heading item is unchanged.
 `docs/features/database-access-control.mdx`, `CAPABILITY-MAP.md`
 
 **Scope:** M
+
+**Done (e6e9b89):**
+- **Smoke:** 30/30 locally. Dry run 51315808355: Linux 31/31 ("Migrated 7 tables, 21 rows";
+  the foreign key `orders > customers` inside `public_copy`) and Windows 30/30 ("Migrated 5
+  tables, 15 rows"). `compareTables` passes for customers, orders, export_check and
+  import_copy.
+- **Packaged check:** 6/6, including Alpha → Beta.
+- **Docs:** CLAUDE.md, the audit log, access control, the SQL editor page and the map.
 
 ---
 

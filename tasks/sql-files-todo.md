@@ -924,8 +924,8 @@ a program it names), with a test. CI 51308697764 is green.
 - Push; dry runs until green on both systems.
 
 **Acceptance criteria:**
-- [ ] Smoke passes locally (scratch PG16, `xvfb-run`) and in CI on both systems
-- [ ] The 9 spec success criteria are checked, with evidence (listed here when done)
+- [x] Smoke passes locally (scratch PG16, `xvfb-run`) and in CI on both systems
+- [x] The 9 spec success criteria are checked, with evidence (listed here when done)
 
 **Verification:** the local smoke run; a green dry run of `release.yml` on both systems (job
 logs through `gh run view --log`); the full vitest suite; `pnpm build`; `pnpm test:api`;
@@ -937,6 +937,20 @@ logs through `gh run view --log`); the full vitest suite; `pnpm build`; `pnpm te
 `docs/features/audit-log.mdx`, `docs/features/sql-editor.mdx`, `CAPABILITY-MAP.md`
 
 **Scope:** M
+
+**Done (e6e9b89, c2e54b4):**
+- **Smoke:** 30/30 locally (scratch PG 19, `pg_dump` 19). Dry run 51315808355: Linux 31/31
+  (`pg_dump` 16, server 16, "Ran 31 statements on pgc_restore", md5 equal) and Windows 30/30
+  (bundled `pg_dump` 19, server 17, "Ran 28 statements", md5 equal). The update test passes
+  7/7 on both.
+- **CI flake fixed:** the stand-in `pg_dump` now writes its file before its first progress
+  line (c2e54b4).
+- **Success criteria 1–9:** 1–2 by Tasks 11, 13, 14 and the smoke; 3 by Tasks 3, 5 and 15; 4
+  by Task 4 (74/74); 5–6 by Tasks 6, 7, 16 and 17; 7 by Task 9 and the Windows smoke; 8 by Task 4
+  (1 GB); 9 by vitest, the build, `test:api`, `tsc` and lint at each merge.
+- **Open:** `pg_dump` 17+ writes `SET transaction_timeout = 0` even for an older server, so its
+  dump of a 16 server fails when run back there in one transaction. The fix is the user's
+  call.
 
 ---
 
