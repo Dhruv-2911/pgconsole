@@ -2,8 +2,7 @@
 // (https://www.postgresql.org/docs/current/sql-copy.html, "Text Format"): fields between tabs,
 // \N for NULL, and backslash escapes. The values stay text; Postgres converts them to their
 // columns' types, as in the import (SPEC-sql-files.md).
-import { SqlFileError } from './lexer'
-import type { ImportRow } from '../import/types'
+import { ImportFileError, type ImportRow } from '../import/types'
 
 const TAB = 9
 const BACKSLASH = 92
@@ -17,6 +16,9 @@ const hexValue = (c: number) => (c >= 48 && c <= 57 ? c - 48 : c >= 97 && c <= 1
 
 // Kept as \uFEFF if the bytes spell one.
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+
+// A row the file gets wrong: the COPY fails, as Postgres would fail it
+const rowError = (line: number, message: string) => new ImportFileError(`Line ${line.toLocaleString('en-US')}: ${message}`, line)
 
 const plural = (n: number, word: string) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`
 
@@ -33,7 +35,7 @@ export function decodeCopyLine(text: string, line: number, columnCount: number):
     try {
       value += utf8.decode(Uint8Array.from(bytes))
     } catch {
-      throw new SqlFileError(line, "COPY data isn't UTF-8 text")
+      throw rowError(line, "COPY data isn't UTF-8 text")
     }
     bytes.length = 0
   }
@@ -54,7 +56,7 @@ export function decodeCopyLine(text: string, line: number, columnCount: number):
       continue
     }
     // A backslash: the character after it says what it is
-    if (at + 1 >= text.length) throw new SqlFileError(line, 'a line of COPY data ends with a backslash')
+    if (at + 1 >= text.length) throw rowError(line, 'a line of COPY data ends with a backslash')
     const c = text.charCodeAt(at + 1)
     let next = at + 2
     if (isOctal(c)) {
@@ -73,7 +75,7 @@ export function decodeCopyLine(text: string, line: number, columnCount: number):
   }
 
   if (values.length !== columnCount) {
-    throw new SqlFileError(line, `COPY data has ${plural(values.length, 'field')}; the table has ${plural(columnCount, 'column')}`)
+    throw rowError(line, `COPY data has ${plural(values.length, 'field')}; the table has ${plural(columnCount, 'column')}`)
   }
   return { row: line, values }
 }

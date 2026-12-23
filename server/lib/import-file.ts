@@ -168,7 +168,13 @@ export interface CatalogColumn {
   key: boolean
 }
 
-export async function tableColumns(tx: postgres.TransactionSql, schema: string, table: string): Promise<CatalogColumn[] | undefined> {
+// A transaction of postgres.js, or the SQL file runner's session (server/lib/sql-file/run.ts).
+type Session = Pick<postgres.TransactionSql, 'unsafe'>
+interface Savepoints {
+  savepoint(fn: (sql: Session) => Promise<unknown>): Promise<unknown>
+}
+
+export async function tableColumns(tx: Session, schema: string, table: string): Promise<CatalogColumn[] | undefined> {
   const [found] = await tx.unsafe(
     'SELECT c.oid, c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = $1 AND c.relname = $2',
     [schema, table])
@@ -197,8 +203,10 @@ const parameters = (load: Load[], rows: ImportRow[]) => load.map((c) => rows.map
 // A batch failed: its rows are tried one by one to find the first that fails, and that row's
 // values one by one to find the column. Rows tried before it stay, as they would have in
 // order; the transaction is rolled back anyway. A new table's types were guessed (or typed),
-// so its message suggests text for the column.
-async function findBadRow(tx: postgres.TransactionSql, sql: string, load: Load[], batch: ImportRow[], batchError: postgres.PostgresError, newTable: boolean): Promise<Error> {
+// so its message suggests text for the column. A SQL file's COPY data labels its rows Line.
+export async function findBadRow(
+  tx: Savepoints, sql: string, load: Load[], batch: ImportRow[], batchError: postgres.PostgresError, newTable: boolean, label = 'Row',
+): Promise<Error> {
   for (const row of batch) {
     try {
       await tx.savepoint((sp) => sp.unsafe(sql, parameters(load, [row])))
@@ -212,15 +220,15 @@ async function findBadRow(tx: postgres.TransactionSql, sql: string, load: Load[]
         } catch (castError) {
           if (!(castError instanceof postgres.PostgresError)) return castError as Error
           const hint = newTable ? `. To keep such values, choose the type text for "${column.name}".` : ''
-          return new ImportFileError(`Row ${count(row.row)}, column "${column.name}": ${castError.message}${hint}`, row.row, column.name)
+          return new ImportFileError(`${label} ${count(row.row)}, column "${column.name}": ${castError.message}${hint}`, row.row, column.name)
         }
       }
       const column = err.column_name
-      return new ImportFileError(`Row ${count(row.row)}${column ? `, column "${column}"` : ''}: ${err.message}`, row.row, column)
+      return new ImportFileError(`${label} ${count(row.row)}${column ? `, column "${column}"` : ''}: ${err.message}`, row.row, column)
     }
   }
   const first = batch[0].row
-  return new ImportFileError(`Rows ${count(first)}–${count(batch[batch.length - 1].row)}: ${batchError.message}`, first)
+  return new ImportFileError(`${label}s ${count(first)}–${count(batch[batch.length - 1].row)}: ${batchError.message}`, first)
 }
 
 export async function importFile(options: ImportFileOptions): Promise<{ rows: number }> {

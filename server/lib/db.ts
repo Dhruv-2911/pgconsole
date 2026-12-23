@@ -51,9 +51,12 @@ const TEXT_TYPES: Record<string, postgres.PostgresType> = {
   },
 };
 
-export function createClient(details: ConnectionDetails, appUser?: string, options: { text?: boolean } = {}) {
+// A session (the SQL file runner's: its SETs and transactions span statements) must stay one
+// connection: postgres.js otherwise replaces a connection after 30 to 60 minutes.
+export function createClient(details: ConnectionDetails, appUser?: string, options: { text?: boolean; session?: boolean } = {}) {
   return postgres({
     ...(options.text && { types: TEXT_TYPES, fetch_types: false }),
+    ...(options.session && { max_lifetime: null }),
     host: details.host,
     port: details.port,
     database: details.database,
