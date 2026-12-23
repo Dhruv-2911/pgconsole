@@ -6,8 +6,9 @@ Index: [CAPABILITY-MAP.md](../CAPABILITY-MAP.md). Previous module:
 Detailed tasks: [sql-files-todo.md](sql-files-todo.md). Archive both files to `tasks/done/` when the module is done.
 
 Status: **Approved 2026-12-23** (your "Go ahead"): the open questions' proposals are adopted,
-except 15 (the Visual C++ runtime) and 16 (the download that pins the zip's hash), which wait
-for your answer. Shared groundwork landed first as 67c7f56 (the import engine's insert
+15 and 16 answered 2026-12-23 ("pin the hash and bundle the DLLs"): the zip is pinned
+(SHA-256 f46b3a4e…37e80), `vcruntime140.dll` ships from Visual Studio's redistributable files, and
+the LGPL DLLs are gettext 1.0 (`libintl-8.dll`) and libiconv 1.19 (CI run 51304440968). Shared groundwork landed first as 67c7f56 (the import engine's insert
 helpers exported; `tests/pg-cluster.ts`). One commit per task on `feat/desktop-settings`.
 Pushes are CI dry runs. Tagging and releasing it is your call after the review and is not a
 task here.

@@ -461,13 +461,13 @@ files, in order), 6
 - `.gitignore`: `build/pg-win/` and the cache folder.
 
 **Acceptance criteria:**
-- [ ] The fetch script, against a zip the test builds and serves from a local HTTP server:
+- [x] The fetch script, against a zip the test builds and serves from a local HTTP server:
   - a SHA-256 mismatch is refused and nothing is extracted;
   - with the right hash, exactly the listed files and licences arrive;
   - a cached zip with the right hash isn't downloaded again.
-- [ ] The check script, on recorded `dumpbin` output: passes when every import is bundled
+- [x] The check script, on recorded `dumpbin` output: passes when every import is bundled
       or allowed; fails naming the missing DLL and what imports it
-- [ ] No test downloads anything
+- [x] No test downloads anything
 
 **Verification:** `pnpm vitest run --exclude '.claude/**' --exclude '**/node_modules/**' tests/desktop-pg-windows.test.ts`;
 `pnpm exec eslint scripts/fetch-pg-windows.mjs scripts/check-pg-windows-deps.mjs tests/desktop-pg-windows.test.ts`
@@ -497,11 +497,11 @@ files, in order), 6
 - Push; a dry run.
 
 **Acceptance criteria:**
-- [ ] A dry run is green on Windows: the dependency check passes, the installed
+- [x] A dry run is green on Windows: the dependency check passes, the installed
       `pg_dump.exe --version` prints `pg_dump (PostgreSQL) 19.…`, and the licences are in
       `resources\pg\licenses`
-- [ ] The Linux job and the update test are unchanged and green
-- [ ] The installer's growth is reported (estimate 15–20 MB)
+- [x] The Linux job and the update test are unchanged and green
+- [x] The installer's growth is reported (estimate 15–20 MB)
 
 **Verification:** the dry run's job logs (`gh run view --log`)
 
