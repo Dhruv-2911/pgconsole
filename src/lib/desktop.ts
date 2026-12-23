@@ -46,6 +46,9 @@ export interface PgconsoleDesktop {
   // File → Save As…: the Save dialog; the new file keeps the given file's line endings and
   // BOM (LF without a BOM when there is none). Null: cancelled.
   saveSqlFileAs(suggestedName: string, text: string, file?: SqlFile): Promise<SqlFile | SqlFileError | null>
+  // File → Run SQL File…: the Open dialog; the token names the chosen file to RunSqlFile, which
+  // uses it up. Null: cancelled.
+  chooseSqlFile(): Promise<{ token: string; fileName: string; size: number } | null>
   // Tells the app the page's theme, for View → Theme and the native menus and dialogs.
   setTheme(theme: ThemeSetting): void
   // Runs the callback when a theme is chosen from View → Theme; returns an unsubscribe.

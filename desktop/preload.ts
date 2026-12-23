@@ -5,6 +5,7 @@ import {
   EXPORT_CHOOSE_CHANNEL,
   EXPORT_SHOW_CHANNEL,
   IMPORT_CHOOSE_CHANNEL,
+  SQL_FILE_CHOOSE_CHANNEL,
   SQL_FILE_OPEN_CHANNEL,
   SQL_FILE_SAVE_AS_CHANNEL,
   SQL_FILE_SAVE_CHANNEL,
@@ -18,8 +19,8 @@ import {
 } from './menu'
 
 // The page's only ways into Electron: events from the menus (File → Settings…, the file
-// items, View → Theme), the export, import and editor file calls, its theme and whether a
-// database is open. The IPC event itself (which carries the
+// items, View → Theme), the export, import, editor file and Run SQL File calls, its theme and
+// whether a database is open. The IPC event itself (which carries the
 // sender) never reaches the page.
 const desktop: PgconsoleDesktop = {
   onOpenSettings(callback) {
@@ -56,6 +57,9 @@ const desktop: PgconsoleDesktop = {
   },
   saveSqlFileAs(suggestedName, text, file) {
     return ipcRenderer.invoke(SQL_FILE_SAVE_AS_CHANNEL, suggestedName, text, file)
+  },
+  chooseSqlFile() {
+    return ipcRenderer.invoke(SQL_FILE_CHOOSE_CHANNEL)
   },
   setTheme(theme) {
     ipcRenderer.send(SET_THEME_CHANNEL, theme)

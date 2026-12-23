@@ -1,19 +1,29 @@
-import { app, dialog, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
+import { app, dialog, ipcMain, type BrowserWindow, type IpcMainInvokeEvent, type UtilityProcess } from 'electron'
+import { randomBytes } from 'crypto'
+import { stat } from 'fs/promises'
 import path from 'path'
-import { SQL_FILE_OPEN_CHANNEL, SQL_FILE_SAVE_AS_CHANNEL, SQL_FILE_SAVE_CHANNEL } from './export-channels'
-import { fromAppPage } from './export-file'
+import { SQL_FILE_CHOOSE_CHANNEL, SQL_FILE_OPEN_CHANNEL, SQL_FILE_SAVE_AS_CHANNEL, SQL_FILE_SAVE_CHANNEL } from './export-channels'
+import { fromAppPage, giveToBackend } from './export-file'
 import { ChosenFiles, sqlFileActions } from './sql-file-io'
 
 // Editor files (SPEC-sql-files.md): File → Open…, Save and Save As… for the page's query tabs.
 // The dialogs are shown here; reading and writing is in sql-file-io.ts. The page gets a file's
 // path and text, and can only write back to files chosen in these dialogs.
+// File → Run SQL File… gives the backend the chosen file under a token, as an import does: the
+// page gets only the token, the name and the size.
 
 const FILTERS = [
   { name: 'SQL', extensions: ['sql'] },
   { name: 'All files', extensions: ['*'] },
 ]
 
-export async function registerSqlFiles({ window, dataDir }: { window: () => BrowserWindow | undefined; dataDir: string }): Promise<void> {
+interface Options {
+  window: () => BrowserWindow | undefined
+  backend: () => UtilityProcess | undefined
+  dataDir: string
+}
+
+export async function registerSqlFiles({ window, backend, dataDir }: Options): Promise<void> {
   const chosen = await ChosenFiles.load(path.join(dataDir, 'sql-files.json'))
   // The window, checked by each handler before any dialog is shown.
   const appWindow = (event: IpcMainInvokeEvent) => {
@@ -58,4 +68,17 @@ export async function registerSqlFiles({ window, dataDir }: { window: () => Brow
   ipcMain.handle(SQL_FILE_SAVE_CHANNEL, (event, file: unknown, text: unknown) => actionsFor(appWindow(event)).save(file, text))
   ipcMain.handle(SQL_FILE_SAVE_AS_CHANNEL, (event, suggestedName: unknown, text: unknown, file: unknown) =>
     actionsFor(appWindow(event)).saveAs(suggestedName, text, file ?? undefined))
+
+  ipcMain.handle(SQL_FILE_CHOOSE_CHANNEL, async (event) => {
+    const win = appWindow(event)
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: 'Run SQL File', filters: FILTERS, properties: ['openFile'] })
+    const filePath = filePaths[0]
+    if (canceled || !filePath) return null
+    const { size } = await stat(filePath)
+    const child = backend()
+    if (!child) throw new Error("pgconsole's backend isn't running")
+    const token = randomBytes(32).toString('base64url')
+    await giveToBackend(child, 'sql-file', token, filePath)
+    return { token, fileName: path.basename(filePath), size }
+  })
 }

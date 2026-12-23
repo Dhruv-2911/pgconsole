@@ -14,7 +14,8 @@ import { initSettingsStore } from './lib/settings/store'
 import { loopbackHostGuard } from './lib/settings/host-guard'
 import { createKeyfileCipher, setSecretCipher } from './lib/settings/secrets'
 import { waitForInit, postReady, acceptChosenFiles, type ParentPort } from './lib/settings/desktop'
-import { createExportFileRegistry, setExportFileRegistry, setImportFileRegistry, IMPORT_TOKEN_TTL_MS } from './lib/export-file'
+import { createExportFileRegistry, setExportFileRegistry, setImportFileRegistry, setSqlFileRegistry, IMPORT_TOKEN_TTL_MS } from './lib/export-file'
+import { setBundledPgDump } from './lib/pg-tools'
 import { desktopTokenGate } from './lib/settings/token-gate'
 
 // __dirname is provided by esbuild banner
@@ -120,6 +121,12 @@ async function start() {
         const importFiles = createExportFileRegistry(Date.now, IMPORT_TOKEN_TTL_MS)
         setImportFileRegistry(importFiles)
         acceptChosenFiles(parentPort, 'import-file', importFiles)
+        // Run SQL File reads only files its Open dialog chose, and dumps use the app's own
+        // pg_dump when it ships one (SPEC-sql-files.md).
+        const sqlFiles = createExportFileRegistry(Date.now, IMPORT_TOKEN_TTL_MS)
+        setSqlFileRegistry(sqlFiles)
+        acceptChosenFiles(parentPort, 'sql-file', sqlFiles)
+        setBundledPgDump(init.pgDump)
       } catch (error) {
         console.error(`Error: ${error instanceof Error ? error.message : error}`)
         process.exit(1)

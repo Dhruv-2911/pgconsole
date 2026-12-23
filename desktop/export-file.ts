@@ -66,7 +66,7 @@ export function fromAppPage(event: IpcMainInvokeEvent, win: BrowserWindow): bool
 }
 
 // Resolves once the backend has the file, so an export or import with the token can start at once.
-export function giveToBackend(child: UtilityProcess, type: 'export-file' | 'import-file', token: string, filePath: string): Promise<void> {
+export function giveToBackend(child: UtilityProcess, type: 'export-file' | 'import-file' | 'sql-file', token: string, filePath: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const answered = (message: { type?: string; token?: string }) => {
       if (message?.type !== `${type}-added` || message.token !== token) return

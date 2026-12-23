@@ -2,6 +2,7 @@
 // process. The app sends the settings key and the per-launch token over the process's
 // message port (never argv or the environment); the server answers with its port.
 // Later, the app sends each file chosen in its Save dialog for an export, the same way.
+// On Windows, the init message also names the pg_dump the app ships (SPEC-sql-files.md).
 import path from 'path'
 import type { ExportFileRegistry } from '../export-file'
 
@@ -15,6 +16,7 @@ export interface ParentPort {
 export interface DesktopInit {
   dataKey: Buffer
   token: string
+  pgDump?: string // the app's own pg_dump, an absolute path
 }
 
 const KEY_BYTES = 32
@@ -36,22 +38,23 @@ export function waitForInit(port: ParentPort, timeoutMs = INIT_TIMEOUT_MS): Prom
 
 function parseInit(data: unknown): DesktopInit | undefined {
   if (typeof data !== 'object' || data === null) return undefined
-  const { type, dataKey, token } = data as Record<string, unknown>
+  const { type, dataKey, token, pgDump } = data as Record<string, unknown>
   if (type !== 'init' || typeof dataKey !== 'string' || typeof token !== 'string') return undefined
   if (token.length < MIN_TOKEN_LENGTH) return undefined
+  if (pgDump !== undefined && (typeof pgDump !== 'string' || !path.isAbsolute(pgDump))) return undefined
   const key = Buffer.from(dataKey, 'base64')
   // Buffer.from skips characters that aren't base64; a round trip catches them.
   if (key.length !== KEY_BYTES || key.toString('base64') !== dataKey) return undefined
-  return { dataKey: key, token }
+  return pgDump === undefined ? { dataKey: key, token } : { dataKey: key, token, pgDump }
 }
 
 export function postReady(port: ParentPort, listeningPort: number): void {
   port.postMessage({ type: 'ready', port: listeningPort })
 }
 
-// A file the user chose in the app's Save dialog (export-file) or Open dialog (import-file),
-// named by a token.
-export type ChosenFileMessage = 'export-file' | 'import-file'
+// A file the user chose in the app's Save dialog (export-file) or Open dialog (import-file,
+// and sql-file for Run SQL File), named by a token.
+export type ChosenFileMessage = 'export-file' | 'import-file' | 'sql-file'
 
 export function parseChosenFile(data: unknown, expected: ChosenFileMessage): { token: string; path: string } | undefined {
   if (typeof data !== 'object' || data === null) return undefined

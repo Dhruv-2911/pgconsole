@@ -1,5 +1,6 @@
 import { app, dialog, ipcMain, Menu, nativeTheme, net, protocol, safeStorage, shell, type BrowserWindow, type MessageBoxOptions } from 'electron'
 import { randomBytes } from 'crypto'
+import { existsSync } from 'fs'
 import { mkdir } from 'fs/promises'
 import path from 'path'
 import { APP_DIR_NAME } from '../server/lib/settings/data-dir'
@@ -28,6 +29,9 @@ app.setPath('userData', dataDir)
 const logFile = path.join(dataDir, 'logs', 'backend.log')
 const logsDir = path.dirname(logFile)
 const DOCS_URL = 'https://docs.pgconsole.com'
+// The Windows installer ships pg_dump and its DLLs as resources\pg (SPEC-sql-files.md); on
+// Linux the backend finds an installed one.
+const bundledPgDump = path.join(process.resourcesPath, 'pg', 'bin', 'pg_dump.exe')
 const QUIT_TIMEOUT_MS = 3_000
 
 // The window's origin, registered before the app is ready: standard (relative URLs and
@@ -77,6 +81,7 @@ async function launchBackend(dataKey: Buffer, notes: string[]): Promise<void> {
     token: randomBytes(32).toString('base64url'),
     logFile,
     notes,
+    pgDump: process.platform === 'win32' && existsSync(bundledPgDump) ? bundledPgDump : undefined,
   })
   backend = started
   started.child.once('exit', (code) => {
@@ -121,7 +126,7 @@ async function start(): Promise<void> {
   restrictPermissions()
   registerExportFiles({ window: () => mainWindow, backend: () => backend?.child })
   registerImportFiles({ window: () => mainWindow, backend: () => backend?.child })
-  await registerSqlFiles({ window: () => mainWindow, dataDir })
+  await registerSqlFiles({ window: () => mainWindow, backend: () => backend?.child, dataDir })
   const updater = await createUpdater({ dataDir, logsDir, window: () => mainWindow })
 
   // View → Theme. The native menus, dialogs and title bar follow nativeTheme, and so does the

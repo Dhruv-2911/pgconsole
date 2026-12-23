@@ -16,13 +16,14 @@ interface StartOptions {
   token: string
   logFile: string
   notes: string[] // written at the top of the log
+  pgDump?: string // the app's own pg_dump (Windows), for dumps
 }
 
 const READY_TIMEOUT_MS = 20_000
 
 // Runs dist/server.mjs in an Electron utility process. The key and token go over the
 // process's message port, never argv or the environment; the backend answers with its port.
-export async function startBackend({ serverPath, dataDir, dataKey, token, logFile, notes }: StartOptions): Promise<Backend> {
+export async function startBackend({ serverPath, dataDir, dataKey, token, logFile, notes, pgDump }: StartOptions): Promise<Backend> {
   const log = await openLog(logFile)
   for (const note of notes) log.write(`[desktop] ${note}\n`)
   const child = utilityProcess.fork(serverPath, ['--desktop', '--data-dir', dataDir], {
@@ -32,7 +33,7 @@ export async function startBackend({ serverPath, dataDir, dataKey, token, logFil
   child.stdout?.pipe(log, { end: false })
   child.stderr?.pipe(log, { end: false })
   child.once('exit', () => log.end())
-  child.postMessage({ type: 'init', dataKey: dataKey.toString('base64'), token })
+  child.postMessage({ type: 'init', dataKey: dataKey.toString('base64'), token, ...(pgDump ? { pgDump } : {}) })
 
   const port = await new Promise<number>((resolve, reject) => {
     const timer = setTimeout(() => {
