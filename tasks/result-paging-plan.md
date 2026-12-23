@@ -28,6 +28,16 @@ Active module: `result-paging` ([SPEC-result-paging.md](../SPEC-result-paging.md
 - [x] **Task 5: docs and the packaged check** (S, mine). `.claude/CLAUDE.md` (QueryService, the
   store), `CAPABILITY-MAP.md`; the packaged app's timings and memory (success criteria 1, 3);
   smoke test; dry run.
+- [x] **Task 6: close buttons on result tabs** (S). An × on each result tab (on hover, named
+  "Close result <title>") and middle-click; the tab to the right becomes active, else the one to
+  the left; the kept result goes by the existing release path, with no prompt for staged edits
+  (as closing the editor tab). Evidence: `tests/result-tabs.test.ts` (10 tests: the next active
+  tab, the last tab, one release per closed kept result, none for one already released or sent
+  whole); headless Chrome on `dist/server.mjs` (settings mode, `perf`): `SELECT * FROM perf_big`
+  and a 200,000-row query kept side by side; closing the first sent one `ReleaseResult` and its
+  id then gave `not_found`, the other still paged; closing the last (middle-click) released it
+  and showed "Run a query to see results"; light and dark. Results sent whole sent no
+  `ReleaseResult`.
 
 **Packaged app** (`time-paging.mjs`, alpha cluster PG 16, `perf_big` with 2,000,000 rows × 10
 columns):

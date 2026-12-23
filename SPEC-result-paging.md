@@ -50,8 +50,9 @@ time. pgconsole will do the same with the grid's existing pages of 10,000 rows.
      2,000,000 rows of 10 columns come to about 840 MB in Node 22, against 245 MB of text, so a
      second such result pushes out the first.
    - "Oldest first" means least recently used.
-   - Result tabs have no close button today. A result goes when its editor tab closes or its
-     query runs again.
+   - Closing a result tab (its ×, or a middle-click) releases its result. The tab to its right
+     becomes active, else the one to its left. Its staged edits go without a prompt, as when
+     its editor tab closes.
 8. **Inline edits, staged changes, pinned rows and the row detail panel** keep working on the
    rows of the shown page; row numbers count from the start of the result.
 9. **Desktop and browser alike.** MCP is unchanged (it caps its rows already).
