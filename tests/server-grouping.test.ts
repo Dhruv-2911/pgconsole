@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { connectionsToPing, groupConnectionsByServer, shouldAutoRefresh } from '../src/lib/server-grouping'
+import { groupConnectionsByServer } from '../src/lib/server-grouping'
 
 function conn(id: string, database: string, serverId = '', serverName = '') {
   return { id, database, serverId, serverName }
@@ -51,56 +51,5 @@ describe('groupConnectionsByServer', () => {
 
   it('returns nothing for no connections', () => {
     expect(groupConnectionsByServer([])).toEqual({ groups: [], ungrouped: [] })
-  })
-})
-
-describe('shouldAutoRefresh', () => {
-  const fresh = { lastRefreshedAt: '', lastError: '' }
-
-  it('refreshes a saved server not yet refreshed or requested this session', () => {
-    expect(shouldAutoRefresh('s1', fresh, new Set())).toBe(true)
-  })
-
-  it('does not refresh a TOML connection, which has no server', () => {
-    expect(shouldAutoRefresh('', fresh, new Set())).toBe(false)
-  })
-
-  it('does not refresh a server it has no status for', () => {
-    expect(shouldAutoRefresh('s1', undefined, new Set())).toBe(false)
-  })
-
-  it('does not refresh a server already requested this session', () => {
-    expect(shouldAutoRefresh('s1', fresh, new Set(['s1']))).toBe(false)
-  })
-
-  it('does not refresh a server the backend already refreshed since it started', () => {
-    expect(shouldAutoRefresh('s1', { lastRefreshedAt: '2026-12-18T10:00:00Z', lastError: '' }, new Set())).toBe(false)
-  })
-
-  it('does not retry a server whose discovery already failed since the backend started', () => {
-    expect(shouldAutoRefresh('s1', { lastRefreshedAt: '', lastError: "Can't reach 10.0.0.5:5432." }, new Set())).toBe(false)
-  })
-})
-
-describe('connectionsToPing', () => {
-  const settings = [
-    conn('s1/app', 'app', 's1', 'Prod'),
-    conn('s2/app', 'app', 's2', 'Staging'),
-    conn('s1/sales', 'sales', 's1', 'Prod'),
-  ]
-
-  it("pings only the databases on the open database's server", () => {
-    expect(connectionsToPing(settings, 's1/sales').map((c) => c.id)).toEqual(['s1/app', 's1/sales'])
-  })
-
-  it('pings nothing in settings mode when no database is open', () => {
-    expect(connectionsToPing(settings, '')).toEqual([])
-  })
-
-  it('pings every TOML connection, as before', () => {
-    const toml = [conn('prod', 'postgres'), conn('analytics', 'warehouse')]
-
-    expect(connectionsToPing(toml, 'prod')).toEqual(toml)
-    expect(connectionsToPing(toml, '')).toEqual(toml)
   })
 })

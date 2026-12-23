@@ -1,15 +1,16 @@
 import { useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ChevronDown, Database, AlertCircle, Loader2, Activity } from 'lucide-react'
+import { ChevronDown, Database, AlertCircle, Loader2, Activity, RefreshCw } from 'lucide-react'
 import { Tooltip, TooltipTrigger, TooltipPopup } from './ui/tooltip'
 import { Menu, MenuTrigger, MenuPopup, MenuItem, MenuSeparator, MenuGroup, MenuGroupLabel } from './ui/menu'
 import { Button } from './ui/button'
 import { Badge } from './ui/badge'
-import { useConnections, useConnectionHealth } from '../hooks/useQuery'
+import { useConnections, useConnectionHealth, useServerDatabases } from '../hooks/useQuery'
+import { useRefreshServerDatabases } from '../hooks/useSettings'
 import { connectionClient } from '../lib/connect-client'
 import { useSession } from '../lib/auth-client'
 import { useSetting } from '../hooks/useSetting'
-import { connectionsToPing, groupConnectionsByServer } from '../lib/server-grouping'
+import { groupConnectionsByServer } from '../lib/server-grouping'
 import type { Connection } from '../gen/connection_pb'
 
 const PERMISSION_VARIANTS: Record<string, 'default' | 'warning' | 'info' | 'muted' | 'success' | 'secondary' | 'outline'> = {
@@ -29,26 +30,15 @@ function sortPermissions(permissions: string[]): string[] {
   return [...permissions].sort((a, b) => PERMISSION_ORDER.indexOf(a) - PERMISSION_ORDER.indexOf(b))
 }
 
-interface ConnectionSwitcherProps {
-  selectedConnectionId: string
-}
+type PingResult = { loading: boolean; latencyMs?: number; error?: string }
 
-export function ConnectionSwitcher({ selectedConnectionId }: ConnectionSwitcherProps) {
-  const navigate = useNavigate()
-  const { data: connections, isLoading } = useConnections()
-  const { authEnabled } = useSession()
-  const { mode } = useSetting()
-
-  // Test current connection health
-  const { data: healthCheck } = useConnectionHealth(selectedConnectionId, !!selectedConnectionId)
-  const isConnectionDown = healthCheck && !healthCheck.success
-
-  const [pingResults, setPingResults] = useState<Record<string, { loading: boolean; latencyMs?: number; error?: string }>>({})
+// Ping tests each given connection; the menu shows its latency or error next to it.
+function usePing() {
+  const [pingResults, setPingResults] = useState<Record<string, PingResult>>({})
   const isPinging = Object.values(pingResults).some((r) => r.loading)
 
-  const handlePing = useCallback(() => {
-    if (!connections || isPinging) return
-    const targets = connectionsToPing(connections, selectedConnectionId)
+  const ping = useCallback((targets: Connection[]) => {
+    if (isPinging) return
     const initial: Record<string, { loading: boolean }> = {}
     for (const conn of targets) {
       initial[conn.id] = { loading: true }
@@ -75,7 +65,51 @@ export function ConnectionSwitcher({ selectedConnectionId }: ConnectionSwitcherP
         },
       )
     }
-  }, [connections, isPinging, selectedConnectionId])
+  }, [isPinging])
+
+  return { pingResults, isPinging, ping }
+}
+
+function PingStatus({ ping }: { ping: PingResult }) {
+  return (
+    <span className="ml-auto pl-2 shrink-0">
+      {ping.loading ? (
+        <Loader2 size={14} className="animate-spin text-muted-foreground" />
+      ) : ping.error ? (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <span className="flex items-center">
+                <AlertCircle size={14} className="text-red-500" />
+              </span>
+            }
+          />
+          <TooltipPopup side="right" className="z-[100]">
+            <span className="text-xs">{ping.error}</span>
+          </TooltipPopup>
+        </Tooltip>
+      ) : (
+        <span className="text-xs text-green-600">{ping.latencyMs}ms</span>
+      )}
+    </span>
+  )
+}
+
+interface ConnectionSwitcherProps {
+  selectedConnectionId: string
+}
+
+export function ConnectionSwitcher({ selectedConnectionId }: ConnectionSwitcherProps) {
+  const navigate = useNavigate()
+  const { data: connections, isLoading } = useConnections()
+  const { authEnabled } = useSession()
+  const { mode } = useSetting()
+
+  // Test current connection health
+  const { data: healthCheck } = useConnectionHealth(selectedConnectionId, !!selectedConnectionId)
+  const isConnectionDown = healthCheck && !healthCheck.success
+
+  const { pingResults, isPinging, ping } = usePing()
 
   const currentConnection = connections?.find((c) => c.id === selectedConnectionId)
 
@@ -109,11 +143,14 @@ export function ConnectionSwitcher({ selectedConnectionId }: ConnectionSwitcherP
     )
   }
 
-  // Settings-mode databases sit under a heading per server and show only their name;
-  // TOML connections have no server and render as before.
-  const grouped = groupConnectionsByServer(connections)
-  const renderConnection = (conn: Connection, inGroup: boolean) => {
-    const ping = pingResults[conn.id]
+  // Settings mode: every database belongs to a saved server, picked in two dropdowns.
+  // TOML connections have no server and keep the single list below.
+  if (connections.some((c) => c.serverId)) {
+    return <ServerDatabaseSwitcher connections={connections} selectedConnectionId={selectedConnectionId} />
+  }
+
+  const renderConnection = (conn: Connection) => {
+    const pingResult = pingResults[conn.id]
     return (
       <MenuItem
         key={conn.id}
@@ -122,7 +159,7 @@ export function ConnectionSwitcher({ selectedConnectionId }: ConnectionSwitcherP
       >
         <div className="flex flex-col gap-1 flex-1">
           <div className="flex items-center gap-1.5">
-            <span className="text-sm font-medium">{inGroup ? conn.database : conn.name}</span>
+            <span className="text-sm font-medium">{conn.name}</span>
             {conn.labels && conn.labels.length > 0 && (
               <div className="flex gap-1 flex-wrap">
                 {conn.labels.map((label) => (
@@ -146,34 +183,11 @@ export function ConnectionSwitcher({ selectedConnectionId }: ConnectionSwitcherP
                 ))}
               </div>
             )}
-            {ping && (
-              <span className="ml-auto pl-2 shrink-0">
-                {ping.loading ? (
-                  <Loader2 size={14} className="animate-spin text-muted-foreground" />
-                ) : ping.error ? (
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <span className="flex items-center">
-                          <AlertCircle size={14} className="text-red-500" />
-                        </span>
-                      }
-                    />
-                    <TooltipPopup side="right" className="z-[100]">
-                      <span className="text-xs">{ping.error}</span>
-                    </TooltipPopup>
-                  </Tooltip>
-                ) : (
-                  <span className="text-xs text-green-600">{ping.latencyMs}ms</span>
-                )}
-              </span>
-            )}
+            {pingResult && <PingStatus ping={pingResult} />}
           </div>
-          {!inGroup && (
-            <span className="text-xs text-muted-foreground">
-              {conn.username}@{conn.host}:{conn.port}/{conn.database}
-            </span>
-          )}
+          <span className="text-xs text-muted-foreground">
+            {conn.username}@{conn.host}:{conn.port}/{conn.database}
+          </span>
         </div>
       </MenuItem>
     )
@@ -282,19 +296,160 @@ export function ConnectionSwitcher({ selectedConnectionId }: ConnectionSwitcherP
         )}
       </Tooltip>
       <MenuPopup>
-        <MenuItem closeOnClick={false} onClick={handlePing} disabled={isPinging}>
+        <MenuItem closeOnClick={false} onClick={() => ping(connections)} disabled={isPinging}>
           {isPinging ? <Loader2 size={14} className="animate-spin" /> : <Activity size={14} />}
-          <span>{currentConnection?.serverName ? `Ping ${currentConnection.serverName}` : 'Ping'}</span>
+          <span>Ping</span>
         </MenuItem>
         <MenuSeparator />
-        {grouped.ungrouped.map((conn) => renderConnection(conn, false))}
-        {grouped.groups.map((group) => (
-          <MenuGroup key={group.serverId}>
-            <MenuGroupLabel>{group.serverName}</MenuGroupLabel>
-            {group.connections.map((conn) => renderConnection(conn, true))}
-          </MenuGroup>
-        ))}
+        {connections.map(renderConnection)}
       </MenuPopup>
     </Menu>
+  )
+}
+
+const TRIGGER_CLASS = '!h-auto !py-1 !px-2 gap-1 hover:bg-transparent data-pressed:bg-transparent'
+const CAPTION_CLASS = 'text-[10px] leading-3 uppercase tracking-wide text-muted-foreground'
+
+interface ServerDatabaseSwitcherProps {
+  connections: Connection[]
+  selectedConnectionId: string
+}
+
+// Settings mode: a server dropdown, then a database dropdown that lists only that server's
+// databases, fetched for it alone. Choosing another server opens its database dropdown;
+// the open database changes only when a database is chosen.
+function ServerDatabaseSwitcher({ connections, selectedConnectionId }: ServerDatabaseSwitcherProps) {
+  const navigate = useNavigate()
+  const current = connections.find((c) => c.id === selectedConnectionId)
+  const servers = groupConnectionsByServer(connections).groups
+  // A server chosen in the first dropdown, until a database on it is chosen
+  const [pendingServerId, setPendingServerId] = useState<string>()
+  const [databaseMenuOpen, setDatabaseMenuOpen] = useState(false)
+  const serverId = pendingServerId ?? current?.serverId ?? ''
+  const server = servers.find((s) => s.serverId === serverId)
+
+  const { data, isLoading, error: loadError } = useServerDatabases(serverId)
+  const refresh = useRefreshServerDatabases()
+  const { data: healthCheck } = useConnectionHealth(selectedConnectionId, !!selectedConnectionId)
+  const isConnectionDown = healthCheck && !healthCheck.success
+  const { pingResults, isPinging, ping } = usePing()
+  const databases = data?.connections ?? []
+  const error = data?.error || loadError?.message || ''
+
+  const chooseServer = (id: string) => {
+    setPendingServerId(id === current?.serverId ? undefined : id)
+    setDatabaseMenuOpen(true)
+  }
+
+  const handleDatabaseMenuOpenChange = (open: boolean) => {
+    setDatabaseMenuOpen(open)
+    // Closed without choosing a database: back to the open database's server
+    if (!open) setPendingServerId(undefined)
+  }
+
+  return (
+    <div className="flex items-center gap-1">
+      <Menu>
+        <MenuTrigger render={<Button variant="ghost" size="sm" className={TRIGGER_CLASS} />}>
+          <div className="flex flex-col items-start text-left gap-0.5">
+            <span className={CAPTION_CLASS}>Server</span>
+            <span className="text-sm font-medium whitespace-nowrap">{server?.serverName ?? 'Select server'}</span>
+          </div>
+          <ChevronDown size={14} className="shrink-0" />
+        </MenuTrigger>
+        <MenuPopup align="start">
+          {servers.map((s) => {
+            const { username, host, port } = s.connections[0]
+            return (
+              <MenuItem
+                key={s.serverId}
+                onClick={() => chooseServer(s.serverId)}
+                className={s.serverId === serverId ? 'bg-gray-100' : ''}
+              >
+                <div className="flex flex-col gap-1">
+                  <span className="text-sm font-medium">{s.serverName}</span>
+                  <span className="text-xs text-muted-foreground">{username}@{host}:{port}</span>
+                </div>
+              </MenuItem>
+            )
+          })}
+        </MenuPopup>
+      </Menu>
+
+      <Menu open={databaseMenuOpen} onOpenChange={handleDatabaseMenuOpenChange}>
+        <Tooltip>
+          <TooltipTrigger render={<MenuTrigger render={<Button variant="ghost" size="sm" className={TRIGGER_CLASS} />} />}>
+            <div className="flex flex-col items-start text-left gap-0.5">
+              <span className={CAPTION_CLASS}>Database</span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-sm font-medium whitespace-nowrap">
+                  {pendingServerId ? 'Choose a database' : (current?.database ?? 'Select database')}
+                </span>
+                {!pendingServerId && isConnectionDown && (
+                  <Tooltip>
+                    <TooltipTrigger render={<AlertCircle className="text-red-500" size={14} />} />
+                    <TooltipPopup>
+                      <div className="text-sm">
+                        Connection unavailable
+                        {healthCheck?.error && (
+                          <div className="text-xs text-gray-400 mt-1">{healthCheck.error}</div>
+                        )}
+                      </div>
+                    </TooltipPopup>
+                  </Tooltip>
+                )}
+              </div>
+            </div>
+            <ChevronDown size={14} className="shrink-0" />
+          </TooltipTrigger>
+          {current && !pendingServerId && (
+            <TooltipPopup side="bottom">
+              <span className="text-muted-foreground">
+                {current.username}@{current.host}:{current.port}/{current.database}
+              </span>
+            </TooltipPopup>
+          )}
+        </Tooltip>
+        <MenuPopup align="start" className="max-w-96">
+          <MenuItem closeOnClick={false} onClick={() => ping(databases)} disabled={isPinging || databases.length === 0}>
+            {isPinging ? <Loader2 size={14} className="animate-spin" /> : <Activity size={14} />}
+            <span>Ping {server?.serverName}</span>
+          </MenuItem>
+          <MenuItem closeOnClick={false} onClick={() => refresh.mutate(serverId)} disabled={refresh.isPending || !serverId}>
+            {refresh.isPending ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+            <span>Refresh databases</span>
+          </MenuItem>
+          <MenuSeparator />
+          {error && (
+            <div role="alert" className="flex gap-2 px-2 py-1.5 text-xs text-red-600">
+              <AlertCircle size={14} className="shrink-0 mt-px" />
+              <span>{error}</span>
+            </div>
+          )}
+          {isLoading ? (
+            <div className="flex items-center gap-2 px-2 py-1.5 text-sm text-muted-foreground">
+              <Loader2 size={14} className="animate-spin" />
+              Loading databases…
+            </div>
+          ) : databases.length === 0 ? (
+            <div className="px-2 py-1.5 text-sm text-muted-foreground">No databases</div>
+          ) : (
+            <MenuGroup>
+              {error && <MenuGroupLabel>Last known databases</MenuGroupLabel>}
+              {databases.map((db) => (
+                <MenuItem
+                  key={db.id}
+                  onClick={() => navigate(`/?connectionId=${db.id}`)}
+                  className={db.id === selectedConnectionId ? 'bg-gray-100' : ''}
+                >
+                  <span className="text-sm font-medium">{db.database}</span>
+                  {pingResults[db.id] && <PingStatus ping={pingResults[db.id]} />}
+                </MenuItem>
+              ))}
+            </MenuGroup>
+          )}
+        </MenuPopup>
+      </Menu>
+    </div>
   )
 }

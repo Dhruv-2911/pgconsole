@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import { queryClient, connectionClient, aiClient } from '../lib/connect-client';
 import { AUDIT_LOG_FETCH_LIMIT, LIVE_QUERY_REFETCH_INTERVAL_MS } from '../lib/constants';
 import type { ColumnMetadata } from '../components/sql-editor/hooks/useEditorTabs';
+import type { Connection } from '../gen/connection_pb';
 
 // Query keys
 export const queryKeys = {
@@ -38,6 +39,7 @@ export const connectionKeys = {
   all: ['connections'] as const,
   list: () => [...connectionKeys.all, 'list'] as const,
   detail: (id: string) => [...connectionKeys.all, 'detail', id] as const,
+  serverDatabases: (serverId: string) => [...connectionKeys.all, 'server-databases', serverId] as const,
 };
 
 // Get schemas for a connection
@@ -357,6 +359,28 @@ export function useConnections() {
       const response = await connectionClient.listConnections({});
       return response.connections;
     },
+  });
+}
+
+// Settings mode: one saved server's databases, for the picker's database dropdown. The
+// backend discovers them the first time since launch and returns the saved list after that.
+export function useServerDatabases(serverId: string) {
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: connectionKeys.serverDatabases(serverId),
+    queryFn: async () => {
+      const response = await connectionClient.listServerDatabases({ serverId });
+      // Discovery may have found or dropped databases: refetch the full list, which the
+      // app checks a database against before opening it.
+      const listed = (qc.getQueryData<Connection[]>(connectionKeys.list()) ?? []).filter((c) => c.serverId === serverId).map((c) => c.id);
+      const found = response.connections.map((c) => c.id);
+      if (listed.length !== found.length || found.some((id) => !listed.includes(id))) {
+        qc.invalidateQueries({ queryKey: connectionKeys.list() });
+      }
+      return response;
+    },
+    enabled: !!serverId,
+    staleTime: Infinity, // the backend decides when to discover again
   });
 }
 

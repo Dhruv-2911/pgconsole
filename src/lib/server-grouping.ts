@@ -15,11 +15,6 @@ export interface GroupedConnections<T extends GroupableConnection> {
   ungrouped: T[]
 }
 
-export interface ServerDiscoveryStatus {
-  lastRefreshedAt: string
-  lastError: string
-}
-
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' })
 
 // Settings-mode connections grouped under their server (servers, then databases, in name
@@ -44,25 +39,4 @@ export function groupConnectionsByServer<T extends GroupableConnection>(connecti
   }
   const sorted = [...groups.values()].sort((a, b) => byName(a.serverName, b.serverName) || a.serverId.localeCompare(b.serverId))
   return { groups: sorted, ungrouped }
-}
-
-// Whether opening a database should refresh its server's database list in the background.
-// At most once per session: the backend's status resets only when it restarts, so a page
-// reload doesn't refresh again, and a failed attempt is not retried until the user asks.
-export function shouldAutoRefresh(
-  serverId: string,
-  status: ServerDiscoveryStatus | undefined,
-  requestedThisSession: ReadonlySet<string>,
-): boolean {
-  if (!serverId || !status || requestedThisSession.has(serverId)) return false
-  return !status.lastRefreshedAt && !status.lastError
-}
-
-// What the picker's Ping tests: in settings mode only the open database's server, so one
-// click never contacts every saved server. TOML connections have no server and are all
-// tested, as before.
-export function connectionsToPing<T extends { id: string; serverId: string }>(connections: T[], openConnectionId: string): T[] {
-  const open = connections.find((c) => c.id === openConnectionId)
-  if (open?.serverId) return connections.filter((c) => c.serverId === open.serverId)
-  return connections.filter((c) => !c.serverId)
 }
