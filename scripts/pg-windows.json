@@ -1,0 +1,37 @@
+{
+  "postgresql": "19.0",
+  "url": "https://get.enterprisedb.com/postgresql/postgresql-19.0-4-windows-x64-binaries.zip",
+  "sha256": "PIN_ME",
+  "bin": [
+    "pgsql/bin/pg_dump.exe",
+    "pgsql/bin/libpq.dll",
+    "pgsql/bin/libssl-3-x64.dll",
+    "pgsql/bin/libcrypto-3-x64.dll",
+    "pgsql/bin/zlib1.dll",
+    "pgsql/bin/liblz4.dll",
+    "pgsql/bin/libzstd.dll",
+    "pgsql/bin/libintl-9.dll",
+    "pgsql/bin/libiconv-2.dll"
+  ],
+  "licenses": [
+    "README.txt",
+    "PostgreSQL.txt",
+    "OpenSSL-Apache-2.0.txt",
+    "zlib.txt",
+    "lz4.txt",
+    "zstd.txt",
+    "LGPL-2.1.txt"
+  ],
+  "lgpl": [
+    {
+      "file": "libintl-9.dll",
+      "version": "0.19.8.1",
+      "source": "https://ftp.gnu.org/pub/gnu/gettext/gettext-0.19.8.1.tar.gz"
+    },
+    {
+      "file": "libiconv-2.dll",
+      "version": "1.15",
+      "source": "https://ftp.gnu.org/pub/gnu/libiconv/libiconv-1.15.tar.gz"
+    }
+  ]
+}

@@ -20,6 +20,9 @@ node_modules
 dist
 # Desktop packages (pnpm desktop:pack)
 release
+# pg_dump for the Windows installer, and EDB's zip it comes from (scripts/fetch-pg-windows.mjs)
+build/pg-win/
+build/pg-cache/
 dist-ssr
 *.local
 
