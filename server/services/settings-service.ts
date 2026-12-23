@@ -1,6 +1,7 @@
 import { stat } from "fs/promises"
 import path from "path"
 import { ConnectError, Code } from "@connectrpc/connect"
+import { getExportFileRegistry } from "../lib/export-file"
 import type { ServiceImpl } from "@connectrpc/connect"
 import { SettingsService } from "../../src/gen/settings_connect"
 import { AIProviderInput as AIProviderInputMessage, ServerInput as ServerInputMessage } from "../../src/gen/settings_pb"
@@ -308,6 +309,11 @@ export const settingsServiceHandlers: ServiceImpl<typeof SettingsService> = {
   // Runs pg_dump --version first, so only a pg_dump is saved. Empty clears it.
   async savePgDumpPath(req) {
     requireSettingsMode()
+    // Saving runs the file with --version, and only the desktop app dumps: the browser version
+    // of settings mode (no sign-in) mustn't make the backend run a program it names.
+    if (!getExportFileRegistry()) {
+      throw new ConnectError("The pg_dump path is only used by the desktop app", Code.FailedPrecondition)
+    }
     // A path copied with quotes around it, as Windows' Copy as path does.
     let file = req.path.trim()
     if (file.length > 1 && file.startsWith('"') && file.endsWith('"')) file = file.slice(1, -1).trim()

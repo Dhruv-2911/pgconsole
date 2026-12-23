@@ -11,6 +11,7 @@ import { settingsServiceHandlers } from '../server/services/settings-service'
 import { getServerConnectionDetails, initSettingsStore, listServers, resetSettingsStoreForTest, resolveAIProviderSource, setServerDatabases, upsertServer } from '../server/lib/settings/store'
 import { getAIProviderById, getAIProviders, getConnections, loadConfigFromString } from '../server/lib/config'
 import { startDemoDatabase, stopDemoDatabase } from '../server/lib/demo'
+import { createExportFileRegistry, setExportFileRegistry } from '../server/lib/export-file'
 import { setConnectionVersion, tryGetConnectionInfo } from '../server/lib/connection-cache'
 import { getSchemaCache, refreshSchemaCache } from '../server/lib/schema-cache'
 
@@ -758,10 +759,23 @@ describe.skipIf(process.platform === 'win32')('the pg_dump path in settings mode
     tmp = await mkdtemp(path.join(os.tmpdir(), 'pgconsole-pgdump-'))
     resetSettingsStoreForTest()
     await initSettingsStore(tmp)
+    setExportFileRegistry(createExportFileRegistry()) // the desktop app's backend has one
   })
 
   afterEach(async () => {
+    setExportFileRegistry(undefined)
     await rm(tmp, { recursive: true, force: true })
+  })
+
+  it('is refused in the browser version, which has no file registry, and runs nothing', async () => {
+    setExportFileRegistry(undefined)
+    const marker = path.join(tmp, 'ran')
+    const file = path.join(tmp, 'pg_dump')
+    await writeFile(file, `#!/bin/sh\ntouch "${marker}"\necho "pg_dump (PostgreSQL) 17.2"\n`)
+    await chmod(file, 0o755)
+    const err = await rejection(client.savePgDumpPath({ path: file }))
+    expect(err.code).toBe(Code.FailedPrecondition)
+    expect(await readFile(marker).then(() => true, () => false)).toBe(false)
   })
 
   // A stand-in that answers --version as pg_dump does, or as another program.
