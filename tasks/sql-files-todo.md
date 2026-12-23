@@ -613,11 +613,11 @@ files, in order), 6
 - `chooseSqlFile()` in `desktop/preload.ts` and `src/lib/desktop.ts`.
 
 **Acceptance criteria:**
-- [ ] Unit:
+- [x] Unit:
   - `init` with and without `pgDump` (a relative path refused);
   - `sql-file` messages go to their own registry only and are acknowledged in kind;
   - an `import-file` token doesn't run a file.
-- [ ] In the packaged app, from the page's console: `chooseSqlFile()` → `RunSqlFile` runs the
+- [x] In the packaged app, from the page's console: `chooseSqlFile()` → `RunSqlFile` runs the
       file; the token is then refused; a closed dialog gives `null`
 
 **Verification:** `pnpm vitest run --exclude '.claude/**' --exclude '**/node_modules/**' tests/desktop-backend.test.ts`;
@@ -631,6 +631,12 @@ check script
 `server/lib/settings/desktop.ts`, `server/index.ts`, `tests/desktop-backend.test.ts`
 
 **Scope:** M (small changes in many files)
+
+---
+
+**Done (09e48ad):** unit tests in `tests/desktop-backend.test.ts`. In the packaged app,
+`chooseSqlFile()` → `RunSqlFile` ran through the Run dialog; a closed Open dialog opens nothing.
+The token refusal is covered by the unit tests.
 
 ---
 
@@ -743,14 +749,14 @@ packaged app
   The database's schema queries are refreshed after a run.
 
 **Acceptance criteria:**
-- [ ] UI check in the packaged app against the scratch cluster:
+- [x] UI check in the packaged app against the scratch cluster:
   - a file runs in each mode;
   - a failing statement in one transaction changes nothing, and Show Errors lists it with
     its line;
   - continue past errors lists each error;
   - Cancel on a long file stops within a second;
   - the object tree shows tables the file created.
-- [ ] Every control has an accessible name
+- [x] Every control has an accessible name
 
 **Verification:** `pnpm build`; `npx tsc -b`; lint on the touched files; the UI check script
 
@@ -760,6 +766,18 @@ packaged app
 `src/components/sql-editor/SQLEditorLayout.tsx`
 
 **Scope:** M
+
+---
+
+**Done (634b8f5):** the packaged check
+(`check-run-dump.mjs`, 16/16, alpha cluster PG 16.16) covered these cases:
+- both modes: `setup.sql` ran (5 statements; the tree shows `t_ok` and `v_ok`);
+- in one transaction, line 3 `1 / 0` changed nothing, and Show Errors lists "Line 3: division
+  by zero";
+- continuing past errors gives "Ran 4 statements on pgc_files; 2 failed", with lines 3 and 5
+  listed; stopping at the first error keeps row 1;
+- Cancel during `pg_sleep(30)` took 973 ms in one transaction (rolled back) and 1,033 ms
+  statement by statement (`t_sleep` kept).
 
 ---
 
@@ -782,15 +800,15 @@ packaged app
   pattern 2). `SQLEditorLayout.tsx` handles the Dump SQL File command.
 
 **Acceptance criteria:**
-- [ ] UI check in the packaged app:
+- [x] UI check in the packaged app:
   - a database, a schema and a table each dump with the chosen content;
   - Show in Folder shows the file;
   - Cancel leaves no file;
   - a forced "no pg_dump" (a scratch `PATH` with no `pg_dump`) shows the message with the
     version and commands.
-- [ ] Views, functions and the browser version have no Dump SQL File…; nor does a user
+- [x] Views, functions and the browser version have no Dump SQL File…; nor does a user
       without `export`
-- [ ] Every control has an accessible name
+- [x] Every control has an accessible name
 
 **Verification:** `pnpm build`; `npx tsc -b`; lint on the touched files; the UI check script
 
@@ -801,6 +819,20 @@ packaged app
 `src/components/sql-editor/SQLEditorLayout.tsx`
 
 **Scope:** M
+
+---
+
+**Done (4e21248):** the packaged check covered these cases:
+- the database (Structure and Data, `pg_dump` 19.0, no OWNER TO or GRANT), then Show in Folder;
+- the public schema (Structure Only; Inserts greyed out);
+- `public.t_ok` from its context menu (Data Only with Inserts: multi-row INSERTs, no COPY,
+  Clean greyed out);
+- `v_ok`'s menu has no Dump SQL File…;
+- Cancel on `perf_big` (362 MB) removed its `.part`.
+
+Functions and the browser version get no `onDump` (`objectType === 'table'`, desktop only).
+The "no suitable pg_dump" message is covered by `tests/pg-tools.test.ts`: the packaged app
+always finds `/usr/lib/postgresql/16–19` here.
 
 ---
 
@@ -821,14 +853,14 @@ packaged app
   question 10).
 
 **Acceptance criteria:**
-- [ ] RPC tests:
+- [x] RPC tests:
   - a fake `pg_dump` saves and reports its version;
   - a file that isn't one, and a missing file, are refused;
   - empty clears;
   - the value survives a reload of the store;
   - an older `settings.json` without the field loads.
-- [ ] A suitable Settings path is the one `DumpToFile` uses (fake scripts)
-- [ ] UI check in the packaged app: save a path, see its version, dump with it
+- [x] A suitable Settings path is the one `DumpToFile` uses (fake scripts)
+- [x] UI check in the packaged app: save a path, see its version, dump with it
 
 **Verification:** `pnpm gen`; `pnpm vitest run --exclude '.claude/**' --exclude '**/node_modules/**' tests/settings-service.test.ts tests/settings-store.test.ts tests/sql-files-dump.test.ts`;
 `pnpm build`; `pnpm test:api`; `npx tsc -b`; the strict check; lint on the touched files
@@ -841,6 +873,17 @@ packaged app
 `tests/settings-service.test.ts`
 
 **Scope:** M
+
+---
+
+**Done (08e3350, 04eb0ca):** in the packaged app:
+- `/bin/true` is refused ("isn't pg_dump: it didn't answer --version as pg_dump does");
+- `/usr/lib/postgresql/17/bin/pg_dump` saves, shows "pg_dump 17.12" and is written to
+  `settings.json`; a table dump then says "Dumped by pg_dump version 17.12";
+- emptying the field clears it.
+
+04eb0ca makes `SavePgDumpPath` desktop-only (the browser version of settings mode mustn't run
+a program it names), with a test. CI 51308697764 is green.
 
 ---
 
