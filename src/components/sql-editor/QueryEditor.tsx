@@ -15,6 +15,7 @@ import {
   type Tooltip,
 } from '@codemirror/view'
 import { pgHighlight } from './pg-highlight'
+import { editorColors } from './cm-theme'
 import { pgAutocomplete } from './pg-autocomplete'
 import { pgSignatureHelp } from './pg-signature-help'
 import { pgLinter, type LintFixHandler } from './pg-lint'
@@ -644,7 +645,7 @@ export const QueryEditor = forwardRef<QueryEditorHandle, QueryEditorProps>(funct
             padding: '0 2px',
           },
           '.cm-errorMarker': {
-            color: '#ef4444',
+            color: 'var(--destructive)',
             fontSize: '8px',
           },
           '.cm-foldPlaceholder': {
@@ -660,7 +661,7 @@ export const QueryEditor = forwardRef<QueryEditorHandle, QueryEditorProps>(funct
           },
           '.cm-foldGutter .cm-gutterElement': {
             cursor: 'pointer',
-            color: 'rgba(100, 100, 100, 0.5)',
+            color: 'var(--muted-foreground)',
             fontSize: '10px',
             lineHeight: '1.4',
             transition: 'color 0.15s',
@@ -674,18 +675,18 @@ export const QueryEditor = forwardRef<QueryEditorHandle, QueryEditorProps>(funct
             gap: '8px',
             padding: '6px 12px',
             fontSize: '12px',
-            backgroundColor: 'white',
-            border: '1px solid #d1d5db',
+            backgroundColor: 'var(--popover)',
+            border: '1px solid var(--border)',
             borderRadius: '4px',
             boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
-            color: '#4b5563',
+            color: 'var(--muted-foreground)',
             pointerEvents: 'none',
           },
           '.cm-diagnosticAction': {
             marginTop: '6px',
             padding: '0',
             backgroundColor: 'transparent',
-            color: '#3b82f6',
+            color: 'var(--info-foreground)',
             border: 'none',
             cursor: 'pointer',
             textDecoration: 'none',
@@ -695,6 +696,7 @@ export const QueryEditor = forwardRef<QueryEditorHandle, QueryEditorProps>(funct
             textDecoration: 'underline',
           },
         }),
+        editorColors,
       ],
     })
 

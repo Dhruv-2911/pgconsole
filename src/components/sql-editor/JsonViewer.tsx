@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react'
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { json } from '@codemirror/lang-json'
-import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language'
+import { syntaxHighlighting } from '@codemirror/language'
+import { editorColors, jsonHighlightStyle } from './cm-theme'
 
 const baseTheme = EditorView.theme({
   '&': {
@@ -43,8 +44,9 @@ export function JsonViewer({ value, className }: JsonViewerProps) {
       doc: value,
       extensions: [
         json(),
-        syntaxHighlighting(defaultHighlightStyle),
+        syntaxHighlighting(jsonHighlightStyle),
         baseTheme,
+        editorColors,
         EditorState.readOnly.of(true),
         EditorView.editable.of(false),
         EditorView.lineWrapping,

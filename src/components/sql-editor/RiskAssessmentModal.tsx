@@ -94,7 +94,8 @@ export function RiskAssessmentModal({
       return
     }
     let cancelled = false
-    renderMermaid(assessment.dependencyGraph, { transparent: true })
+    // CSS variables, so the inline SVG follows the theme (see TableSchemaContent.tsx).
+    renderMermaid(assessment.dependencyGraph, { transparent: true, bg: 'var(--popover)', fg: 'var(--foreground)', muted: 'var(--muted-foreground)', accent: 'var(--muted-foreground)' })
       .then((svg) => { if (!cancelled) setGraphSvg(svg) })
       .catch(() => { if (!cancelled) setGraphSvg(null) })
     return () => { cancelled = true }

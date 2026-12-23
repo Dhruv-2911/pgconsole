@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { EditorState } from '@codemirror/state'
 import { EditorView, lineNumbers } from '@codemirror/view'
 import { pgHighlight } from '../pg-highlight'
+import { editorColors } from '../cm-theme'
 import {
   Table,
   TableHeader,
@@ -328,14 +329,17 @@ export function GrantsTable({ grants, isLoading }: GrantsTableProps) {
   )
 }
 
-export const editorTheme = (isEditing = false) => EditorView.theme({
-  '&': { fontSize: '13px' },
-  '.cm-content': { padding: '8px 12px', fontFamily: 'ui-monospace, monospace' },
-  '.cm-line': { padding: '0' },
-  '.cm-scroller': { overflow: 'auto' },
-  '.cm-gutters': { backgroundColor: isEditing ? '#fff' : '#f9fafb', borderRight: '1px solid #e5e7eb' },
-  '.cm-lineNumbers .cm-gutterElement': { padding: '0 8px', color: '#9ca3af' },
-})
+export const editorTheme = (isEditing = false) => [
+  EditorView.theme({
+    '&': { fontSize: '13px' },
+    '.cm-content': { padding: '8px 12px', fontFamily: 'ui-monospace, monospace' },
+    '.cm-line': { padding: '0' },
+    '.cm-scroller': { overflow: 'auto' },
+    '.cm-gutters': { backgroundColor: isEditing ? 'var(--background)' : 'transparent', borderRight: '1px solid var(--border)' },
+    '.cm-lineNumbers .cm-gutterElement': { padding: '0 8px', color: 'var(--muted-foreground)' },
+  }),
+  editorColors,
+]
 
 export function useSqlModuleReady() {
   const [moduleReady, setModuleReady] = useState(false)

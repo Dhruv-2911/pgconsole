@@ -5,8 +5,9 @@ import { Button } from '../ui/button'
 import { EditorState } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { json } from '@codemirror/lang-json'
-import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language'
+import { syntaxHighlighting } from '@codemirror/language'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
+import { editorColors, jsonHighlightStyle } from './cm-theme'
 
 const editorTheme = EditorView.theme({
   '&': {
@@ -66,8 +67,9 @@ export function JsonExpandModal({ open, onClose, value, columnName, onSave }: Js
       doc: initialValue,
       extensions: [
         json(),
-        syntaxHighlighting(defaultHighlightStyle),
+        syntaxHighlighting(jsonHighlightStyle),
         editorTheme,
+        editorColors,
         EditorView.lineWrapping,
         history(),
         keymap.of([...defaultKeymap, ...historyKeymap]),

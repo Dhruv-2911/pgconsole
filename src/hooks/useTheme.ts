@@ -13,6 +13,7 @@ const systemDark = () => window.matchMedia('(prefers-color-scheme: dark)')
 
 function apply() {
   document.documentElement.classList.toggle('dark', isDarkTheme(current, systemDark().matches))
+  listeners.forEach((listener) => listener())
 }
 
 function readSaved(): ThemeSetting {
@@ -32,7 +33,6 @@ function change(next: ThemeSetting) {
     // storage blocked: the setting lasts until the page closes
   }
   apply()
-  listeners.forEach((listener) => listener())
   return true
 }
 
@@ -63,4 +63,9 @@ export function subscribeTheme(listener: () => void): () => void {
 
 export function useTheme(): [ThemeSetting, (theme: ThemeSetting) => void] {
   return [useSyncExternalStore(subscribeTheme, getTheme), setTheme]
+}
+
+// Whether the page is dark now, for the few parts that can't follow the CSS variables.
+export function useIsDark(): boolean {
+  return useSyncExternalStore(subscribeTheme, () => document.documentElement.classList.contains('dark'))
 }

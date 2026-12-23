@@ -5,6 +5,7 @@ import { Button } from '../ui/button'
 import { FileDiff } from '@pierre/diffs/react'
 import { parseDiffFromFile } from '@pierre/diffs'
 import type { FileContents } from '@pierre/diffs'
+import { useIsDark } from '@/hooks/useTheme'
 
 interface DiffPreviewModalProps {
   open: boolean
@@ -39,6 +40,7 @@ export function DiffPreviewModal({
   }, [open, onClose])
 
   // Create diff metadata
+  const isDark = useIsDark()
   const fileDiff = useMemo(() => {
     const oldFile: FileContents = {
       name: 'original',
@@ -91,7 +93,7 @@ export function DiffPreviewModal({
                     fileDiff={fileDiff}
                     options={{
                       diffStyle: 'split',
-                      theme: 'github-light',
+                      theme: isDark ? 'github-dark' : 'github-light',
                       disableFileHeader: true,
                       overflow: 'scroll',
                     }}

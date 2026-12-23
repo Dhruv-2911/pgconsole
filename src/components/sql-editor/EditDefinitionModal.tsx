@@ -7,6 +7,7 @@ import { Button } from '../ui/button'
 import { FileDiff } from '@pierre/diffs/react'
 import { parseDiffFromFile } from '@pierre/diffs'
 import type { FileContents } from '@pierre/diffs'
+import { useIsDark } from '@/hooks/useTheme'
 import { pgHighlight } from './pg-highlight'
 import { useSqlModuleReady, editorTheme } from './schema/shared'
 
@@ -35,6 +36,7 @@ export function EditDefinitionModal({
   const viewRef = useRef<EditorView | null>(null)
   const editedSqlRef = useRef(editedSql)
   const moduleReady = useSqlModuleReady()
+  const isDark = useIsDark()
 
   // Keep ref in sync with state
   editedSqlRef.current = editedSql
@@ -134,7 +136,7 @@ export function EditDefinitionModal({
                         fileDiff={diffData}
                         options={{
                           diffStyle: 'split',
-                          theme: 'github-light',
+                          theme: isDark ? 'github-dark' : 'github-light',
                           disableFileHeader: true,
                           overflow: 'scroll',
                         }}

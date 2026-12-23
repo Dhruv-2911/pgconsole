@@ -118,10 +118,9 @@ export function TableSchemaContent({ connectionId, schema, table, onNewQuery }: 
       return
     }
     let cancelled = false
-    const style = getComputedStyle(document.documentElement)
-    const fg = style.getPropertyValue('--foreground').trim()
-    const muted = style.getPropertyValue('--muted-foreground').trim()
-    renderMermaid(erDiagram, { transparent: true, fg, muted })
+    // CSS variables, so the inline SVG follows the theme as it changes. The app's --accent
+    // would otherwise reach the diagram's arrow heads.
+    renderMermaid(erDiagram, { transparent: true, bg: 'var(--background)', fg: 'var(--foreground)', muted: 'var(--muted-foreground)', accent: 'var(--muted-foreground)' })
       .then((svg) => { if (!cancelled) setErSvg(svg) })
       .catch(() => { if (!cancelled) setErSvg(null) })
     return () => { cancelled = true }

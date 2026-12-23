@@ -149,6 +149,16 @@ describe('the theme store', () => {
     expect(seen).toEqual(['dark'])
   })
 
+  it("tells its subscribers when the system's colour scheme changes", async () => {
+    const theme = await load()
+    theme.startTheme()
+    const seen: boolean[] = []
+    theme.subscribeTheme(() => seen.push(html.has('dark')))
+    systemDark = true
+    mediaListener!()
+    expect(seen).toEqual([true])
+  })
+
   describe('in the desktop app', () => {
     it("tells the app the page's setting at startup and on every change", async () => {
       storage.set(THEME_STORAGE_KEY, 'dark')
