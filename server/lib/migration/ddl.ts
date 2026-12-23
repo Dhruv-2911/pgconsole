@@ -92,10 +92,12 @@ export function sequenceOwnedBy(ctx: DdlContext, sequence: SourceSequence): Stat
 export function setSequenceValue(ctx: DdlContext, sequence: SourceSequence, forwardOnly: boolean): { sql: string; params: string[] } {
   const name = targetName(ctx, sequence)
   const params = [name, integer(sequence.lastValue), String(sequence.isCalled)]
-  if (!forwardOnly) return { sql: 'SELECT setval($1::regclass, $2::bigint, $3::boolean)', params }
+  // Parameters go as text: postgres.js would send a string for a boolean parameter as false.
+  const setval = 'SELECT setval($1::text::regclass, $2::text::bigint, $3::text::boolean)'
+  if (!forwardOnly) return { sql: setval, params }
   return {
-    sql: `SELECT setval($1::regclass, $2::bigint, $3::boolean) FROM ${name} s, pg_catalog.pg_sequence q
-      WHERE q.seqrelid = $1::regclass AND sign(q.seqincrement) * (($2::numeric + CASE WHEN $3::boolean THEN q.seqincrement ELSE 0 END)
+    sql: `${setval} FROM ${name} s, pg_catalog.pg_sequence q
+      WHERE q.seqrelid = $1::text::regclass AND sign(q.seqincrement) * (($2::text::numeric + CASE WHEN $3::text::boolean THEN q.seqincrement ELSE 0 END)
         - (s.last_value + CASE WHEN s.is_called THEN q.seqincrement ELSE 0 END)) > 0`,
     params,
   }

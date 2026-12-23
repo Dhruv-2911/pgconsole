@@ -28,6 +28,11 @@ export interface TestServer {
   stop(): Promise<void>
 }
 
+export interface Side {
+  server: TestServer
+  database: string
+}
+
 export async function startPglite(): Promise<TestServer> {
   const db = await PGlite.create({ debug: 0 })
   const server = new PGLiteSocketServer({ db, port: 0 })
@@ -105,3 +110,62 @@ export async function processesIn(dir: string): Promise<string[]> {
   const { stdout } = await run('ps', ['-eo', 'args'])
   return stdout.split('\n').filter((line) => line.includes(dir))
 }
+
+// Nothing in app_copy points at app: no relation, type, constraint or default of the copy
+// depends on an object of the source schema (criterion 3).
+export async function dependsOnlyOnItself(side: Side, copySchema: string, sourceSchema = 'app') {
+  const outside = await withDb(side.server, side.database, (sql) => sql.unsafe(`
+    WITH copy AS (
+      SELECT 'pg_class'::regclass AS classid, c.oid AS objid FROM pg_class c WHERE c.relnamespace = $1::text::regnamespace
+      UNION ALL SELECT 'pg_type'::regclass, t.oid FROM pg_type t WHERE t.typnamespace = $1::text::regnamespace
+      UNION ALL SELECT 'pg_constraint'::regclass, c.oid FROM pg_constraint c WHERE c.connamespace = $1::text::regnamespace
+      UNION ALL SELECT 'pg_attrdef'::regclass, d.oid FROM pg_attrdef d JOIN pg_class c ON c.oid = d.adrelid WHERE c.relnamespace = $1::text::regnamespace
+    ),
+    refs AS (
+      SELECT d.*, CASE d.refclassid
+        WHEN 'pg_class'::regclass THEN (SELECT relnamespace FROM pg_class WHERE oid = d.refobjid)
+        WHEN 'pg_type'::regclass THEN (SELECT typnamespace FROM pg_type WHERE oid = d.refobjid)
+        WHEN 'pg_proc'::regclass THEN (SELECT pronamespace FROM pg_proc WHERE oid = d.refobjid)
+        WHEN 'pg_collation'::regclass THEN (SELECT collnamespace FROM pg_collation WHERE oid = d.refobjid)
+        WHEN 'pg_operator'::regclass THEN (SELECT oprnamespace FROM pg_operator WHERE oid = d.refobjid)
+        WHEN 'pg_opclass'::regclass THEN (SELECT opcnamespace FROM pg_opclass WHERE oid = d.refobjid)
+        WHEN 'pg_namespace'::regclass THEN d.refobjid
+      END AS refnamespace
+      FROM pg_depend d JOIN copy ON copy.classid = d.classid AND copy.objid = d.objid
+    )
+    SELECT pg_describe_object(classid, objid, objsubid) AS object, pg_describe_object(refclassid, refobjid, refobjsubid) AS ref
+    FROM refs WHERE refnamespace = $2::text::regnamespace
+    UNION ALL
+    SELECT conname, confrelid::regclass::text FROM pg_constraint
+    WHERE connamespace = $1::text::regnamespace AND contype = 'f' AND (SELECT relnamespace FROM pg_class WHERE oid = confrelid) = $2::text::regnamespace`,
+  [copySchema, sourceSchema]))
+  if (outside.length > 0) throw new Error(`${copySchema} depends on ${sourceSchema}: ${JSON.stringify(outside)}`)
+  // and it does depend on its own objects (the check above finds references at all)
+  const own = await withDb(side.server, side.database, async (sql) => (await sql.unsafe(`
+    SELECT count(*)::int AS n FROM pg_depend d JOIN pg_attrdef a ON d.classid = 'pg_attrdef'::regclass AND a.oid = d.objid
+    JOIN pg_class s ON d.refclassid = 'pg_class'::regclass AND s.oid = d.refobjid AND s.relkind = 'S'
+    WHERE s.relnamespace = $1::text::regnamespace`, [copySchema]))[0].n as number)
+  if (own === 0) throw new Error(`${copySchema} has no defaults using its own sequences`)
+}
+
+// The parts of the fixture a copy doesn't carry, dropped from a source before comparing dumps.
+export const DROP_NOT_COPIED = `
+  DROP VIEW app.big_orders; DROP MATERIALIZED VIEW app.order_totals; DROP FUNCTION app.order_count(int); DROP PROCEDURE app.touch();
+  DROP TRIGGER orders_touch ON app.orders; DROP FUNCTION app.orders_touch(); DROP RULE events_notify ON app.events;
+  DROP POLICY customers_all ON app.customers; DROP SEQUENCE app.unused_seq; DROP TYPE app.pair; ALTER TABLE app.employees RESET (fillfactor);
+  DROP TABLE app.measurements, app.vehicles, app.cars; DROP FOREIGN TABLE app.imported;`
+
+// The fixture's tables a migration copies (migration-fixture.sql); tags needs a cluster,
+// readings 18 or later.
+export const FIXTURE_TABLES = ['customers', 'employees', 'orders', 'order_lines', 'shipments', 'returns', 'events', 'bookings', 'Odd "Names" Here']
+
+// Each sequence of a schema: its last_value and is_called.
+export const sequenceState = (side: Side, schema: string) => withDb(side.server, side.database, async (sql) => {
+  const names = (await sql`SELECT relname FROM pg_class WHERE relkind = 'S' AND relnamespace = ${schema}::regnamespace ORDER BY relname`).map((r) => r.relname as string)
+  const state: Record<string, string> = {}
+  for (const name of names) {
+    const [row] = await sql.unsafe(`SELECT last_value::text || ' ' || is_called AS v FROM "${schema}"."${name}"`)
+    state[name] = row.v as string
+  }
+  return state
+})

@@ -9,7 +9,7 @@ import {
 } from './catalog'
 import {
   createSchema, createSequence, createTable, createType, foreignKey, mapSchema, orderTypes, postData, qualified, sequenceOwnedBy,
-  tableComments, type DdlContext, type Statement,
+  setSequenceValue, tableComments, type DdlContext, type Statement,
 } from './ddl'
 
 export type ExistingAction = 'skip' | 'append' | 'replace' | 'recreate'
@@ -45,7 +45,9 @@ export interface PlannedForeignKey {
 
 // What the run does, in order. A unit runs in a savepoint of its own; a load copies one
 // table's rows.
-export type Operation = { kind: 'statement'; statement: Statement } | { kind: 'load'; table: number }
+export type Operation =
+  | { kind: 'statement'; statement: Statement; table?: number } // table: in a group, the one it works on
+  | { kind: 'load'; table: number }
 
 export interface Unit {
   tables: number[]
@@ -54,6 +56,7 @@ export interface Unit {
 
 export interface SequenceValue {
   sequence: SourceSequence
+  setval: { sql: string; params: string[] }
   forwardOnly: boolean // the target had it: it only moves ahead
   tables: number[] // the tables that use it; it isn't set when they all failed
   createdBy?: number // made inside this table's unit (after a drop)
@@ -449,7 +452,7 @@ export async function planMigration(source: SourceCatalog, target: TargetCatalog
     units.push({
       tables: group.order,
       operations: [
-        ...group.deleteOrder.map((i): Operation => ({ kind: 'statement', statement: { sql: `DELETE FROM ${qualified(tables[i].targetSchema, tables[i].name)}` } })),
+        ...group.deleteOrder.map((i): Operation => ({ kind: 'statement', statement: { sql: `DELETE FROM ${qualified(tables[i].targetSchema, tables[i].name)}` }, table: i })),
         ...group.order.map((i): Operation => ({ kind: 'load', table: i })),
       ],
     })
@@ -465,7 +468,9 @@ export async function planMigration(source: SourceCatalog, target: TargetCatalog
         ?? (sequence.identity ? created.find((i) => sourceTables[i].schema === sequence.schema && sourceTables[i].name === sequence.ownedBy?.table) : undefined)
       const made = madeInRun(sequence) || createdBy !== undefined
       if (!made && !targetSequences.has(mappedKey(sequence))) continue
-      sequenceValues.push({ sequence, forwardOnly: !made, tables: users, ...(createdBy !== undefined && { createdBy }) })
+      sequenceValues.push({
+        sequence, setval: setSequenceValue(ctx, sequence, !made), forwardOnly: !made, tables: users, ...(createdBy !== undefined && { createdBy }),
+      })
     }
   }
 
