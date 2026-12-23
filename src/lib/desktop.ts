@@ -19,7 +19,7 @@ export interface SqlFileError {
 }
 
 // The menu items the page carries out, sent to it over one channel (see desktop/menu.ts).
-export type MenuCommand = 'open-sql-file' | 'save-sql-file' | 'save-sql-file-as' | 'run-sql-file' | 'dump-sql-file'
+export type MenuCommand = 'open-sql-file' | 'save-sql-file' | 'save-sql-file-as' | 'run-sql-file' | 'dump-sql-file' | 'data-migration'
 
 // What the desktop app's preload (desktop/preload.ts) adds to the page. In a browser,
 // window.pgconsoleDesktop is undefined.

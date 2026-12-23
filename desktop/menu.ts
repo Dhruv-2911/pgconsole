@@ -109,6 +109,11 @@ export function menuTemplate(
       ],
     },
     {
+      label: '&Tools',
+      // Works over any page; the open database, if any, is the dialog's source.
+      submenu: [{ id: 'data-migration', label: 'Data Migration…', click: () => actions.sendCommand('data-migration') }],
+    },
+    {
       label: '&Help',
       submenu: [
         { label: 'Documentation', click: () => actions.openDocs() },

@@ -20,8 +20,20 @@ const names = (items: MenuItemConstructorOptions[]) =>
   items.filter((item) => item.type !== 'separator').map((item) => item.label ?? item.role)
 
 describe('menuTemplate', () => {
-  it('has File, Edit, View and Help, with Alt mnemonics', () => {
-    expect(menuTemplate(actions(), false).map((menu) => menu.label)).toEqual(['&File', '&Edit', '&View', '&Help'])
+  it('has File, Edit, View, Tools and Help, with Alt mnemonics', () => {
+    expect(menuTemplate(actions(), false).map((menu) => menu.label)).toEqual(['&File', '&Edit', '&View', '&Tools', '&Help'])
+  })
+
+  it('sends Tools → Data Migration… to the page, with or without an open database', () => {
+    for (const databaseOpen of [false, true]) {
+      const a = actions()
+      const tools = submenu(menuTemplate(a, false, undefined, 'system', databaseOpen), '&Tools')
+      expect(tools.map(({ id, label, enabled }) => ({ id, label, enabled }))).toEqual([
+        { id: 'data-migration', label: 'Data Migration…', enabled: undefined },
+      ])
+      ;(tools[0].click as () => void)()
+      expect(vi.mocked(a.sendCommand).mock.calls).toEqual([['data-migration']])
+    }
   })
 
   it('opens Settings from File → Settings… on Ctrl+,', () => {

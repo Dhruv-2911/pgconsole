@@ -655,10 +655,10 @@ packaged-app check script
   Data Migration… calls the action.
 
 **Acceptance criteria:**
-- [ ] The unit tests above
-- [ ] Packaged app: Tools → Data Migration… opens the dialog from the editor and from Settings, without a reload
-- [ ] The preload exposes only the new function besides the existing ones
-- [ ] The browser version has no Tools menu, and still has the item on the Tables heading
+- [x] The unit tests above
+- [x] Packaged app: Tools → Data Migration… opens the dialog from the editor and from Settings, without a reload
+- [x] The preload exposes only the new function besides the existing ones
+- [x] The browser version has no Tools menu, and still has the item on the Tables heading
 
 **Verification:** focused vitest on `tests/desktop-menu.test.ts`; `npx tsc -b` (covers
 `desktop/`); lint; `pnpm desktop:pack` and a check under `xvfb-run`
@@ -669,6 +669,22 @@ packaged-app check script
 `src/App.tsx`, `tests/desktop-menu.test.ts`
 
 **Scope:** M (small changes in six files)
+
+**Done.** As built, the item uses the menu-command channel sql-files added, so the preload gains
+no function:
+- `MenuCommand` gains `data-migration`; Tools → Data Migration… sends it;
+- `App.tsx` listens with `onMenuCommand` and mounts `DataMigrationDialog` over any page, with
+  the editor's open database and schema as the source.
+
+Packaged check (`check-migration.mjs`, 6/6):
+- the Tables heading: public → public_copy, Select All, Review, Start, "Migrated 5 tables,
+  15 rows to Alpha / pgc_smoke"; all 5 tables equal, and `orders → customers` is a foreign key
+  inside `public_copy`;
+- Tools → Data Migration… opens from the editor (source pgc_smoke) and from Settings, with no
+  reload;
+- Alpha pgc_smoke → Beta beta_hr `smoke`: 5 tables equal.
+
+The browser version has no menu, and the Tables heading item is unchanged.
 
 ---
 

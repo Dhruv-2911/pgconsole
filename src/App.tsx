@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import { AlertCircle } from 'lucide-react';
 import SignIn from './components/SignIn';
@@ -16,6 +16,7 @@ import { Banner } from './components/Banner';
 import { useSetting } from './hooks/useSetting';
 import { DemoBanner } from './components/DemoBanner';
 import { EmptyState } from './components/settings/EmptyState';
+import { DataMigrationDialog, type DataMigrationSource } from './components/sql-editor/DataMigrationDialog';
 
 function AppLayout() {
   const { user, isPending: sessionPending, serverError, authEnabled } = useSession();
@@ -80,6 +81,17 @@ function AppLayout() {
 
   // Desktop app: File → Settings… (Ctrl+,). Does nothing in a browser.
   useEffect(() => window.pgconsoleDesktop?.onOpenSettings(() => navigate('/settings')), [navigate]);
+
+  // Desktop app: Tools → Data Migration…, over any page. The open database, if any, is the source.
+  const [migration, setMigration] = useState<{ source?: DataMigrationSource } | null>(null);
+  const openMigration = useEffectEvent(() => setMigration({
+    source: isEditorRoute && !showFirstRun && selectedConnectionId
+      ? { connectionId: selectedConnectionId, schema: navigation.schema || undefined }
+      : undefined,
+  }));
+  useEffect(() => window.pgconsoleDesktop?.onMenuCommand((command) => {
+    if (command === 'data-migration') openMigration();
+  }), []);
 
   if (sessionPending) {
     return (
@@ -162,6 +174,7 @@ function AppLayout() {
           </Routes>
         </div>
       </div>
+      {migration && <DataMigrationDialog source={migration.source} onClose={() => setMigration(null)} />}
     </ToastProvider>
   );
 }
