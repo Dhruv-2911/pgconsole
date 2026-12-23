@@ -25,13 +25,14 @@
   "lgpl": [
     {
       "file": "libintl-8.dll",
-      "version": "0.19.8.1",
-      "source": "https://ftp.gnu.org/pub/gnu/gettext/gettext-0.19.8.1.tar.gz"
+      "version": "PIN_ME",
+      "source": "PIN_ME",
+      "versionExport": "libintl_version"
     },
     {
       "file": "libiconv-2.dll",
-      "version": "1.15",
-      "source": "https://ftp.gnu.org/pub/gnu/libiconv/libiconv-1.15.tar.gz"
+      "version": "1.19",
+      "source": "https://ftp.gnu.org/pub/gnu/libiconv/libiconv-1.19.tar.gz"
     }
   ]
 }

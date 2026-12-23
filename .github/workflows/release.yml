@@ -80,6 +80,19 @@ jobs:
       - name: Fetch pg_dump
         run: node scripts/fetch-pg-windows.mjs
 
+      # pg_dump.exe and its DLLs import the Visual C++ runtime's vcruntime140.dll, which a PC may
+      # not have: Microsoft's redistributable copy, from Visual Studio's redist folder, goes next
+      # to them (build/pg-licenses/README.txt).
+      - name: Add the Visual C++ runtime
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT\vcruntime140.dll" |
+            Sort-Object { [version]('{0}.{1}.{2}.{3}' -f $_.VersionInfo.FileMajorPart, $_.VersionInfo.FileMinorPart, $_.VersionInfo.FileBuildPart, $_.VersionInfo.FilePrivatePart) } -Descending |
+            Select-Object -First 1
+          if (-not $crt) { throw "No vcruntime140.dll under $vs\VC\Redist\MSVC" }
+          Copy-Item $crt.FullName build/pg-win/bin/
+          "vcruntime140.dll $($crt.VersionInfo.FileVersion) from $($crt.FullName)"
+
       # Every DLL that pg_dump.exe and the bundled DLLs import must be bundled or part of
       # Windows, and the LGPL DLLs must be the versions whose source the README links to.
       - name: Check pg_dump's DLLs
@@ -87,8 +100,28 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           Get-ChildItem build/pg-win/bin | ForEach-Object { "{0}: version {1}, {2:N0} KB" -f $_.Name, $_.VersionInfo.ProductVersion, ($_.Length / 1KB) }
           node scripts/check-pg-windows-deps.mjs build/pg-win/bin
+          # A DLL without a version in its properties names it in an export: libintl's
+          # libintl_version is 0xMMmmpp.
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class Native {
+            [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Unicode)] public static extern IntPtr LoadLibraryExW(string file, IntPtr reserved, uint flags);
+            [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Ansi)] public static extern IntPtr GetProcAddress(IntPtr module, string name);
+          }
+          '@
           foreach ($lib in (Get-Content scripts/pg-windows.json -Raw | ConvertFrom-Json).lgpl) {
-            $version = (Get-Item "build/pg-win/bin/$($lib.file)").VersionInfo.ProductVersion
+            $file = (Resolve-Path "build/pg-win/bin/$($lib.file)").Path
+            if ($lib.versionExport) {
+              $module = [Native]::LoadLibraryExW($file, [IntPtr]::Zero, 0x8)
+              $address = if ($module -ne [IntPtr]::Zero) { [Native]::GetProcAddress($module, $lib.versionExport) } else { [IntPtr]::Zero }
+              if ($address -eq [IntPtr]::Zero) { throw "Couldn't read $($lib.versionExport) from $($lib.file)" }
+              $v = [Runtime.InteropServices.Marshal]::ReadInt32($address)
+              $version = '{0}.{1}.{2}' -f (($v -shr 16) -band 0xff), (($v -shr 8) -band 0xff), ($v -band 0xff)
+            } else {
+              $version = (Get-Item $file).VersionInfo.ProductVersion
+            }
+            "$($lib.file): version $version"
             if ($version -ne $lib.version) { throw "$($lib.file) is version '$version', not $($lib.version) as scripts/pg-windows.json and build/pg-licenses/README.txt say" }
           }
 
