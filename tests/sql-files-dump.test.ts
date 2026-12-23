@@ -15,6 +15,7 @@ import { queryServiceHandlers } from '../server/services/query-service'
 import { createExportFileRegistry, setExportFileRegistry, type ExportFileRegistry } from '../server/lib/export-file'
 import { dumpToFile, type DumpContent, type DumpScope } from '../server/lib/dump-file'
 import { PgDumpNotFoundError, setBundledPgDump } from '../server/lib/pg-tools'
+import { runSqlFile } from '../server/lib/sql-file/run'
 import { loadConfigFromString } from '../server/lib/config'
 import { initSettingsStore, resetSettingsStoreForTest, setPgDumpPath } from '../server/lib/settings/store'
 import { clearAuditEventsForTest, listAuditEvents } from '../server/lib/audit'
@@ -423,10 +424,15 @@ describe.skipIf(!process.env.PGCONSOLE_PG_DUMP_TEST || majors.length === 0)('dum
     return name
   }
 
-  // As a user would run the file: psql, as the database's owner. (Run SQL File, Task 4, will
-  // replace this once it lands on this branch.)
-  async function restore(file: string, db: string, binDir = cluster.binDir, port = cluster.port) {
-    await run(path.join(binDir, 'psql'), ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-h', cluster.host, '-p', String(port), '-U', 'app_owner', '-d', db, '-f', file])
+  // As a user would run the file: Run SQL File's runner, in one transaction, as the database's owner.
+  async function restore(file: string, db: string, on: ScratchCluster = cluster) {
+    const result = await runSqlFile({
+      details: { host: on.host, port: on.port, database: db, username: 'app_owner', password: undefined, sslMode: 'disable' },
+      appUser: 'restore', filePath: file, mode: 'transaction', continueOnError: false, searchPath: '', signal: new AbortController().signal,
+      progress: { statements: 0, failed: 0, bytesRead: 0, line: 0 }, onProgress: () => {}, checkPermissions: () => {},
+    })
+    expect(result.errors).toEqual([])
+    expect(result.outcome).toBe('completed')
   }
 
   // The objects, as pg_dump --schema-only writes them, without the random \restrict keys.
@@ -587,7 +593,7 @@ lazy = true
         pgDump: { settingsPath: `/usr/lib/postgresql/${major}/bin/pg_dump` },
       })
       expect(await readFile(filePath, 'utf8')).toContain(`-- Dumped by pg_dump version ${major}.`)
-      await restore(filePath, 'target', own.binDir, own.port)
+      await restore(filePath, 'target', own)
 
       const target = as('app_owner', 'target')
       const [row] = await target`SELECT (SELECT count(*)::int FROM app.orders) AS orders, (SELECT count(*)::int FROM public."Weird*.?""x") AS weird`
