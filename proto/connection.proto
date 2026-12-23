@@ -6,6 +6,8 @@ service ConnectionService {
   rpc ListConnections(ListConnectionsRequest) returns (ListConnectionsResponse);
   rpc GetConnection(GetConnectionRequest) returns (GetConnectionResponse);
   rpc TestConnection(TestConnectionRequest) returns (TestConnectionResponse);
+  // Settings mode: one saved server's databases, for the picker's database dropdown
+  rpc ListServerDatabases(ListServerDatabasesRequest) returns (ListServerDatabasesResponse);
 }
 
 message Label {
@@ -54,4 +56,13 @@ message TestConnectionResponse {
   bool success = 1;
   string error = 2;
   int32 latency_ms = 3;
+}
+
+message ListServerDatabasesRequest {
+  string server_id = 1;
+}
+
+message ListServerDatabasesResponse {
+  repeated Connection connections = 1; // the server's databases this user can open
+  string error = 2; // why the server's last discovery failed, in plain words; empty when it worked
 }

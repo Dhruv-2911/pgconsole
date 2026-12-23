@@ -3,9 +3,8 @@ import type { ServiceImpl } from "@connectrpc/connect"
 import { SettingsService } from "../../src/gen/settings_connect"
 import { AIProviderInput as AIProviderInputMessage, ServerInput as ServerInputMessage } from "../../src/gen/settings_pb"
 import { getConfigMode, parseConfig } from "../lib/config"
-import { clearConnectionCache } from "../lib/connection-cache"
-import { clearSchemaCache } from "../lib/schema-cache"
-import { describeConnectionError, discoverDatabases, testServer as runServerTest } from "../lib/settings/discovery"
+import { describeConnectionError, testServer as runServerTest } from "../lib/settings/discovery"
+import { clearServerCaches, forgetDiscoveryStatus, getDiscoveryStatus, refreshServerDatabases } from "../lib/settings/refresh"
 import { importFromToml } from "../lib/settings/toml-import"
 import { readServersFile, TransferError, writeServersFile } from "../lib/settings/transfer"
 import { describeModelsError, listModels, ModelsError } from "../lib/settings/models"
@@ -16,13 +15,11 @@ import {
   deleteAIProvider,
   deleteServer,
   exportServerEntries,
-  getServerConnectionDetails,
   listAIProviders,
   listServers,
   resolveAIProviderSource,
   resolveConnectionDetails,
   setDefaultAIProvider,
-  setServerDatabases,
   upsertAIProvider,
   upsertServer,
   SettingsNotFoundError,
@@ -33,20 +30,6 @@ import {
   type ServerView,
 } from "../lib/settings/store"
 import type { Vendor } from "../ai/vendors"
-
-interface DiscoveryStatus {
-  lastRefreshedAt: string
-  lastError: string
-}
-
-interface RefreshResult {
-  ok: boolean
-  databases: string[]
-  error: string
-}
-
-// In memory only: each launch starts with no status, and no server is contacted until asked.
-const discoveryStatus = new Map<string, DiscoveryStatus>()
 
 function requireSettingsMode(): void {
   if (getConfigMode() !== "settings") {
@@ -136,7 +119,7 @@ function toProviderMessage(provider: AIProviderView) {
 }
 
 function toServerMessage(server: ServerView) {
-  const status = discoveryStatus.get(server.id)
+  const status = getDiscoveryStatus(server.id)
   return {
     id: server.id,
     name: server.name,
@@ -159,35 +142,6 @@ function localDate(date: Date): string {
   return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((n) => String(n).padStart(2, "0")).join("-")
 }
 
-function clearCaches(serverId: string, databases: string[]): void {
-  for (const database of databases) {
-    const connectionId = `${serverId}/${database}`
-    clearConnectionCache(connectionId)
-    clearSchemaCache(connectionId)
-  }
-}
-
-// Discover a server's databases and record the result. A failure keeps the last list:
-// an offline server is not an empty one.
-async function refreshDatabases(id: string): Promise<RefreshResult> {
-  const details = getServerConnectionDetails(id)
-  const before = findServerView(id).databases
-  let databases: string[]
-  try {
-    databases = await discoverDatabases(details)
-  } catch (err) {
-    const error = describeConnectionError(err, details)
-    discoveryStatus.set(id, { lastRefreshedAt: discoveryStatus.get(id)?.lastRefreshedAt ?? "", lastError: error })
-    return { ok: false, databases: before, error }
-  }
-  await setServerDatabases(id, databases)
-  discoveryStatus.set(id, { lastRefreshedAt: new Date().toISOString(), lastError: "" })
-  const after = findServerView(id).databases
-  // Same host and login, so only a dropped database's cached version and schema are stale.
-  clearCaches(id, before.filter((d) => !after.includes(d)))
-  return { ok: true, databases: after, error: "" }
-}
-
 export const settingsServiceHandlers: ServiceImpl<typeof SettingsService> = {
   async listServers() {
     requireSettingsMode()
@@ -198,8 +152,8 @@ export const settingsServiceHandlers: ServiceImpl<typeof SettingsService> = {
     requireSettingsMode()
     const saved = await toConnectErrors(() => upsertServer(serverInputFrom(req.server)))
     // The host or login may have changed, so nothing cached for this server still holds.
-    clearCaches(saved.id, saved.databases)
-    const result = await refreshDatabases(saved.id)
+    clearServerCaches(saved.id, saved.databases)
+    const result = await refreshServerDatabases(saved.id)
     return {
       server: toServerMessage(findServerView(saved.id)),
       discovery: { ok: result.ok, databaseCount: result.databases.length, error: result.error },
@@ -210,8 +164,8 @@ export const settingsServiceHandlers: ServiceImpl<typeof SettingsService> = {
     requireSettingsMode()
     const { databases } = findServerView(req.id)
     await toConnectErrors(() => deleteServer(req.id))
-    clearCaches(req.id, databases)
-    discoveryStatus.delete(req.id)
+    clearServerCaches(req.id, databases)
+    forgetDiscoveryStatus(req.id)
     return {}
   },
 
@@ -229,7 +183,7 @@ export const settingsServiceHandlers: ServiceImpl<typeof SettingsService> = {
 
   async refreshServerDatabases(req) {
     requireSettingsMode()
-    return toConnectErrors(() => refreshDatabases(req.id))
+    return toConnectErrors(() => refreshServerDatabases(req.id))
   },
 
   // Doesn't run discovery: imported servers are refreshed when the user first opens one.

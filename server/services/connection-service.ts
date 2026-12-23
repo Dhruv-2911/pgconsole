@@ -1,12 +1,14 @@
 import { ConnectError, Code } from "@connectrpc/connect"
 import type { ServiceImpl } from "@connectrpc/connect"
 import { ConnectionService } from "../../src/gen/connection_connect"
-import { getConnections, getConnectionById, getLabels } from "../lib/config"
+import { getConnections, getConnectionById, getLabels, getConfigMode } from "../lib/config"
 import type { ConnectionConfig } from "../lib/config"
 import { createClient } from "../lib/db"
 import { tryGetConnectionInfo, testAndCacheConnection } from "../lib/connection-cache"
 import { getUserFromContext } from "../connect"
 import { getAccessibleConnectionIds, getUserPermissions, requireAnyPermission, type Permission } from "../lib/iam"
+import { listServers } from "../lib/settings/store"
+import { getDiscoveryStatus, refreshServerDatabases } from "../lib/settings/refresh"
 
 function toConnectionResponse(conn: ConnectionConfig, userPermissions: Set<Permission>) {
   const allLabels = getLabels()
@@ -36,6 +38,14 @@ function toConnectionResponse(conn: ConnectionConfig, userPermissions: Set<Permi
   }
 }
 
+// The connections this user may open (IAM), each with the user's permissions.
+function toAccessibleConnections(connections: ConnectionConfig[], email: string) {
+  const accessibleIds = new Set(getAccessibleConnectionIds(email, connections.map(c => c.id)))
+  return connections
+    .filter(c => accessibleIds.has(c.id))
+    .map(c => toConnectionResponse(c, getUserPermissions(email, c.id)))
+}
+
 export const connectionServiceHandlers: ServiceImpl<typeof ConnectionService> = {
   async listConnections(_req, context) {
     const user = await getUserFromContext(context.values)
@@ -47,16 +57,31 @@ export const connectionServiceHandlers: ServiceImpl<typeof ConnectionService> = 
     }
 
     // Filter connections by IAM permissions
-    const allIds = connections.map(c => c.id)
-    const accessibleIds = new Set(getAccessibleConnectionIds(user.email, allIds))
+    return { connections: toAccessibleConnections(connections, user.email) }
+  },
 
-    const filtered = connections.filter(c => accessibleIds.has(c.id))
+  // Settings mode: one saved server's databases, for the picker's database dropdown. The
+  // first call for a server since launch discovers its databases, contacting only that
+  // server; later calls return the saved list, until Refresh discovers again.
+  async listServerDatabases(req, context) {
+    if (getConfigMode() !== 'settings') {
+      throw new ConnectError('Saved servers exist only in settings mode', Code.FailedPrecondition)
+    }
+    if (!listServers().some(s => s.id === req.serverId)) {
+      throw new ConnectError(`Server not found: ${req.serverId}`, Code.NotFound)
+    }
+    const user = await getUserFromContext(context.values)
+    if (!user) {
+      return { connections: [], error: '' }
+    }
 
+    if (!getDiscoveryStatus(req.serverId)) {
+      await refreshServerDatabases(req.serverId)
+    }
+    const connections = getConnections().filter(c => c.server_id === req.serverId)
     return {
-      connections: filtered.map((c) => {
-        const perms = getUserPermissions(user.email, c.id)
-        return toConnectionResponse(c, perms)
-      }),
+      connections: toAccessibleConnections(connections, user.email),
+      error: getDiscoveryStatus(req.serverId)?.lastError ?? '',
     }
   },
 
