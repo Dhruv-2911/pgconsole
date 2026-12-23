@@ -2,10 +2,10 @@ import { Card, CardHeader, CardTitle, CardDescription } from './ui/card'
 
 export default function MainContent() {
   return (
-    <div className="flex-1 bg-white text-gray-900 overflow-auto">
+    <div className="flex-1 bg-background text-foreground overflow-auto">
       <div className="p-8">
         <h1 className="text-3xl font-bold mb-4">Welcome to Your Workspace</h1>
-        <p className="text-gray-600 mb-6">
+        <p className="text-muted-foreground mb-6">
           Start by selecting a file from the explorer or create a new file.
         </p>
 

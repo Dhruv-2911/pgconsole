@@ -83,8 +83,8 @@ function AppLayout() {
 
   if (sessionPending) {
     return (
-      <div className="flex h-screen w-screen items-center justify-center bg-white">
-        <div className="text-gray-600">Loading...</div>
+      <div className="flex h-screen w-screen items-center justify-center bg-background">
+        <div className="text-muted-foreground">Loading...</div>
       </div>
     );
   }
@@ -92,11 +92,11 @@ function AppLayout() {
   // Show error screen when server is unreachable
   if (serverError) {
     return (
-      <div className="flex h-screen w-screen items-center justify-center bg-white">
+      <div className="flex h-screen w-screen items-center justify-center bg-background">
         <div className="text-center space-y-4 max-w-md px-4">
-          <AlertCircle className="mx-auto text-red-500" size={48} />
-          <h1 className="text-xl font-semibold text-gray-900">Cannot connect to server</h1>
-          <p className="text-gray-600">
+          <AlertCircle className="mx-auto text-destructive" size={48} />
+          <h1 className="text-xl font-semibold text-foreground">Cannot connect to server</h1>
+          <p className="text-muted-foreground">
             The backend server is not responding. Please make sure the server is running.
           </p>
           <Button onClick={() => window.location.reload()}>
@@ -121,7 +121,7 @@ function AppLayout() {
 
   return (
     <ToastProvider>
-      <div className="flex flex-col h-screen w-screen overflow-hidden bg-white">
+      <div className="flex flex-col h-screen w-screen overflow-hidden bg-background">
         {!isSignInRoute && demo && <DemoBanner />}
         {!isSignInRoute && banner?.text && (
           <Banner text={banner.text} link={banner.link} color={banner.color} />

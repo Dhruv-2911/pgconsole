@@ -55,7 +55,7 @@ function ActionCell({ action, source }: { action: string; source?: string }) {
 
 function EmptyState({ label }: { label: string }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-gray-300 py-16 text-gray-500">
+    <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border py-16 text-muted-foreground">
       <ScrollText size={32} />
       <p className="text-sm">{label}</p>
     </div>
@@ -260,7 +260,7 @@ function AuditFilterBar({
           />
         </div>
       </div>
-      <p className="text-sm text-gray-500">
+      <p className="text-sm text-muted-foreground">
         Showing {filteredCount} of {entries.length} recent entries
       </p>
     </div>
@@ -302,7 +302,7 @@ function AuditEntriesView({
 
 function ConnectionAuditTable({ entries }: { entries: AuditLogEntry[] }) {
   return (
-    <div className="rounded-lg border border-gray-200">
+    <div className="rounded-lg border border-border">
       <Table>
         <TableHeader>
           <TableRow>
@@ -318,7 +318,7 @@ function ConnectionAuditTable({ entries }: { entries: AuditLogEntry[] }) {
         <TableBody>
           {entries.map((entry, idx) => (
             <TableRow key={`${entry.timestamp}-${entry.action}-${entry.actor}-${idx}`}>
-              <TableCell className="text-gray-600">{new Date(entry.timestamp).toLocaleString()}</TableCell>
+              <TableCell className="text-muted-foreground">{new Date(entry.timestamp).toLocaleString()}</TableCell>
               <TableCell>{entry.actor}</TableCell>
               <TableCell><ActionCell action={entry.action} source={entry.source} /></TableCell>
               <TableCell><StatusBadge success={entry.success} /></TableCell>
@@ -339,7 +339,7 @@ function ConnectionAuditTable({ entries }: { entries: AuditLogEntry[] }) {
 
 function SystemAuditTable({ entries }: { entries: AuditLogEntry[] }) {
   return (
-    <div className="rounded-lg border border-gray-200">
+    <div className="rounded-lg border border-border">
       <Table>
         <TableHeader>
           <TableRow>
@@ -355,14 +355,14 @@ function SystemAuditTable({ entries }: { entries: AuditLogEntry[] }) {
         <TableBody>
           {entries.map((entry, idx) => (
             <TableRow key={`${entry.timestamp}-${entry.action}-${entry.actor}-${idx}`}>
-              <TableCell className="text-gray-600">{new Date(entry.timestamp).toLocaleString()}</TableCell>
+              <TableCell className="text-muted-foreground">{new Date(entry.timestamp).toLocaleString()}</TableCell>
               <TableCell>{entry.actor}</TableCell>
               <TableCell><ActionCell action={entry.action} source={entry.source} /></TableCell>
               <TableCell><StatusBadge success={entry.success} /></TableCell>
               <TableCell>{entry.provider || '—'}</TableCell>
               <TableCell className="font-mono text-xs">{entry.ip || '—'}</TableCell>
               <TableCell className="max-w-xl">
-                <div className="truncate text-xs text-gray-600" title={entry.error}>
+                <div className="truncate text-xs text-muted-foreground" title={entry.error}>
                   {entry.error || '—'}
                 </div>
               </TableCell>
@@ -392,8 +392,8 @@ function EntriesPanel({
   // Only show the spinner while actually fetching. When the query is disabled
   // (e.g. a non-owner), React Query leaves `isLoading` false and `data` undefined —
   // fall through to the empty state rather than spinning forever.
-  if (error) return <p className="text-red-600 text-sm">Failed to load audit log entries.</p>
-  if (isLoading) return <div className="text-gray-500 text-sm">Loading audit log…</div>
+  if (error) return <p className="text-destructive text-sm">Failed to load audit log entries.</p>
+  if (isLoading) return <div className="text-muted-foreground text-sm">Loading audit log…</div>
   if (!entries || entries.length === 0) return <EmptyState label={emptyLabel} />
   return <>{children(entries)}</>
 }
@@ -430,13 +430,13 @@ export default function AuditLog({ connectionId }: AuditLogProps) {
   // Connection tab: resolve the connections query (loading/error/empty) and the per-connection
   // admin gate before showing entries — otherwise admins briefly see the denied state on load.
   const connectionContent = error ? (
-    <p className="text-red-600 text-sm">Failed to load connections.</p>
+    <p className="text-destructive text-sm">Failed to load connections.</p>
   ) : isLoading || !connections ? (
-    <div className="text-gray-500 text-sm">Loading…</div>
+    <div className="text-muted-foreground text-sm">Loading…</div>
   ) : connections.length === 0 ? (
-    <p className="text-gray-600">No connections are configured.</p>
+    <p className="text-muted-foreground">No connections are configured.</p>
   ) : !hasAdmin ? (
-    <p className="text-gray-600">
+    <p className="text-muted-foreground">
       You need admin permission on this connection to view its audit log.
     </p>
   ) : (
@@ -479,7 +479,7 @@ export default function AuditLog({ connectionId }: AuditLogProps) {
   )
 
   return (
-    <div className="flex-1 bg-white text-gray-900 overflow-auto">
+    <div className="flex-1 bg-background text-foreground overflow-auto">
       <div className="p-8">
         <Button
           variant="ghost"

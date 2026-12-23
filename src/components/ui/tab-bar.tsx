@@ -39,8 +39,8 @@ export function TabBar({ tabs, activeTabId, onTabSelect, className }: TabBarProp
           className={cn(
             'relative flex items-center h-7 px-2 cursor-pointer text-xs shrink-0',
             activeTabId === tab.id
-              ? 'text-gray-900'
-              : 'text-gray-500 hover:text-gray-700',
+              ? 'text-foreground'
+              : 'text-muted-foreground hover:text-foreground',
             tab.className
           )}
           onClick={() => onTabSelect(tab.id)}

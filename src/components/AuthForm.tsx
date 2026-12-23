@@ -80,7 +80,7 @@ export default function AuthForm({ onSuccess }: AuthFormProps) {
             <span className="w-full border-t" />
           </div>
           <div className="relative flex justify-center text-xs uppercase">
-            <span className="bg-white px-2 text-muted-foreground">or</span>
+            <span className="bg-background px-2 text-muted-foreground">or</span>
           </div>
         </div>
       )}
@@ -107,7 +107,7 @@ export default function AuthForm({ onSuccess }: AuthFormProps) {
               required
             />
           </div>
-          {error && <div className="text-sm text-red-600">{error}</div>}
+          {error && <div className="text-sm text-destructive">{error}</div>}
           <Button type="submit" className="w-full" size="lg" disabled={loading}>
             {loading ? 'Signing in...' : 'Sign in'}
           </Button>

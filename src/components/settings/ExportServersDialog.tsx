@@ -76,7 +76,7 @@ export function ExportServersDialog({ servers, onClose }: { servers: Server[]; o
           {leftOut ? (
             <DialogPanel className="space-y-2 text-sm">
               <p>The file leaves out the password for {leftOut.join(', ')}.</p>
-              <p className="text-gray-600">
+              <p className="text-muted-foreground">
                 This computer can't read {leftOut.length === 1 ? 'that saved password' : 'those saved passwords'}. Enter{' '}
                 {leftOut.length === 1 ? 'it' : 'them'} again after importing.
               </p>
@@ -88,13 +88,13 @@ export function ExportServersDialog({ servers, onClose }: { servers: Server[]; o
                   <label key={server.id} className="flex cursor-pointer items-center gap-2 text-sm">
                     <Checkbox checked={chosen.has(server.id)} onCheckedChange={(on) => toggle(server.id, on)} />
                     <span className="font-medium">{server.name}</span>
-                    <span className="truncate text-gray-500">
+                    <span className="truncate text-muted-foreground">
                       {server.username}@{server.host}:{server.port}
                     </span>
                   </label>
                 ))}
               </div>
-              {checked && chosen.size === 0 && <p className="text-xs text-red-600">Choose at least one server</p>}
+              {checked && chosen.size === 0 && <p className="text-xs text-destructive">Choose at least one server</p>}
 
               <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
                 <Switch checked={includePasswords} onCheckedChange={setIncludePasswords} />
@@ -102,7 +102,7 @@ export function ExportServersDialog({ servers, onClose }: { servers: Server[]; o
               </label>
               {includePasswords && (
                 <div className="space-y-3">
-                  <p className="text-xs text-gray-600">
+                  <p className="text-xs text-muted-foreground">
                     The passwords are encrypted with this passphrase. It can't be recovered if you lose it; without it, the
                     file imports without passwords.
                   </p>
@@ -131,10 +131,10 @@ export function ExportServersDialog({ servers, onClose }: { servers: Server[]; o
                       />
                     </div>
                   </div>
-                  {checked && passphraseError && <p className="text-xs text-red-600">{passphraseError}</p>}
+                  {checked && passphraseError && <p className="text-xs text-destructive">{passphraseError}</p>}
                 </div>
               )}
-              {error && <p className="text-sm text-red-600">{error}</p>}
+              {error && <p className="text-sm text-destructive">{error}</p>}
             </DialogPanel>
           )}
           <DialogFooter>

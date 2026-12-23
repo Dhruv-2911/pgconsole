@@ -50,7 +50,7 @@ export function ImportTomlDialog({ onClose }: { onClose: () => void }) {
               {report.skipped.length > 0 && (
                 <div>
                   <div className="font-medium">Not imported</div>
-                  <ul className="mt-1 space-y-1 text-gray-600">
+                  <ul className="mt-1 space-y-1 text-muted-foreground">
                     {report.skipped.map((s) => (
                       <li key={s.section}>
                         <code>{s.section}</code>: {s.reason}
@@ -61,7 +61,7 @@ export function ImportTomlDialog({ onClose }: { onClose: () => void }) {
               )}
             </div>
           )}
-          {error && <p className="text-sm text-red-600">{error}</p>}
+          {error && <p className="text-sm text-destructive">{error}</p>}
         </DialogPanel>
         <DialogFooter>
           {report ? (

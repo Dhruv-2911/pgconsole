@@ -8,10 +8,10 @@ export default function OrgSettings() {
   const { orgSlug } = useParams<{ orgSlug: string }>()
 
   return (
-    <div className="flex-1 bg-white text-gray-900 overflow-auto">
+    <div className="flex-1 bg-background text-foreground overflow-auto">
       <div className="max-w-4xl mx-auto p-8">
         <h1 className="text-3xl font-bold mb-2">Organization Settings</h1>
-        <p className="text-gray-600 mb-8">
+        <p className="text-muted-foreground mb-8">
           Manage organization settings and preferences
         </p>
 

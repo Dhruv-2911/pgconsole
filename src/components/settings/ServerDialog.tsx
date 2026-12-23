@@ -134,7 +134,7 @@ export function ServerDialog({ server, onClose }: ServerDialogProps) {
         aria-invalid={errors[key] ? true : undefined}
         {...props}
       />
-      {errors[key] && <p className="text-xs text-red-600">{errors[key]}</p>}
+      {errors[key] && <p className="text-xs text-destructive">{errors[key]}</p>}
     </div>
   )
 
@@ -176,7 +176,7 @@ export function ServerDialog({ server, onClose }: ServerDialogProps) {
                 {server?.hasPassword && (
                   <button
                     type="button"
-                    className="text-xs text-blue-500 hover:underline"
+                    className="text-xs text-info-foreground hover:underline"
                     onClick={() => {
                       setClearPassword((c) => !c)
                       setForm((f) => ({ ...f, password: '' }))
@@ -186,7 +186,7 @@ export function ServerDialog({ server, onClose }: ServerDialogProps) {
                   </button>
                 )}
                 {server?.passwordUnreadable && !clearPassword && (
-                  <p className="text-xs text-amber-600">The saved password can't be read on this computer. Enter it again.</p>
+                  <p className="text-xs text-warning-foreground">The saved password can't be read on this computer. Enter it again.</p>
                 )}
               </div>
             </div>
@@ -204,36 +204,36 @@ export function ServerDialog({ server, onClose }: ServerDialogProps) {
                     ))}
                   </SelectContent>
                 </Select>
-                {errors.ssl_mode && <p className="text-xs text-red-600">{errors.ssl_mode}</p>}
+                {errors.ssl_mode && <p className="text-xs text-destructive">{errors.ssl_mode}</p>}
               </div>
             </div>
             <div className="grid grid-cols-[1fr_auto] items-end gap-3">
               {textField('color', 'Color (optional)', { placeholder: '#2f63f0' })}
               <span
-                className="mb-1.5 size-6 rounded-full border border-gray-300"
+                className="mb-1.5 size-6 rounded-full border border-border"
                 style={{ backgroundColor: /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(form.color) ? form.color : 'transparent' }}
               />
             </div>
 
             {testResult && (
               testResult.ok ? (
-                <div className="flex gap-2 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">
+                <div className="flex gap-2 rounded-lg border border-success/30 bg-success/10 p-3 text-sm text-success-foreground">
                   <CircleCheck size={16} className="mt-0.5 shrink-0" />
                   <div>
                     <div>Connected to PostgreSQL {testResult.version}</div>
-                    <div className="text-xs text-green-700">
+                    <div className="text-xs text-success-foreground">
                       {testResult.databases.length} database{testResult.databases.length === 1 ? '' : 's'}: {testResult.databases.join(', ')}
                     </div>
                   </div>
                 </div>
               ) : (
-                <div className="flex gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                <div className="flex gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive-foreground">
                   <CircleAlert size={16} className="mt-0.5 shrink-0" />
                   <span>{testResult.error}</span>
                 </div>
               )
             )}
-            {formError && <p className="text-sm text-red-600">{formError}</p>}
+            {formError && <p className="text-sm text-destructive">{formError}</p>}
           </DialogPanel>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={handleTest} disabled={busy}>

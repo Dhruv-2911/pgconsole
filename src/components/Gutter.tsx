@@ -62,7 +62,7 @@ export default function Gutter({ activeItem, onItemClick }: GutterProps) {
   }
 
   return (
-    <div className="w-12 bg-gray-100 border-r border-gray-300 flex flex-col items-center py-2 gap-1">
+    <div className="w-12 bg-muted border-r border-border flex flex-col items-center py-2 gap-1">
       {/* Context-specific icons */}
       <div className="flex flex-col gap-1">
         {gutterIcons.map(renderButton)}

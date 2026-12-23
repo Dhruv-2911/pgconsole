@@ -85,14 +85,14 @@ export function ImportServersDialog({ onClose }: { onClose: () => void }) {
                   {preview.servers.map((server, i) => (
                     <li key={i} className="flex items-center gap-2">
                       <span className="font-medium">{server.name}</span>
-                      <span className="truncate text-gray-500">
+                      <span className="truncate text-muted-foreground">
                         {server.username}@{server.host}:{server.port}
                       </span>
                       {server.alreadySaved && <Badge variant="outline">Already saved</Badge>}
                     </li>
                   ))}
                 </ul>
-                <p className="text-sm text-gray-600">
+                <p className="text-sm text-muted-foreground">
                   {newCount > 0 ? `${plural(newCount, 'new server')} will be added.` : 'You already have every server in this file.'}
                 </p>
                 {askPassphrase && (
@@ -106,7 +106,7 @@ export function ImportServersDialog({ onClose }: { onClose: () => void }) {
                       value={passphrase}
                       onChange={(e) => setPassphrase(e.target.value)}
                     />
-                    <p className="text-xs text-gray-600">
+                    <p className="text-xs text-muted-foreground">
                       The file has encrypted passwords. Enter the passphrase it was exported with, or import the servers
                       without their passwords.
                     </p>
@@ -114,7 +114,7 @@ export function ImportServersDialog({ onClose }: { onClose: () => void }) {
                 )}
               </>
             ) : null}
-            {error && <p className="text-sm text-red-600">{error}</p>}
+            {error && <p className="text-sm text-destructive">{error}</p>}
           </DialogPanel>
           <DialogFooter>
             {result || (preview && newCount === 0) ? (

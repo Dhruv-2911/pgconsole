@@ -182,20 +182,20 @@ export function AIProviderDialog({ provider, vendors, onClose }: AIProviderDialo
   const modelStatus = (() => {
     switch (models.status) {
       case 'idle':
-        return <span className="text-gray-500">{compatible ? 'Enter the endpoint to load the model list.' : 'Enter the API key to load the model list.'}</span>
+        return <span className="text-muted-foreground">{compatible ? 'Enter the endpoint to load the model list.' : 'Enter the API key to load the model list.'}</span>
       case 'loading':
-        return <span className="text-gray-500">Loading models...</span>
+        return <span className="text-muted-foreground">Loading models...</span>
       case 'loaded':
-        return <span className="text-gray-500">{models.models.length} model{models.models.length === 1 ? '' : 's'}</span>
+        return <span className="text-muted-foreground">{models.models.length} model{models.models.length === 1 ? '' : 's'}</span>
       case 'no_list':
-        return <span className="text-gray-500">{NO_LIST_NOTE}</span>
+        return <span className="text-muted-foreground">{NO_LIST_NOTE}</span>
       case 'error':
-        return <span className="text-red-600">{models.error}</span>
+        return <span className="text-destructive">{models.error}</span>
     }
   })()
   const modelItems = models.status === 'loaded' ? models.models : []
 
-  const errorText = (key: keyof FormState) => errors[key] && <p className="text-xs text-red-600">{errors[key]}</p>
+  const errorText = (key: keyof FormState) => errors[key] && <p className="text-xs text-destructive">{errors[key]}</p>
 
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
@@ -260,7 +260,7 @@ export function AIProviderDialog({ provider, vendors, onClose }: AIProviderDialo
               {provider?.hasApiKey && (
                 <button
                   type="button"
-                  className="text-xs text-blue-500 hover:underline"
+                  className="text-xs text-info-foreground hover:underline"
                   onClick={() => {
                     setClearKey((c) => !c)
                     setForm((f) => ({ ...f, api_key: '' }))
@@ -270,7 +270,7 @@ export function AIProviderDialog({ provider, vendors, onClose }: AIProviderDialo
                 </button>
               )}
               {provider?.apiKeyUnreadable && !clearKey && (
-                <p className="text-xs text-amber-600">The saved key can't be read on this computer. Enter it again.</p>
+                <p className="text-xs text-warning-foreground">The saved key can't be read on this computer. Enter it again.</p>
               )}
               {errorText('api_key')}
             </div>
@@ -303,7 +303,7 @@ export function AIProviderDialog({ provider, vendors, onClose }: AIProviderDialo
                           <AutocompleteItem key={m.id} value={m}>
                             <span className="truncate">{m.id}</span>
                             {m.displayName && m.displayName !== m.id && (
-                              <span className="ms-2 truncate text-xs text-gray-500">{m.displayName}</span>
+                              <span className="ms-2 truncate text-xs text-muted-foreground">{m.displayName}</span>
                             )}
                           </AutocompleteItem>
                         )}
@@ -338,18 +338,18 @@ export function AIProviderDialog({ provider, vendors, onClose }: AIProviderDialo
 
             {testResult && (
               testResult.ok ? (
-                <div className="flex gap-2 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">
+                <div className="flex gap-2 rounded-lg border border-success/30 bg-success/10 p-3 text-sm text-success-foreground">
                   <CircleCheck size={16} className="mt-0.5 shrink-0" />
                   <span>Works · answered in {testResult.latencyMs < 100 ? 'under 0.1' : (testResult.latencyMs / 1000).toFixed(1)} s</span>
                 </div>
               ) : (
-                <div className="flex gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                <div className="flex gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive-foreground">
                   <CircleAlert size={16} className="mt-0.5 shrink-0" />
                   <span>{testResult.error}</span>
                 </div>
               )
             )}
-            {formError && <p className="text-sm text-red-600">{formError}</p>}
+            {formError && <p className="text-sm text-destructive">{formError}</p>}
           </DialogPanel>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={handleTest} disabled={busy}>

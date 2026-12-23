@@ -31,7 +31,7 @@ export default function UserAvatar({ user, size = 'md', className }: UserAvatarP
           onError={() => setErroredUrl(avatarUrl)}
         />
       ) : (
-        <AvatarFallback className="bg-gray-200 text-gray-600">
+        <AvatarFallback className="bg-muted text-muted-foreground">
           {initial}
         </AvatarFallback>
       )}

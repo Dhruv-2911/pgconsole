@@ -80,7 +80,7 @@ function PingStatus({ ping }: { ping: PingResult }) {
           <TooltipTrigger
             render={
               <span className="flex items-center">
-                <AlertCircle size={14} className="text-red-500" />
+                <AlertCircle size={14} className="text-destructive" />
               </span>
             }
           />
@@ -89,7 +89,7 @@ function PingStatus({ ping }: { ping: PingResult }) {
           </TooltipPopup>
         </Tooltip>
       ) : (
-        <span className="text-xs text-green-600">{ping.latencyMs}ms</span>
+        <span className="text-xs text-success-foreground">{ping.latencyMs}ms</span>
       )}
     </span>
   )
@@ -133,7 +133,7 @@ export function ConnectionSwitcher({ selectedConnectionId }: ConnectionSwitcherP
             href="https://docs.pgconsole.com/configuration/iam-permissions"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-blue-500 hover:underline"
+            className="text-info-foreground hover:underline"
           >
             IAM permissions
           </a>
@@ -155,7 +155,7 @@ export function ConnectionSwitcher({ selectedConnectionId }: ConnectionSwitcherP
       <MenuItem
         key={conn.id}
         onClick={() => navigate(`/?connectionId=${conn.id}`)}
-        className={selectedConnectionId === conn.id ? 'bg-gray-100' : ''}
+        className={selectedConnectionId === conn.id ? 'bg-muted' : ''}
       >
         <div className="flex flex-col gap-1 flex-1">
           <div className="flex items-center gap-1.5">
@@ -215,12 +215,12 @@ export function ConnectionSwitcher({ selectedConnectionId }: ConnectionSwitcherP
                 <span className="text-sm font-medium whitespace-nowrap">{currentConnection.name}</span>
                 {isConnectionDown && (
                   <Tooltip>
-                    <TooltipTrigger render={<AlertCircle className="text-red-500" size={14} />} />
+                    <TooltipTrigger render={<AlertCircle className="text-destructive" size={14} />} />
                     <TooltipPopup>
                       <div className="text-sm">
                         Connection unavailable
                         {healthCheck?.error && (
-                          <div className="text-xs text-gray-400 mt-1">{healthCheck.error}</div>
+                          <div className="text-xs text-muted-foreground mt-1">{healthCheck.error}</div>
                         )}
                       </div>
                     </TooltipPopup>
@@ -364,7 +364,7 @@ function ServerDatabaseSwitcher({ connections, selectedConnectionId }: ServerDat
               <MenuItem
                 key={s.serverId}
                 onClick={() => chooseServer(s.serverId)}
-                className={s.serverId === serverId ? 'bg-gray-100' : ''}
+                className={s.serverId === serverId ? 'bg-muted' : ''}
               >
                 <div className="flex flex-col gap-1">
                   <span className="text-sm font-medium">{s.serverName}</span>
@@ -387,12 +387,12 @@ function ServerDatabaseSwitcher({ connections, selectedConnectionId }: ServerDat
                 </span>
                 {!pendingServerId && isConnectionDown && (
                   <Tooltip>
-                    <TooltipTrigger render={<AlertCircle className="text-red-500" size={14} />} />
+                    <TooltipTrigger render={<AlertCircle className="text-destructive" size={14} />} />
                     <TooltipPopup>
                       <div className="text-sm">
                         Connection unavailable
                         {healthCheck?.error && (
-                          <div className="text-xs text-gray-400 mt-1">{healthCheck.error}</div>
+                          <div className="text-xs text-muted-foreground mt-1">{healthCheck.error}</div>
                         )}
                       </div>
                     </TooltipPopup>
@@ -421,7 +421,7 @@ function ServerDatabaseSwitcher({ connections, selectedConnectionId }: ServerDat
           </MenuItem>
           <MenuSeparator />
           {error && (
-            <div role="alert" className="flex gap-2 px-2 py-1.5 text-xs text-red-600">
+            <div role="alert" className="flex gap-2 px-2 py-1.5 text-xs text-destructive">
               <AlertCircle size={14} className="shrink-0 mt-px" />
               <span>{error}</span>
             </div>
@@ -440,7 +440,7 @@ function ServerDatabaseSwitcher({ connections, selectedConnectionId }: ServerDat
                 <MenuItem
                   key={db.id}
                   onClick={() => navigate(`/?connectionId=${db.id}`)}
-                  className={db.id === selectedConnectionId ? 'bg-gray-100' : ''}
+                  className={db.id === selectedConnectionId ? 'bg-muted' : ''}
                 >
                   <span className="text-sm font-medium">{db.database}</span>
                   {pingResults[db.id] && <PingStatus ping={pingResults[db.id]} />}

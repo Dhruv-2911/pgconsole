@@ -31,12 +31,12 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 function DiscoveryStatus({ server }: { server: Server }) {
   if (server.lastError) {
-    return <span className="text-red-600" title={server.lastError}>{server.lastError}</span>
+    return <span className="text-destructive" title={server.lastError}>{server.lastError}</span>
   }
   if (server.lastRefreshedAt) {
-    return <span className="text-gray-600">Refreshed {timeAgo(server.lastRefreshedAt)}</span>
+    return <span className="text-muted-foreground">Refreshed {timeAgo(server.lastRefreshedAt)}</span>
   }
-  return <span className="text-gray-400">Not refreshed since launch</span>
+  return <span className="text-muted-foreground">Not refreshed since launch</span>
 }
 
 // `null` means closed; `undefined` server means adding a new one.
@@ -67,7 +67,7 @@ export function ServersSection() {
       <div className="flex items-end justify-between gap-4">
         <div>
           <h2 className="text-xl font-semibold">Servers</h2>
-          <p className="text-sm text-gray-600">
+          <p className="text-sm text-muted-foreground">
             Each server's databases appear in the connection picker. Only databases this login can connect to are listed.
           </p>
         </div>
@@ -94,11 +94,11 @@ export function ServersSection() {
       </div>
 
       {isLoading ? (
-        <p className="text-sm text-gray-500">Loading...</p>
+        <p className="text-sm text-muted-foreground">Loading...</p>
       ) : error ? (
-        <p className="text-sm text-red-600">Couldn't load servers: {error.message}</p>
+        <p className="text-sm text-destructive">Couldn't load servers: {error.message}</p>
       ) : !servers?.length ? (
-        <p className="text-sm text-gray-500">No servers yet.</p>
+        <p className="text-sm text-muted-foreground">No servers yet.</p>
       ) : (
         <Table>
           <TableHeader>
