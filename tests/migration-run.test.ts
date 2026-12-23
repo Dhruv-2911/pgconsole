@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { migrate, newProgress, readAhead, type MigrationProgress, type MigrationResult } from '../server/lib/migration/run'
+import { migrate, MigrationCancelledError, newProgress, readAhead, type MigrationProgress, type MigrationResult } from '../server/lib/migration/run'
 import type { ExistingAction, MigrationRequest } from '../server/lib/migration/plan'
 import {
-  createDatabase, dependsOnlyOnItself, details, DROP_NOT_COPIED, FIXTURE_TABLES, loadFixture, MAJORS, pgDump, rowsOf, sequenceState,
-  startCluster, startPglite, withDb, type ScratchCluster, type Side,
+  createDatabase, databaseState, dependsOnlyOnItself, details, DROP_NOT_COPIED, FIXTURE_TABLES, loadFixture, MAJORS, pgDump, rowsOf,
+  sequenceState, startCluster, startPglite, withDb, type ScratchCluster, type Side,
 } from './migration-db'
 
 // PGlite crashes on a statement of more than about 1,000 rows, so batches stay small there.
@@ -33,7 +33,12 @@ function request(map: Record<string, string>, tables: Tables, extra: Partial<Mig
   }
 }
 
-async function runMigration(source: Side, target: Side, req: MigrationRequest, options: { signal?: AbortSignal; limits?: { rows: number; bytes: number }; permissions?: string[] } = {}): Promise<Run> {
+async function runMigration(source: Side, target: Side, req: MigrationRequest, options: {
+  signal?: AbortSignal
+  limits?: { rows: number; bytes: number }
+  permissions?: string[]
+  onProgress?: (progress: MigrationProgress) => void
+} = {}): Promise<Run> {
   const progress = newProgress()
   const snapshots: MigrationProgress[] = []
   const calls: number[] = []
@@ -48,6 +53,7 @@ async function runMigration(source: Side, target: Side, req: MigrationRequest, o
     onProgress: () => {
       calls.push(Date.now())
       snapshots.push({ ...progress, results: [...progress.results] })
+      options.onProgress?.(progress)
     },
     batchLimits: options.limits,
   })
@@ -243,5 +249,177 @@ describe.skipIf(MAJORS.length === 0)('a migration between PostgreSQL clusters', 
     await withDb(cluster, source.database, (sql) => sql.unsafe(DROP_NOT_COPIED))
     const dump = (side: Side) => pgDump(cluster.binDir, side.server, side.database, ['app', 'app_ref'])
     expect(await dump(target)).toBe(await dump(source))
+  }, 60_000)
+})
+
+describe('existing tables, failures and cancel, between two PGlite servers', () => {
+  let source: Side
+  let target: Side
+  const pglite = { limits: PGLITE_LIMITS }
+  const BOTH = { app: 'app', app_ref: 'app_ref' }
+
+  beforeAll(async () => {
+    const [a, b] = await Promise.all([startPglite(), startPglite()])
+    source = { server: a, database: 'postgres' }
+    target = { server: b, database: 'postgres' }
+    await loadFixture(a, 'postgres', ['base'])
+  }, 60_000)
+
+  afterAll(async () => {
+    await Promise.all([source?.server.stop(), target?.server.stop()])
+  })
+
+  // The target starts with copies of some tables, made by a run.
+  async function startWith(tables: Tables, extra: Partial<MigrationRequest> = {}, sql = '') {
+    await withDb(target.server, 'postgres', (db) => db.unsafe('DROP SCHEMA IF EXISTS app CASCADE; DROP SCHEMA IF EXISTS app_ref CASCADE; DROP SCHEMA IF EXISTS app_c CASCADE'))
+    if (tables.length > 0) await runMigration(source, target, request(BOTH, tables, extra), pglite)
+    if (sql) await withDb(target.server, 'postgres', (db) => db.unsafe(sql))
+  }
+  const failure = (promise: Promise<unknown>) => promise.then(() => { throw new Error('expected the run to fail') }, (err: unknown) => err as Error)
+
+  it('appends to existing tables, parents first, and moves their sequences only forward', async () => {
+    // (orders' NOT VALID foreign key to countries would still refuse the source's row that breaks it)
+    await startWith(['app_ref.countries', 'customers', 'orders'], { copyData: false },
+      "SELECT setval('app.shared_seq', 99999); ALTER TABLE app.orders DROP CONSTRAINT orders_ship_to_fkey")
+    const run = await runMigration(source, target, request(BOTH, [['orders', 'append'], ['customers', 'append'], ['app_ref.countries', 'append']], { copyStructure: false }), pglite)
+    expect(run.result.tables.map((t) => [t.name, t.action, t.rows])).toEqual([['orders', 'append', 400], ['customers', 'append', 298], ['countries', 'append', 4]])
+    await expectSameRows(source, target, pairs(['customers', 'orders'], 'app', 'app'))
+    const state = await sequenceState(target, 'app')
+    expect(state.customers_id_seq).toBe('300 true')
+    expect(state.orders_id_seq).toBe('1802 true')
+    expect(state.shared_seq).toBe('99999 true') // ahead of the source: left there
+  }, 60_000)
+
+  it('replaces rows, children first, and never moves a sequence back', async () => {
+    await startWith(['app_ref.countries', 'customers'], {}, `
+      INSERT INTO app.customers (id, "Full Name", email, created) SELECT g, 'extra', 'extra' || g, now() FROM generate_series(1000, 1010) g;
+      SELECT setval('app.customers_id_seq', 5000);`)
+    const run = await runMigration(source, target, request(BOTH, [['app_ref.countries', 'replace'], ['customers', 'replace']]), pglite)
+    expect(run.result.failed).toBe(0)
+    await expectSameRows(source, target, [...pairs(['customers'], 'app', 'app'), { from: 'app_ref.countries', to: 'app_ref.countries' }])
+    expect((await sequenceState(target, 'app')).customers_id_seq).toBe('5000 true')
+  }, 60_000)
+
+  it('drops and recreates existing tables, children first', async () => {
+    await startWith(['app_ref.countries', 'customers'], {}, "ALTER TABLE app.customers ADD COLUMN extra int; INSERT INTO app_ref.countries VALUES ('FR', 'France')")
+    const run = await runMigration(source, target, request(BOTH, [['app_ref.countries', 'recreate'], ['customers', 'recreate']]), pglite)
+    expect(run.result.tables.map((t) => t.action)).toEqual(['recreate', 'recreate'])
+    await expectSameRows(source, target, [...pairs(['customers'], 'app', 'app'), { from: 'app_ref.countries', to: 'app_ref.countries' }])
+    const columns = await withDb(target.server, 'postgres', async (db) => (await db`SELECT attname FROM pg_attribute WHERE attrelid = 'app.customers'::regclass AND attnum > 0 AND NOT attisdropped`).map((r) => r.attname))
+    expect(columns).not.toContain('extra')
+    expect(run.result.foreignKeys).toEqual([{ table: 'app.customers', name: 'customers_country_fkey', references: 'app_ref.countries', made: true }])
+  }, 60_000)
+
+  it('skips existing tables by default, and drops and recreates with Structure only', async () => {
+    await startWith(['app_ref.countries', 'customers'], {}, "DELETE FROM app.customers WHERE id > 100")
+    const before = await rowsOf(target.server, 'postgres', 'app.customers')
+    const skip = await runMigration(source, target, request(BOTH, ['customers', 'employees']), pglite)
+    expect(skip.result.tables.map((t) => [t.name, t.action, t.skipReason])).toEqual([['customers', 'skip', 'app.customers exists in the target'], ['employees', 'create', undefined]])
+    expect(await rowsOf(target.server, 'postgres', 'app.customers')).toEqual(before)
+
+    await runMigration(source, target, request(BOTH, [['customers', 'recreate']], { copyData: false }), pglite)
+    expect(await rowsOf(target.server, 'postgres', 'app.customers')).toEqual([])
+  }, 60_000)
+
+  it('rolls everything back on a failure, naming the table, the rows and Postgres’s reason', async () => {
+    await startWith(['app_ref.countries', 'customers'])
+    const before = await databaseState(target)
+    const err = await failure(runMigration(source, target, request(BOTH, ['employees', ['customers', 'append'], 'orders']), pglite))
+    expect(err.message).toBe('app.customers, rows 1–50: duplicate key value violates unique constraint "customers_email_key" (Key (email)=(user1@example.com) already exists.)')
+    expect(await databaseState(target)).toEqual(before)
+  }, 60_000)
+
+  it('goes on after a failed table with Continue on error, and skips foreign keys to it', async () => {
+    await startWith(['app_ref.countries', 'customers'], {}, 'CREATE VIEW app_ref.country_names AS SELECT name FROM app_ref.countries')
+    const before = await databaseState(target)
+    const run = await runMigration(source, target, request(BOTH,
+      [['app_ref.countries', 'recreate'], ['customers', 'append'], 'orders', 'order_lines'], { continueOnError: true }), pglite)
+    const result = Object.fromEntries(run.result.tables.map((t) => [t.name, t]))
+    expect(result.countries.error).toMatch(/^app_ref\.countries: cannot drop table app_ref\.countries because other objects depend on it/)
+    expect(result.countries.error).toContain('view app_ref.country_names depends on table app_ref.countries')
+    expect(result.customers.error).toBe('app.customers, rows 1–50: duplicate key value violates unique constraint "customers_email_key" (Key (email)=(user1@example.com) already exists.)')
+    expect([result.orders.rows, result.order_lines.rows]).toEqual([400, 266])
+    expect(run.result.failed).toBe(2)
+    expect(run.result.foreignKeys.filter((fk) => !fk.made)).toEqual([
+      { table: 'app.orders', name: 'orders_customer_id_fkey', references: 'app.customers', made: false, reason: 'app.customers failed' },
+      { table: 'app.orders', name: 'orders_ship_to_fkey', references: 'app_ref.countries', made: false, reason: 'app_ref.countries failed' },
+    ])
+    expect(run.result.foreignKeys.find((fk) => fk.name === 'order_lines_order_fkey')!.made).toBe(true)
+    // the failed tables are as they were; the rest are copied
+    const after = await databaseState(target)
+    for (const table of ['app_ref.countries', 'app.customers']) expect(after.rows[table]).toBe(before.rows[table])
+    expect(after.relations.find((r) => r.name === 'country_names')).toBeDefined()
+    await expectSameRows(source, target, pairs(['orders', 'order_lines'], 'app', 'app'))
+  }, 60_000)
+
+  it('deletes the rows that refer to a replaced table with ON DELETE CASCADE, as Review warns', async () => {
+    await startWith(['app_ref.countries', 'customers', 'orders'])
+    const run = await runMigration(source, target, request(BOTH, [['customers', 'replace']]), pglite)
+    expect(run.result.failed).toBe(0)
+    expect(await rowsOf(target.server, 'postgres', 'app.orders')).toEqual([])
+  }, 60_000)
+
+  it('cancels between batches: nothing is committed and both connections are closed', async () => {
+    await startWith([])
+    const controller = new AbortController()
+    const err = await failure(runMigration(source, target, request({ app: 'app_c' }, FIXTURE_TABLES), {
+      ...pglite,
+      signal: controller.signal,
+      onProgress: (progress) => { if (progress.table === 3) controller.abort() },
+    }))
+    expect(err).toBeInstanceOf(MigrationCancelledError)
+    expect(err.message).toBe('The migration was cancelled; nothing was changed')
+    // PGlite serves one connection at a time: these connect only if the run closed its own
+    expect(await withDb(target.server, 'postgres', async (db) => (await db`SELECT to_regnamespace('app_c') AS found`)[0].found)).toBeNull()
+    expect(await rowsOf(source.server, 'postgres', 'app_ref.countries')).toHaveLength(4)
+  }, 60_000)
+})
+
+describe.skipIf(MAJORS.length === 0)('cancel and concurrent writes on a PostgreSQL cluster', () => {
+  let cluster: ScratchCluster
+  const side = () => ({ server: cluster, database: 'slow' })
+
+  beforeAll(async () => {
+    cluster = await startCluster(MAJORS[MAJORS.length - 1])
+    await createDatabase(cluster, 'slow')
+    // An index whose build takes 20 seconds: its function sleeps 50 ms a row in the copy.
+    await withDb(cluster, 'slow', (sql) => sql.unsafe(`
+      CREATE FUNCTION public.slow(i int) RETURNS int LANGUAGE plpgsql IMMUTABLE AS 'BEGIN RETURN i; END';
+      CREATE SCHEMA big;
+      CREATE TABLE big.t (id int PRIMARY KEY, v text);
+      INSERT INTO big.t SELECT g, 'row ' || g FROM generate_series(1, 400) g;
+      CREATE INDEX t_slow ON big.t (public.slow(id));
+      CREATE OR REPLACE FUNCTION public.slow(i int) RETURNS int LANGUAGE plpgsql IMMUTABLE AS 'BEGIN PERFORM pg_sleep(0.05); RETURN i; END';`))
+  }, 60_000)
+  afterAll(async () => { await cluster?.stop() })
+
+  const ours = () => withDb(cluster, 'slow', async (sql) =>
+    (await sql`SELECT state, query FROM pg_stat_activity WHERE application_name = 'pgconsole/test'`) as unknown as { state: string; query: string }[])
+
+  it('lets writes to a source table through, and cancels an index build within about a second', async () => {
+    const controller = new AbortController()
+    const run = runMigration(side(), side(), request({ big: 'big_copy' }, ['big.t']), { signal: controller.signal })
+    run.catch(() => {})
+    // wait for the copy's index build
+    const deadline = Date.now() + 20_000
+    while (!(await ours()).some((s) => s.state === 'active' && s.query.startsWith('CREATE INDEX t_slow'))) {
+      if (Date.now() > deadline) throw new Error('the index build never started')
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+
+    // The run holds ACCESS SHARE on big.t: an INSERT doesn't wait for it.
+    const insertStarted = Date.now()
+    await withDb(cluster, 'slow', (sql) => sql.unsafe("SET lock_timeout = '2s'; INSERT INTO big.t VALUES (401, 'during the run')"))
+    expect(Date.now() - insertStarted).toBeLessThan(1000)
+
+    const cancelled = Date.now()
+    controller.abort()
+    const err = await run.then(() => undefined, (e: unknown) => e)
+    expect(Date.now() - cancelled).toBeLessThan(1500)
+    expect(err).toBeInstanceOf(MigrationCancelledError)
+    expect(await withDb(cluster, 'slow', async (sql) => (await sql`SELECT to_regnamespace('big_copy') AS found`)[0].found)).toBeNull()
+    // both connections are closed
+    for (let i = 0; i < 40 && (await ours()).length > 0; i++) await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(await ours()).toEqual([])
   }, 60_000)
 })

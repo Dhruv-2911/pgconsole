@@ -169,3 +169,21 @@ export const sequenceState = (side: Side, schema: string) => withDb(side.server,
   }
   return state
 })
+
+// The structure and rows of the user's schemas, to see that a failed run changed nothing.
+export const databaseState = (side: Side) => withDb(side.server, side.database, async (sql) => {
+  const relations = await sql.unsafe(`
+    SELECT n.nspname AS schema, c.relname AS name, c.relkind AS kind,
+      (SELECT string_agg(a.attname || ' ' || format_type(a.atttypid, a.atttypmod), ', ' ORDER BY a.attnum) FROM pg_attribute a
+        WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped) AS columns,
+      (SELECT string_agg(conname || ' ' || pg_get_constraintdef(oid), ', ' ORDER BY conname) FROM pg_constraint WHERE conrelid = c.oid) AS constraints
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg_toast%' AND c.relkind IN ('r', 'v', 'S', 'i')
+    ORDER BY 1, 2`)
+  const rows: Record<string, string> = {}
+  for (const r of relations.filter((r) => r.kind === 'r')) {
+    const [row] = await sql.unsafe(`SELECT count(*) || ' ' || coalesce(md5(string_agg(t::text, '|' ORDER BY t::text)), '') AS v FROM "${r.schema}"."${(r.name as string).replaceAll('"', '""')}" t`)
+    rows[`${r.schema}.${r.name}`] = row.v as string
+  }
+  return { relations: [...relations], rows }
+})

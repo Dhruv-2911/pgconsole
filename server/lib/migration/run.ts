@@ -111,6 +111,14 @@ const IDENTITY_SQL = "SELECT current_database() AS database, coalesce(inet_serve
 const sameIdentity = (a: Record<string, unknown>, b: Record<string, unknown>) =>
   a.database === b.database && a.port === b.port && a.started === b.started
 
+// Reading the source failed: the run stops, with or without Continue on error.
+class SourceError extends Error {}
+
+// What Continue on error may pass over: Postgres refusing a statement on the target (a
+// constraint, a missing object), not a lost connection or a failed read.
+const isTargetRefusal = (err: unknown) => !(err instanceof SourceError)
+  && (err instanceof postgres.PostgresError || (err instanceof Error && err.cause instanceof postgres.PostgresError))
+
 function describe(err: unknown): string {
   if (err instanceof postgres.PostgresError) return err.detail ? `${err.message} (${err.detail})` : err.message
   return err instanceof Error ? err.message : String(err)
@@ -170,6 +178,8 @@ export async function migrate(options: MigrateOptions): Promise<MigrationResult>
     const toLock = request.tables.filter((t) => kinds.some((k) => k.schema === t.schema && k.name === t.name && k.kind === 'table'))
 
     let result: MigrationResult | undefined
+    let committed = false
+    // The source only reads: once the target has committed, its own COMMIT can't change the outcome.
     await source.begin('isolation level repeatable read read only', async (stx) => {
       // pg_dump's settings, so values print as Postgres reads them back; no timeout ends the
       // session while it waits for the target. Then the locks, before the snapshot.
@@ -194,6 +204,9 @@ export async function migrate(options: MigrateOptions): Promise<MigrationResult>
         result = await runPlan(plan, stx, ttx)
         checkCancel()
       })
+      committed = true
+    }).catch((err: unknown) => {
+      if (!committed) throw err
     })
     return result!
   } catch (err) {
@@ -253,7 +266,7 @@ export async function migrate(options: MigrateOptions): Promise<MigrationResult>
         })
         switchTo(current)
       } catch (err) {
-        if (signal.aborted || !request.continueOnError) throw err
+        if (signal.aborted || !request.continueOnError || !isTargetRefusal(err)) throw err
         // The savepoint rolled the unit back: a new table is gone, a replaced or dropped one is back.
         switchTo(current)
         for (const i of unit.tables) {
@@ -285,7 +298,7 @@ export async function migrate(options: MigrateOptions): Promise<MigrationResult>
       } catch (err) {
         if (signal.aborted) throw err
         const message = `${label(fk.table)}, foreign key ${fk.name}: ${describe(err)}`
-        if (!request.continueOnError) throw new Error(message, { cause: err })
+        if (!request.continueOnError || !isTargetRefusal(err)) throw new Error(message, { cause: err })
         Object.assign(foreignKeys[index], { made: false, reason: describe(err) })
       }
     }
@@ -318,8 +331,12 @@ export async function migrate(options: MigrateOptions): Promise<MigrationResult>
     let rowNumber = 0
     async function* rows(): AsyncGenerator<ImportRow> {
       const cursor = stx.unsafe(select).raw().cursor(CURSOR_ROWS)[Symbol.asyncIterator]()
-      for await (const batch of readAhead(cursor as AsyncIterator<(Buffer | null)[][]>)) {
-        for (const row of batch) yield { row: ++rowNumber, values: row.map((value) => (value === null ? null : value.toString('utf8'))) }
+      try {
+        for await (const batch of readAhead(cursor as AsyncIterator<(Buffer | null)[][]>)) {
+          for (const row of batch) yield { row: ++rowNumber, values: row.map((value) => (value === null ? null : value.toString('utf8'))) }
+        }
+      } catch (err) {
+        throw new SourceError(`${planned.schema}.${planned.name}, reading the source: ${describe(err)}`, { cause: err })
       }
     }
     let copied = 0
