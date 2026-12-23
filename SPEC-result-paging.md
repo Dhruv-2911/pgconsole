@@ -45,6 +45,13 @@ time. pgconsole will do the same with the grid's existing pages of 10,000 rows.
    same result tab's query runs again, after 1 hour unused, or when kept results pass 1 GB
    (estimated from their values' length), oldest first. A page that's gone shows "This result
    is no longer kept. Run the query again."
+   *As built:*
+   - The size estimate counts what V8 spends on each row and string, not just the text.
+     2,000,000 rows of 10 columns come to about 840 MB in Node 22, against 245 MB of text, so a
+     second such result pushes out the first.
+   - "Oldest first" means least recently used.
+   - Result tabs have no close button today. A result goes when its editor tab closes or its
+     query runs again.
 8. **Inline edits, staged changes, pinned rows and the row detail panel** keep working on the
    rows of the shown page; row numbers count from the start of the result.
 9. **Desktop and browser alike.** MCP is unchanged (it caps its rows already).

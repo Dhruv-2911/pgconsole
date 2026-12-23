@@ -6,28 +6,54 @@ Active module: `result-paging` ([SPEC-result-paging.md](../SPEC-result-paging.md
 
 ## Tasks
 
-- [ ] **Task 1: the grid's filter and sort rules in `src/lib/result-rows.ts`** (S). Move the
+- [x] **Task 1: the grid's filter and sort rules in `src/lib/result-rows.ts`** (S). Move the
   rules out of `QueryResults.tsx` unchanged (filter: case-insensitive text in any column;
   sort: numeric, boolean and date types by value, else `localeCompare`), working on rows as
   arrays of text or null. Tests; the grid uses the module and behaves the same.
-- [ ] **Task 2: the result store, `server/lib/result-store.ts`** (M). Keep, fetch a range with
+- [x] **Task 2: the result store, `server/lib/result-store.ts`** (M). Keep, fetch a range with
   sort and filter (orders cached per result and sort/filter), release, owner and connection
   check, 1 hour unused, 1 GB oldest-first (size estimated from the values' length). Tests with
   a fake clock.
-- [ ] **Task 3: ExecuteSQL keeps large results; `FetchResultRows` and `ReleaseResult`** (M).
+- [x] **Task 3: ExecuteSQL keeps large results; `FetchResultRows` and `ReleaseResult`** (M).
   Proto, handlers, IAM `read` re-checked on each fetch, NotFound for a gone result; results of
   ≤ 10,000 rows unchanged. Tests on PGlite: 10,000 and 10,001 rows, sort, filter, another user,
   a released result. `pnpm gen` (local plugins if the registry is rate-limited).
-- [ ] **Task 4: the grid fetches the shown page** (L). `QueryResults.tsx` and
+- [x] **Task 4: the grid fetches the shown page** (L). `QueryResults.tsx` and
   `src/hooks/useQuery.ts`: a kept result's page, sort and filter from `FetchResultRows`; row
   numbers from the result's start; staged edits, pinned rows and row detail on the shown page;
   Export fetches every page; release on closing a result tab, re-running it, closing the editor
   tab; "This result is no longer kept. Run the query again." Headless Chrome check against
   `dist/server.mjs` with a 2,000,000-row table (timings, heap after two runs, every flow above),
   in light and dark.
-- [ ] **Task 5: docs and the packaged check** (S, mine). `.claude/CLAUDE.md` (QueryService, the
+- [x] **Task 5: docs and the packaged check** (S, mine). `.claude/CLAUDE.md` (QueryService, the
   store), `CAPABILITY-MAP.md`; the packaged app's timings and memory (success criteria 1, 3);
   smoke test; dry run.
+
+**Packaged app** (`time-paging.mjs`, alpha cluster PG 16, `perf_big` with 2,000,000 rows × 10
+columns):
+
+| Measure | Result | Target |
+|---|---|---|
+| First page | 3.33 s | ≤ 4 s |
+| Second run, in a new tab | 3.32 s | ≤ 4 s |
+| Page change | 0.15–0.16 s | ≤ 1 s |
+| Sort `id` ascending / descending | 0.40 / 0.33 s | ≤ 5 s |
+| Sort `name` (text, "customer 1", "customer 10", …) | 0.43 s | ≤ 5 s |
+| Filter "99999" (353 of 2,000,000 rows, with the 300 ms debounce) | 0.84 s | ≤ 5 s |
+| Window JS heap after two runs (3.3 GB before this module) | 34 MB | < 500 MB |
+
+The backend's working set was 175 MB before, 1,222 MB after one kept result and 1,693 MB after
+two. The second result pushes out the first, and garbage collection catches up later.
+
+Agent's headless-Chrome numbers, before → after:
+
+| Measure | Before | After |
+|---|---|---|
+| First page | 9.7 s | 3.0 s |
+| Page heap | 1,190 MB | 31 MB |
+
+Export of all 2,000,000 rows took 17 s. Rebased onto the sql-files UI: vitest 1,351 passed,
+41 skipped; `tsc -b`, the build and `test:api` pass; lint went from 47 to 34 findings, none new.
 
 ## Checkpoints
 - After Task 3: vitest, `tsc -b`, lint, `pnpm build`, `pnpm test:api`.

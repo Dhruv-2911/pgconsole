@@ -442,6 +442,9 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@
 
 **QueryService** (`/server/services/query-service.ts`)
 - `ExecuteSQL` - Execute SQL (streaming: the PID first, then the rows in batches of 1,000 rows or about 1 MB with the columns in the first, then the counts; returns affected rows for DML). Values are PostgreSQL's text, as psql shows them (`createClient(details, user, { text: true })`); `collectExecuteSQL` in `src/hooks/useQuery.ts` puts the batches back together
+  - A result of more than 10,000 rows (`RESULT_PAGE_ROWS`) stays in the backend (`server/lib/result-store.ts`, spec: `SPEC-result-paging.md`). ExecuteSQL sends its first 10,000 rows and a `result_id`.
+- `FetchResultRows` - A page of a kept result, after the grid's sort and filter over all its rows (rules shared in `src/lib/result-rows.ts`). It needs `read` and is checked on every fetch. Only the user who ran the query can fetch it, on the same connection. Fetches aren't audited again. A result that's gone gives NotFound.
+- `ReleaseResult` - Lets a kept result go when its editor tab closes or its query runs again. The store also drops a result after 1 hour unused, and drops the least recently used results once their estimated V8 size passes 1 GB.
 - `CancelQuery` - Cancel running query by PID
 - `GetSchemas` - List schemas
 - `GetTables` - List tables in schema
@@ -601,6 +604,7 @@ pnpm exec electron-builder --config tests/desktop-smoke/next-version.config.cjs 
 - `server/lib/execute-sql.ts` - Shared SQL execution (transaction wrapping, error formatting) for RPC and MCP
 - `server/lib/export-file.ts` - File exports (desktop): token registry, read-only cursor, `.part` file
 - `server/lib/import-file.ts` - File imports (desktop): preview, batched `INSERT` in one transaction; readers in `server/lib/import/`
+- `server/lib/result-store.ts` - Large query results kept for the grid's pages (owner and connection check, 1 hour, 1 GB least recently used)
 
 ### Frontend
 - `src/App.tsx` - Route setup and auth redirect
