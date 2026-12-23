@@ -1,4 +1,19 @@
-pgconsole is a desktop app for PostgreSQL: add your servers, browse and edit data, run SQL, import CSV, TSV, Excel and JSON files into new or existing tables, export whole tables and query results to CSV, Excel and other formats, and ask an AI provider of your choice for help. It runs on Windows 10 and 11, Ubuntu 22.04 and later, and Debian 12 and later (64-bit).
+pgconsole is a desktop app for PostgreSQL. You can:
+- add your servers, browse and edit data, and run SQL;
+- open, save and run `.sql` files, and dump databases, schemas and tables to SQL with `pg_dump`;
+- copy tables between databases and servers with Data Migration;
+- import CSV, TSV, Excel and JSON files into new or existing tables;
+- export whole tables and query results to CSV, Excel and other formats;
+- ask an AI provider of your choice for help.
+
+It runs on Windows 10 and 11, Ubuntu 22.04 and later, and Debian 12 and later (64-bit), in light or dark.
+
+New in 0.6.0:
+- separate Server and Database pickers;
+- dark mode (**View → Theme**);
+- results of millions of rows show their first page in seconds, with sort, filter and export still covering every row;
+- **File → Open…, Save, Run SQL File… and Dump SQL File…**;
+- **Tools → Data Migration…**.
 
 To check a download, compare its SHA-256 with the one above: in PowerShell, `Get-FileHash .\<file>`; on Linux, `sha256sum <file>`.
 
@@ -21,6 +36,8 @@ To uninstall, open **Settings → Apps → Installed apps**, find pgconsole and 
 1. Download `pgconsole_<version>_amd64.deb` below.
 2. In a terminal, in the download folder, run `sudo apt install ./pgconsole_<version>_amd64.deb`. apt also installs any system libraries pgconsole needs.
 3. Open pgconsole from the app menu, or run `pgconsole`.
+
+**Dump SQL File** uses `pg_dump` from the `postgresql-client` package, which apt installs with pgconsole unless recommended packages are turned off. The Windows installer includes its own `pg_dump`.
 
 A newer `.deb` also installs over the old one the same way.
 
