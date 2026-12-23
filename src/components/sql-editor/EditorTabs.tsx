@@ -113,8 +113,9 @@ export function EditorTabs({
                   )}
                   <Button
                     variant="ghost"
+                    aria-label={`Close ${tab.name}`}
                     className={cn(
-                      'opacity-0 group-hover:opacity-100 shrink-0 !size-4 !min-h-0 !p-0 !rounded-sm',
+                      'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 shrink-0 !size-4 !min-h-0 !p-0 !rounded-sm',
                       isDirty(tab) && 'hidden group-hover:inline-flex'
                     )}
                     onClick={(e) => {
