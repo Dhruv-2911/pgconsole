@@ -10,6 +10,7 @@ const actions = (): MenuActions => ({
   checkForUpdates: vi.fn(),
   setCheckAtStartup: vi.fn(),
   setTheme: vi.fn(),
+  sendCommand: vi.fn(),
 })
 
 const submenu = (template: MenuItemConstructorOptions[], label: string) =>
@@ -25,8 +26,7 @@ describe('menuTemplate', () => {
 
   it('opens Settings from File → Settings… on Ctrl+,', () => {
     const a = actions()
-    const settings = submenu(menuTemplate(a, false), '&File')[0]
-    expect(settings.label).toBe('Settings…')
+    const settings = submenu(menuTemplate(a, false), '&File').find((item) => item.label === 'Settings…')!
     expect(settings.accelerator).toBe('CmdOrCtrl+,')
     ;(settings.click as () => void)()
     expect(a.openSettings).toHaveBeenCalledOnce()
@@ -34,8 +34,40 @@ describe('menuTemplate', () => {
 
   it('ends File with Quit and gives Edit the standard editing roles', () => {
     const template = menuTemplate(actions(), false)
-    expect(names(submenu(template, '&File'))).toEqual(['Settings…', 'quit'])
+    expect(names(submenu(template, '&File'))).toEqual([
+      'Open…', 'Save', 'Save As…', 'Run SQL File…', 'Dump SQL File…', 'Settings…', 'quit',
+    ])
     expect(names(submenu(template, '&Edit'))).toEqual(['undo', 'redo', 'cut', 'copy', 'paste', 'selectAll'])
+  })
+
+  it('lists the file items with their ids and shortcuts, each sending its command to the page', () => {
+    const a = actions()
+    const items = submenu(menuTemplate(a, false, undefined, 'system', true), '&File').filter((item) => item.id)
+    expect(items.map(({ id, label, accelerator }) => ({ id, label, accelerator }))).toEqual([
+      { id: 'open-sql-file', label: 'Open…', accelerator: 'CmdOrCtrl+O' },
+      { id: 'save-sql-file', label: 'Save', accelerator: 'CmdOrCtrl+S' },
+      { id: 'save-sql-file-as', label: 'Save As…', accelerator: 'CmdOrCtrl+Shift+S' },
+      { id: 'run-sql-file', label: 'Run SQL File…', accelerator: undefined },
+      { id: 'dump-sql-file', label: 'Dump SQL File…', accelerator: undefined },
+    ])
+    items.forEach((item) => (item.click as () => void)())
+    expect(vi.mocked(a.sendCommand).mock.calls).toEqual([
+      ['open-sql-file'], ['save-sql-file'], ['save-sql-file-as'], ['run-sql-file'], ['dump-sql-file'],
+    ])
+    expect(a.openSettings).not.toHaveBeenCalled()
+  })
+
+  it('greys out the file items until a database is open; Settings… and Quit stay available', () => {
+    const enabled = (databaseOpen?: boolean) =>
+      submenu(menuTemplate(actions(), false, undefined, 'system', databaseOpen), '&File')
+        .filter((item) => item.type !== 'separator')
+        .map((item) => [item.label ?? item.role, item.enabled !== false])
+    expect(enabled()).toEqual([
+      ['Open…', false], ['Save', false], ['Save As…', false], ['Run SQL File…', false], ['Dump SQL File…', false],
+      ['Settings…', true], ['quit', true],
+    ])
+    expect(enabled(false)).toEqual(enabled())
+    expect(enabled(true).every(([, on]) => on)).toBe(true)
   })
 
   it('offers Toggle Developer Tools only when running from source', () => {
@@ -104,6 +136,6 @@ describe('menuTemplate', () => {
       .flatMap((menu) => menu.submenu as MenuItemConstructorOptions[])
       .map((item) => item.accelerator?.toString().toLowerCase())
       .filter(Boolean)
-    expect(accelerators).toEqual(['cmdorctrl+,', 'cmdorctrl+='])
+    expect(accelerators).toEqual(['cmdorctrl+o', 'cmdorctrl+s', 'cmdorctrl+shift+s', 'cmdorctrl+,', 'cmdorctrl+='])
   })
 })

@@ -9,7 +9,14 @@ import { startBackend, type Backend } from './backend'
 import { loadDataKey, type OsEncryption } from './data-key'
 import { fromAppPage, registerExportFiles } from './export-file'
 import { registerImportFiles } from './import-file'
-import { menuTemplate, OPEN_SETTINGS_CHANNEL, SET_THEME_CHANNEL, THEME_CHANGED_CHANNEL } from './menu'
+import {
+  MENU_COMMAND_CHANNEL,
+  menuTemplate,
+  OPEN_SETTINGS_CHANNEL,
+  SET_DATABASE_OPEN_CHANNEL,
+  SET_THEME_CHANNEL,
+  THEME_CHANGED_CHANNEL,
+} from './menu'
 import { registerSqlFiles } from './sql-files'
 import { loadTheme, saveTheme } from './theme'
 import { createUpdater } from './updater'
@@ -122,6 +129,8 @@ async function start(): Promise<void> {
   const themeFile = path.join(dataDir, 'theme.json')
   let theme = await loadTheme(themeFile)
   nativeTheme.themeSource = theme
+  // The page says when a database is open (the file items need one); a new page load has none yet.
+  let databaseOpen = false
   const setMenu = () => Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate({
     openSettings: () => mainWindow?.webContents.send(OPEN_SETTINGS_CHANNEL),
     openDocs: () => void shell.openExternal(DOCS_URL),
@@ -130,7 +139,13 @@ async function start(): Promise<void> {
     checkForUpdates: () => updater.checkNow(),
     setCheckAtStartup: (on) => updater.setCheckAtStartup(on),
     setTheme: (next) => setTheme(next, true),
-  }, app.isPackaged, { canUpdate: updater.canUpdate, checkAtStartup: updater.checkAtStartup }, theme)))
+    sendCommand: (command) => mainWindow?.webContents.send(MENU_COMMAND_CHANNEL, command),
+  }, app.isPackaged, { canUpdate: updater.canUpdate, checkAtStartup: updater.checkAtStartup }, theme, databaseOpen)))
+  const setDatabaseOpen = (open: boolean) => {
+    if (open === databaseOpen) return
+    databaseOpen = open
+    setMenu()
+  }
   // From the menu, the page is told; from the page (its setting at startup, or a change), the menu is.
   const setTheme = (next: ThemeSetting, fromMenu: boolean) => {
     if (next === theme) return
@@ -145,8 +160,12 @@ async function start(): Promise<void> {
       setTheme(next as ThemeSetting, false)
     }
   })
+  ipcMain.on(SET_DATABASE_OPEN_CHANNEL, (event, open: unknown) => {
+    if (mainWindow && fromAppPage(event, mainWindow) && typeof open === 'boolean') setDatabaseOpen(open)
+  })
   setMenu()
   mainWindow = await createMainWindow(APP_ORIGIN, path.join(dataDir, 'window-state.json'))
+  mainWindow.webContents.on('did-navigate', () => setDatabaseOpen(false))
   await mainWindow.loadURL(`${APP_ORIGIN}/`)
   updater.startupCheck()
 }

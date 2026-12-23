@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { PgconsoleDesktop } from '../src/lib/desktop'
+import type { MenuCommand, PgconsoleDesktop } from '../src/lib/desktop'
 import type { ThemeSetting } from '../src/lib/theme'
 import {
   EXPORT_CHOOSE_CHANNEL,
@@ -9,10 +9,17 @@ import {
   SQL_FILE_SAVE_AS_CHANNEL,
   SQL_FILE_SAVE_CHANNEL,
 } from './export-channels'
-import { OPEN_SETTINGS_CHANNEL, SET_THEME_CHANNEL, THEME_CHANGED_CHANNEL } from './menu'
+import {
+  MENU_COMMAND_CHANNEL,
+  OPEN_SETTINGS_CHANNEL,
+  SET_DATABASE_OPEN_CHANNEL,
+  SET_THEME_CHANNEL,
+  THEME_CHANGED_CHANNEL,
+} from './menu'
 
-// The page's only ways into Electron: events from File → Settings… and View → Theme, the
-// export, import and editor file calls, and its theme. The IPC event itself (which carries the
+// The page's only ways into Electron: events from the menus (File → Settings…, the file
+// items, View → Theme), the export, import and editor file calls, its theme and whether a
+// database is open. The IPC event itself (which carries the
 // sender) never reaches the page.
 const desktop: PgconsoleDesktop = {
   onOpenSettings(callback) {
@@ -21,6 +28,16 @@ const desktop: PgconsoleDesktop = {
     return () => {
       ipcRenderer.removeListener(OPEN_SETTINGS_CHANNEL, listener)
     }
+  },
+  onMenuCommand(callback) {
+    const listener = (_event: unknown, command: MenuCommand) => callback(command)
+    ipcRenderer.on(MENU_COMMAND_CHANNEL, listener)
+    return () => {
+      ipcRenderer.removeListener(MENU_COMMAND_CHANNEL, listener)
+    }
+  },
+  setDatabaseOpen(open) {
+    ipcRenderer.send(SET_DATABASE_OPEN_CHANNEL, open)
   },
   chooseExportFile({ defaultName, format }) {
     return ipcRenderer.invoke(EXPORT_CHOOSE_CHANNEL, { defaultName, format })

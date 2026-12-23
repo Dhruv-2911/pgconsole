@@ -1,8 +1,13 @@
 import type { MenuItemConstructorOptions } from 'electron'
+import type { MenuCommand } from '../src/lib/desktop'
 import type { ThemeSetting } from '../src/lib/theme'
 
 // File → Settings… tells the page to open Settings over this channel (see preload.ts).
 export const OPEN_SETTINGS_CHANNEL = 'pgconsole:open-settings'
+// Menu items the page carries out (File → Open…, Save…) send their command over this channel;
+// the page says over the other whether a database is open, which enables them.
+export const MENU_COMMAND_CHANNEL = 'pgconsole:menu-command'
+export const SET_DATABASE_OPEN_CHANNEL = 'pgconsole:set-database-open'
 // View → Theme tells the page its choice over this channel; the page tells this process its
 // setting over the other.
 export const THEME_CHANGED_CHANNEL = 'pgconsole:theme-changed'
@@ -22,6 +27,7 @@ export interface MenuActions {
   checkForUpdates(): void
   setCheckAtStartup(on: boolean): void
   setTheme(theme: ThemeSetting): void
+  sendCommand(command: MenuCommand): void
 }
 
 // Whether this copy can update itself (an installed app), and the startup check's setting.
@@ -30,18 +36,34 @@ export interface UpdateMenuState {
   checkAtStartup: boolean
 }
 
-// The app's native menus. The only shortcuts added here are Ctrl+, and Ctrl+= : the roles
-// bring their usual ones, and none of them touch the editor's Ctrl+Enter, Ctrl+Space or Alt+Esc.
+// The app's native menus. The only shortcuts added here are Ctrl+O, Ctrl+S, Ctrl+Shift+S,
+// Ctrl+, and Ctrl+= : the roles bring their usual ones, and none of them touch the editor's
+// Ctrl+Enter, Ctrl+Space or Alt+Esc. The file items are greyed out until a database is open.
 export function menuTemplate(
   actions: MenuActions,
   isPackaged: boolean,
   updates: UpdateMenuState = { canUpdate: false, checkAtStartup: false },
   theme: ThemeSetting = 'system',
+  databaseOpen = false,
 ): MenuItemConstructorOptions[] {
+  const command = (id: MenuCommand, label: string, accelerator?: string): MenuItemConstructorOptions => ({
+    id,
+    label,
+    accelerator,
+    enabled: databaseOpen,
+    click: () => actions.sendCommand(id),
+  })
   return [
     {
       label: '&File',
       submenu: [
+        command('open-sql-file', 'Open…', 'CmdOrCtrl+O'),
+        command('save-sql-file', 'Save', 'CmdOrCtrl+S'),
+        command('save-sql-file-as', 'Save As…', 'CmdOrCtrl+Shift+S'),
+        { type: 'separator' },
+        command('run-sql-file', 'Run SQL File…'),
+        command('dump-sql-file', 'Dump SQL File…'),
+        { type: 'separator' },
         { label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: () => actions.openSettings() },
         { type: 'separator' },
         { role: 'quit' },
