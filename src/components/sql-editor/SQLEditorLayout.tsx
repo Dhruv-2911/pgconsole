@@ -5,6 +5,7 @@ import { RightPanel } from './RightPanel'
 import { ResizeHandle } from '../ui/resize-handle'
 import type { useEditorTabs } from './hooks/useEditorTabs'
 import { useSqlFiles } from './hooks/useSqlFiles'
+import { SqlFileCommands } from './SqlFileCommands'
 import { useExecuteSQL } from '../../hooks/useQuery'
 import { useSchemaStoreSync } from '../../hooks/useSchemaStoreSync'
 import { schemaStore } from '@/lib/schema-store'
@@ -434,6 +435,7 @@ export function SQLEditorLayout({
         initialPrompt={initialPrompt}
         onInitialPromptProcessed={handleInitialPromptProcessed}
       />
+      <SqlFileCommands connectionId={connectionId} selectedSchema={selectedSchema} />
       <AlertDialog open={closePrompt !== null} onOpenChange={(open) => !open && closePrompt?.answer('cancel')}>
         <AlertDialogPopup>
           <AlertDialogHeader>

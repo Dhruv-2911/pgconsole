@@ -332,6 +332,39 @@ export async function importFromFile(
   throw new Error('The import ended before it finished')
 }
 
+// ---- SQL files: running and dumping them (desktop app only, SPEC-sql-files.md)
+
+export type RunSqlFileMode = 'transaction' | 'statements'
+
+export interface RunSqlFileProgress {
+  statements: number  // ran without an error
+  failed: number
+  bytesRead: number
+}
+
+export interface RunSqlFileResult extends RunSqlFileProgress {
+  outcome: 'completed' | 'failed'  // failed: the run stopped at an error
+  errors: { line: number; message: string }[]  // the first 1,000; each message starts with its line
+}
+
+export async function runSqlFile(
+  request: { connectionId: string; fileToken: string; mode: RunSqlFileMode; continueOnError: boolean; searchPath: string },
+  { signal, onProgress }: { signal: AbortSignal; onProgress: (progress: RunSqlFileProgress) => void },
+): Promise<RunSqlFileResult> {
+  for await (const response of queryClient.runSqlFile(request, { signal })) {
+    const progress = { statements: Number(response.statements), failed: Number(response.failed), bytesRead: Number(response.bytesRead) }
+    if (response.done) {
+      return {
+        ...progress,
+        outcome: response.outcome === 'completed' ? 'completed' : 'failed',
+        errors: response.errors.map(({ line, message }) => ({ line, message })),
+      }
+    }
+    onProgress(progress)
+  }
+  throw new Error('The run ended before it finished')
+}
+
 // Cancel a running query
 export function useCancelQuery() {
   return useMutation({

@@ -62,7 +62,7 @@ export function useSqlFiles(editorTabs: ReturnType<typeof useEditorTabs>, connec
       case 'save-sql-file-as':
         if (active?.type === 'query') void save(active, command === 'save-sql-file-as')
         break
-      // 'run-sql-file' is Task 15's dialog and 'dump-sql-file' Task 16's (tasks/sql-files-todo.md).
+      // 'run-sql-file' and 'dump-sql-file' are SqlFileCommands.tsx's.
     }
   })
 
