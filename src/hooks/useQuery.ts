@@ -395,6 +395,7 @@ export interface RunSqlFileProgress {
 export interface RunSqlFileResult extends RunSqlFileProgress {
   outcome: 'completed' | 'failed'  // failed: the run stopped at an error
   errors: { line: number; message: string }[]  // the first 1,000; each message starts with its line
+  skipped: { line: number; setting: string }[]  // the first 1,000 SETs of settings the server doesn't have
 }
 
 export async function runSqlFile(
@@ -408,6 +409,7 @@ export async function runSqlFile(
         ...progress,
         outcome: response.outcome === 'completed' ? 'completed' : 'failed',
         errors: response.errors.map(({ line, message }) => ({ line, message })),
+        skipped: response.skipped.map(({ line, setting }) => ({ line, setting })),
       }
     }
     onProgress(progress)

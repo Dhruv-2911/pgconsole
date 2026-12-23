@@ -195,6 +195,21 @@ export function RunErrorsDialog() {
 const count = (n: number) => n.toLocaleString('en-US')
 const statementsText = (n: number) => `${count(n)} statement${n === 1 ? '' : 's'}`
 
+// The SETs a run skipped, of settings the server doesn't have (pg_dump 17+ writes SET
+// transaction_timeout even for an older server): each setting once, with its first line.
+function skippedText(skipped: RunSqlFileResult['skipped']): string {
+  const settings = new Map<string, { line: number; more: number }>()
+  for (const { line, setting } of skipped) {
+    const seen = settings.get(setting)
+    if (seen) seen.more++
+    else settings.set(setting, { line, more: 0 })
+  }
+  const named = [...settings].map(([setting, { line, more }]) => `${setting} (line ${count(line)}${more ? ` and ${count(more)} more` : ''})`)
+  return named.length === 1
+    ? `Skipped SET ${named[0]}: this server doesn't have that setting.`
+    : `Skipped ${count(named.length)} settings this server doesn't have: ${named.join(', ')}.`
+}
+
 // One notice, updated in place: progress with Cancel, then the result. A failure stays until
 // it is dismissed, or until the next Run dialog takes it (see failedRun).
 async function runFile({ request, fileName, size, database, onRan }: {
@@ -237,8 +252,10 @@ async function runFile({ request, fileName, size, database, onRan }: {
       },
     })
     const ranText = `Ran ${statementsText(result.statements)} on ${database}`
+    const skipped = result.skipped.length > 0 ? skippedText(result.skipped) : ''
+    const withSkipped = (text: string) => (skipped ? `${text}${text.endsWith('.') ? '' : '.'} ${skipped}` : text)
     if (result.failed === 0) {
-      toastManager.update(toastId, { type: 'success', title: ranText, description: `From ${fileName}`, timeout: 15_000, actionProps: undefined })
+      toastManager.update(toastId, { type: 'success', title: ranText, description: withSkipped(`From ${fileName}`), timeout: 15_000, actionProps: undefined })
       return
     }
     const first = result.errors[0]?.message ?? ''
@@ -246,13 +263,13 @@ async function runFile({ request, fileName, size, database, onRan }: {
     if (inOneTransaction) {
       fail({
         title: `Couldn't run ${fileName} on ${database}`,
-        description: `Nothing was changed. ${first}`,
+        description: withSkipped(`Nothing was changed. ${first}`),
         errors: { title: `Errors in ${fileName}`, description: `It ran in one transaction on ${database}, and nothing was changed.`, errors: result.errors },
       }, 'error')
     } else {
       fail({
         title: `${ranText}; ${count(result.failed)} failed`,
-        description: first,
+        description: withSkipped(first),
         errors: { title: `Errors in ${fileName}`, description: `${statementsText(result.failed)} failed on ${database}${listed}.`, errors: result.errors },
       }, result.outcome === 'failed' ? 'error' : 'warning')
     }
