@@ -438,6 +438,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@
 - `ListConnections` - List all configured connections
 - `GetConnection` - Get connection details by ID
 - `TestConnection` - Test connection with latency measurement
+- `ListServerDatabases` - Settings mode: one saved server's databases (IAM-filtered) for the header's Database dropdown; discovers that server at most once per launch, then returns its saved list
 
 **QueryService** (`/server/services/query-service.ts`)
 - `ExecuteSQL` - Execute SQL (streaming response with PID, returns affected rows for DML)

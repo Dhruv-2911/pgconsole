@@ -15,8 +15,8 @@ grouping of databases by server in the UI. It builds on the `settings-store` API
 
 1. In settings mode, I open **Settings → Servers**, click **Add server**, enter host,
    port, username and password, click **Test**, and see the server version and the
-   databases I'll get. I click **Save**, and those databases appear in the connection
-   picker, grouped under the server.
+   databases I'll get. I click **Save**, and the server appears in the header's **Server**
+   dropdown, with those databases in its **Database** dropdown.
 2. A database is created or dropped on the server. I click **Refresh databases** on
    that server, and the list updates.
 3. I edit a server (new password, new host) or delete it, and the connection picker
@@ -34,7 +34,7 @@ grouping of databases by server in the UI. It builds on the `settings-store` API
   user opens a database on a server (one server at a time, never all at once).
 - In-memory discovery status per server.
 - Clearing the connection and schema caches when a server changes.
-- Server grouping in the connection picker.
+- Server and database dropdowns in the header (one server's databases at a time).
 - The `/settings` page with its Servers section, add/edit dialog, delete
   confirmation, TOML import, and the first-run empty state.
 - `mode` in the frontend's `useSetting()`.
@@ -72,6 +72,18 @@ grouping of databases by server in the UI. It builds on the `settings-store` API
 - **Routing:** the Vite proxy gets `/settings.v1.SettingsService`, and the SPA
   fallback in `server/index.ts` skips `/settings.v1.`.
 
+### RPC: `connection.v1.ConnectionService.ListServerDatabases` (added 2026-12-23)
+
+| RPC | Request | Response | Notes |
+|---|---|---|---|
+| `ListServerDatabases` | `server_id` | `connections[]`, `error` | One saved server's databases, as `Connection` messages filtered by IAM like `ListConnections`, for the header's Database dropdown. The first call for a server since launch discovers its databases (contacting only that server); later calls return the saved list. `error` is the server's last discovery error, empty when it worked. `FailedPrecondition` outside settings mode, `NotFound` for an unknown server. |
+
+- `ListConnections` is unchanged: it reads the saved lists of every server from
+  `settings.json` and contacts no Postgres server. The app checks a `connectionId` from
+  the URL against it, so links keep working.
+- The discovery status and refresh live in `server/lib/settings/refresh.ts`, shared by
+  both services, so a Save, Refresh or `ListServerDatabases` call counts for the other.
+
 ### Database discovery (`server/lib/settings/discovery.ts`)
 
 ```sql
@@ -89,11 +101,13 @@ ORDER BY datname
   Templates and databases that refuse connections are left out.
 - **When it runs (one server at a time, never all at once):**
   - on `TestServer` (without saving), after `SaveServer`, and on `RefreshServerDatabases`;
-  - automatically, like Navicat, the first time in a session that the user opens a
-    database on that server (picks it in the connection picker, or the app opens with
-    it selected). The frontend then calls `RefreshServerDatabases` for that one server
-    in the background. Each server refreshes automatically at most once per session;
-    after that, only when the user clicks **Refresh databases**.
+  - automatically, like Navicat, the first time since launch that the user chooses the
+    server in the header's **Server** dropdown (or the app opens with one of its
+    databases). The **Database** dropdown asks `ListServerDatabases` for that one server,
+    and the backend discovers it only if it hasn't tried since launch; otherwise it
+    returns the saved list. A failed attempt isn't retried on its own. After that, only
+    **Refresh databases** (in the Database dropdown or on the Settings page) discovers
+    again.
   - There is no startup sweep, and importing a TOML file doesn't trigger discovery, so
     many saved servers never mean many simultaneous connections.
 - **Results:**
@@ -120,20 +134,32 @@ keep showing the old server's version and the AI assistant's old schema. A refre
 doesn't change the host or login, so it clears only the IDs of databases that
 disappeared; the open database keeps its cached version, which the AI features need.
 
-### Grouping by server in the UI
+### Server and database dropdowns in the UI
 
 - **`ConnectionConfig`** gains optional `server_id` and `server_name`.
   `buildSettingsConfig` sets them; this is a two-line change to a `settings-store`
   file. TOML connections leave them empty.
 - **`proto/connection.proto` `Connection`** gains `server_id = 14` and
   `server_name = 15`.
-- **The connection picker** (`ConnectionSwitcher.tsx`) groups its list under server
-  headings when `server_name` is set, and shows only the database name inside a group.
-  TOML mode looks exactly as today.
-- **The grouping logic** is a pure function in `src/lib/` so it can be unit-tested.
-- **Ping** in the picker tests only the open database's server in settings mode, so one
-  click never contacts every saved server (decided 2026-12-18). TOML connections have no
-  server, so TOML mode still tests all of them.
+- **The header** (`ConnectionSwitcher.tsx`, decided 2026-12-23) has two dropdowns in
+  settings mode:
+  - **Server** lists the servers that have a database the user can open (grouped from
+    `ListConnections` by `groupConnectionsByServer()`, a pure function in `src/lib/`),
+    each with `username@host:port`.
+  - **Database** lists only that server's databases, from `ListServerDatabases`, and
+    never another server's. It also has **Ping** and **Refresh databases**. When the
+    server can't be reached it shows why (the discovery error, in red) above its last
+    known databases, which stay selectable.
+  - Choosing another server opens its Database dropdown; the open database changes only
+    when a database is picked. Closing the dropdown without a pick goes back to the open
+    database's server. The URL's `connectionId` (`<server id>/<database>`) is unchanged.
+  - The Database trigger keeps the health warning of the open database, and its tooltip
+    shows `username@host:port/database`.
+- **TOML mode** keeps its single list (name, `username@host:port/database`, labels,
+  permissions): its connections have no server, so there is nothing to split.
+- **Ping** tests only the databases listed in the Database dropdown in settings mode, so
+  one click never contacts every saved server (decided 2026-12-18). TOML connections have
+  no server, so TOML mode still tests all of them.
 
 ### Frontend
 
@@ -200,20 +226,22 @@ server/connect.ts                        register SettingsService
 server/index.ts                          SPA fallback skips /settings.v1.
 server/lib/config.ts                     + server_id?, server_name? on ConnectionConfig
 server/lib/settings/build-config.ts      set server_id / server_name
-server/services/connection-service.ts    map server_id / server_name
+server/services/connection-service.ts    map server_id / server_name; ListServerDatabases
 vite.config.ts                           proxy /settings.v1.SettingsService
 src/hooks/useSetting.ts                  + mode
 src/hooks/useSettings*.ts                TanStack Query hooks for SettingsService
-src/lib/server-grouping.ts               groupConnectionsByServer(), shouldAutoRefresh() (pure)
-src/hooks/useServerAutoRefresh.ts        refresh the selected database's server once per session
+server/lib/settings/refresh.ts           refreshServerDatabases(), in-memory discovery status (shared)
+src/lib/server-grouping.ts               groupConnectionsByServer() (pure)
+src/hooks/useQuery.ts                    useServerDatabases(): the Database dropdown's list
 src/pages/Settings.tsx                   /settings page
 src/components/settings/*                ServersSection, ServerDialog, ImportTomlDialog, EmptyState
-src/components/ConnectionSwitcher.tsx    grouped list
+src/components/ConnectionSwitcher.tsx    Server and Database dropdowns (TOML: single list)
 src/components/Header.tsx                Settings button
 src/App.tsx                              /settings route, first-run empty state
 tests/settings-discovery.test.ts
 tests/settings-service.test.ts
 tests/server-grouping.test.ts
+tests/server-databases.test.ts
 ```
 
 ## Code Style
@@ -253,10 +281,16 @@ export const settingsServiceHandlers: ServiceImpl<typeof SettingsService> = {
   - Validation errors become `InvalidArgument` with the field.
   - `TestServer` with `id` and no password uses the stored password.
   - No response ever contains a password.
-- **Grouping and auto-refresh (unit):**
-  - `groupConnectionsByServer()` groups and orders; TOML connections stay ungrouped.
-  - `shouldAutoRefresh()` is true only for a settings-mode server not yet refreshed or
-    requested in this session.
+- **Grouping (unit):** `groupConnectionsByServer()` groups and orders; TOML connections
+  stay ungrouped.
+- **`ListServerDatabases` (integration, PGlite and fake servers):**
+  - `FailedPrecondition` outside settings mode, `NotFound` for an unknown server.
+  - The first call discovers and returns the same connections `ListConnections` lists
+    for that server; later calls return the saved list without discovering.
+  - Only the requested server is contacted.
+  - An unreachable server keeps its saved list and returns a plain error.
+  - A failed server isn't retried on its own; `RefreshServerDatabases` is, and a success
+    clears the error.
 - **Regression:** the full vitest suite and `pnpm test:api` pass; TOML mode shows no
   settings button and an ungrouped picker.
 - **Manual (browser, `pnpm dev:settings`, Postgres 17 in Docker):**
@@ -267,9 +301,12 @@ export const settingsServiceHandlers: ServiceImpl<typeof SettingsService> = {
   - Add, edit, refresh and delete, all reflected in the picker without a reload.
   - TOML import of `tests/pgconsole.test.toml`.
   - First-run empty state.
-  - With three saved servers, starting the app refreshes only the selected database's
-    server (one request in the network tab). Switching to a database on a second server
-    triggers exactly one refresh for that server, and switching back triggers none.
+  - With several saved servers, starting the app discovers only the open database's
+    server (one `ListServerDatabases` request, one connection to its maintenance
+    database). Choosing a second server in the Server dropdown lists only its databases
+    and discovers only it; choosing the first again contacts nothing.
+  - A stopped server shows its error in the Database dropdown, above its last known
+    databases.
   - Optional: a Postgres server on another machine on the local network (for example an
     Ubuntu laptop by its IPv4 address) with SSL mode `prefer`.
 
@@ -293,8 +330,8 @@ export const settingsServiceHandlers: ServiceImpl<typeof SettingsService> = {
 ## Success Criteria
 
 1. In settings mode, a user can add a server from Settings. Test shows the version
-   and the discoverable databases, and Save makes them appear grouped in the
-   connection picker without a reload.
+   and the discoverable databases, and Save makes them appear in the header's Server
+   and Database dropdowns without a reload.
 2. Discovery lists exactly the databases the login can `CONNECT` to: no templates, no
    databases with `datallowconn = false`, no revoked `CONNECT`. Verified on PGlite
    (automated) and on Postgres 17 (manual).
@@ -321,9 +358,18 @@ export const settingsServiceHandlers: ServiceImpl<typeof SettingsService> = {
 ## Decisions (2026-12-18)
 
 1. **Server → databases view:** group the header connection picker by server; manage
-   servers on the Settings page. No left-sidebar tree.
+   servers on the Settings page. No left-sidebar tree. (Superseded 2026-12-23 by
+   decision 4.)
 2. **SSL:** SSL mode only (disable / prefer / require / verify-full). No certificate
    files in v1.
 3. **Discovery load:** no startup sweep. Like Navicat, a server is refreshed only when
    the user opens one of its databases (at most once per session automatically), or
    on Test, Save and Refresh.
+
+## Decisions (2026-12-23)
+
+4. **Two dropdowns:** the header has a Server dropdown and a Database dropdown; the
+   Database dropdown lists only the chosen server's databases, from
+   `ListServerDatabases`, which discovers a server at most once per launch on its own.
+   This replaces the frontend's auto-refresh (`useServerAutoRefresh`). TOML mode keeps
+   its single list.

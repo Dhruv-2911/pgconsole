@@ -9,7 +9,7 @@ a settings UI instead of `pgconsole.toml`, and it ships as an installable Window
 | Module id | Responsibility | Depends on |
 |---|---|---|
 | `settings-store` | Local, file-backed store for servers and AI providers with encrypted secrets; "settings mode" in which the app runs with no TOML, auth/IAM off, and config derived from the store | — |
-| `server-connections` | Settings UI + RPCs to add/edit/test/delete a server (host, port, username, password, SSL); discover the databases the login can connect to; connection picker grouped by server | `settings-store` |
+| `server-connections` | Settings UI + RPCs to add/edit/test/delete a server (host, port, username, password, SSL); discover the databases the login can connect to; server and database dropdowns in the header | `settings-store` |
 | `ai-provider-settings` | Settings UI + RPCs for AI providers: vendor dropdown, API key, one OpenAI-compatible slot with endpoint; live model list per provider, typeable for OpenAI-compatible | `settings-store` |
 | `desktop-shell` | Native Electron application like NexQ: own window, taskbar/Start-menu icon, native menus, single instance, data under the OS app-data dir, secrets via `safeStorage`. The backend runs inside the app and is never exposed as a browser URL. | `settings-store` (injects the secret cipher and data dir) |
 | `release-windows` | Tag push (`v*`) builds a Windows NSIS installer `.exe` with electron-builder and attaches it to the GitHub Release | `desktop-shell` |
