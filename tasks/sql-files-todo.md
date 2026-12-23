@@ -47,7 +47,7 @@ Commands used below:
   line. A last statement without `;` is returned; blanks and comments after it give nothing.
 
 **Acceptance criteria:**
-- [ ] Tests cover the spec's list:
+- [x] Tests cover the spec's list:
   - `''` inside quotes, `E'…'` with `\'`, quoted names holding `;` and `""`;
   - dollar quotes with and without tags, and nested different tags; `$1` and `a$b`;
   - `--` comments holding `'` and `;`, nested `/* /* */ */`;
@@ -55,13 +55,13 @@ Commands used below:
   - several statements on one line, a statement without a final `;`;
   - CRLF; psql lines; `COPY` data up to `\.`;
   - a `BEGIN ATOMIC … END` function with a `CASE … END` inside.
-- [ ] Each statement's line is its first character's; comments before it aren't part of
+- [x] Each statement's line is its first character's; comments before it aren't part of
       its text
-- [ ] A `\` inside a statement is statement text, not a psql line
-- [ ] The errors above name their lines (the length limit lowered in the test)
-- [ ] Every test input fed in pieces split at every position, and one character at a time,
+- [x] A `\` inside a statement is statement text, not a psql line
+- [x] The errors above name their lines (the length limit lowered in the test)
+- [x] Every test input fed in pieces split at every position, and one character at a time,
       gives the same items as whole
-- [ ] No regex in `lexer.ts`
+- [x] No regex in `lexer.ts`
 
 **Verification:** `pnpm vitest run --exclude '.claude/**' --exclude '**/node_modules/**' tests/sql-files-lexer.test.ts`;
 `npx tsc -b`; the strict check on both files; `pnpm exec eslint server/lib/sql-file/lexer.ts tests/sql-files-lexer.test.ts`;
@@ -105,19 +105,19 @@ the regex grep
   lines are decoded.
 
 **Acceptance criteria:**
-- [ ] Decoding: each escape, `\N` against `\\N` and an empty field, an octal or `\x` escape
+- [x] Decoding: each escape, `\N` against `\\N` and an empty field, an octal or `\x` escape
       sequence making one multi-byte character, invalid UTF-8 from escapes and a wrong
       field count (refused with the line), CRLF line ends
-- [ ] `COPY exp_sample TO STDOUT` (the export's all-types sample, on PGlite) decodes to each
+- [x] `COPY exp_sample TO STDOUT` (the export's all-types sample, on PGlite) decodes to each
       row's `col::text` values
-- [ ] Each fixture dump:
+- [x] Each fixture dump:
   - starts with `\restrict` and ends with `\unrestrict`;
   - every `COPY` block decodes with its table's column count, and to `objects.sql`'s row
     count for that table;
   - every other statement parses with `@libpg-query/parser`, or the test names the ones
     that don't (the evidence for open question 2);
   - read in pieces of 1, 7 and 65,536 characters, gives the same items.
-- [ ] No regex in `copy-text.ts`
+- [x] No regex in `copy-text.ts`
 
 **Verification:** `pnpm vitest run --exclude '.claude/**' --exclude '**/node_modules/**' tests/sql-files-copy.test.ts tests/sql-files-dumps.test.ts`;
 `bash tests/sql-files/make-dumps.sh` (local, scratch clusters only); `npx tsc -b`; the
@@ -184,32 +184,32 @@ the regex grep
   second. **Errors:** the first 1,000 (a parameter) are kept; the count is exact.
 
 **Acceptance criteria:**
-- [ ] One transaction: every statement of an ordinary file runs; with statement 3 failing,
+- [x] One transaction: every statement of an ordinary file runs; with statement 3 failing,
       nothing is changed and the error names statement 3's line (plus the position's)
-- [ ] Each statement on its own: stop at the first error keeps what ran; continue past
+- [x] Each statement on its own: stop at the first error keeps what ran; continue past
       errors gives the counts and every error with its line; the kept errors stop at the
       limit (lowered) while the count goes on
-- [ ] One transaction refuses `VACUUM`, `CREATE INDEX CONCURRENTLY`, `BEGIN` and `COMMIT`
+- [x] One transaction refuses `VACUUM`, `CREATE INDEX CONCURRENTLY`, `BEGIN` and `COMMIT`
       when reached, with nothing changed. Statement by statement, the file's own
       `BEGIN … COMMIT` and `BEGIN … ROLLBACK` work.
-- [ ] `\restrict`/`\unrestrict` are skipped; `\connect` stops with the spec's message and line
-- [ ] `COPY`:
+- [x] `\restrict`/`\unrestrict` are skipped; `\connect` stops with the spec's message and line
+- [x] `COPY`:
   - with and without a column list; NULL and empty text;
   - an `ALWAYS` identity column keeps the file's ids; a generated column is left out;
   - a bad value gives "Line 7, column "amount": …", and in one transaction nothing
     changes;
   - a CSV `COPY` and a `COPY … TO STDOUT` are refused with their lines;
   - `COPY` is all or nothing statement by statement (open question 3).
-- [ ] Permissions:
+- [x] Permissions:
   - a callback refusing `ddl` stops the run at the first DDL statement, before it runs;
   - `COPY` asks for `write`;
   - a statement the parser can't parse follows open question 2.
-- [ ] The editor's schema is on the `search_path`; a `SET search_path` in the file holds for
+- [x] The editor's schema is on the `search_path`; a `SET search_path` in the file holds for
       the following statements
-- [ ] Cancel between statements and between `COPY` batches: one transaction changes
+- [x] Cancel between statements and between `COPY` batches: one transaction changes
       nothing; statement by statement, what ran stays
-- [ ] Invalid UTF-8 and an over-long statement (limit lowered) stop with their lines
-- [ ] `tests/import-file.test.ts` passes unchanged
+- [x] Invalid UTF-8 and an over-long statement (limit lowered) stop with their lines
+- [x] `tests/import-file.test.ts` passes unchanged
 
 **Verification:** `pnpm vitest run --exclude '.claude/**' --exclude '**/node_modules/**' tests/sql-files-run.test.ts tests/import-file.test.ts`;
 `npx tsc -b`; the strict check; `pnpm exec eslint server/lib/sql-file/run.ts server/lib/import-file.ts tests/sql-files-run.test.ts`;
@@ -246,13 +246,13 @@ the regex grep
   transaction; this process's RSS measured; time and rows reported.
 
 **Acceptance criteria:**
-- [ ] For each of `pg_dump` 16, 17, 18 and 19: the dump runs into an empty database in both
+- [x] For each of `pg_dump` 16, 17, 18 and 19: the dump runs into an empty database in both
       modes, with the same schema dump and the same rows
-- [ ] Cancel of a running `pg_sleep(30)` returns within a second. In one transaction
+- [x] Cancel of a running `pg_sleep(30)` returns within a second. In one transaction
       nothing is changed; statement by statement the earlier statements stay; the session
       is gone from `pg_stat_activity`.
-- [ ] Scale: the 1 GB file runs with RSS growth under 200 MB, and all 10,000,000 rows arrive
-- [ ] No system cluster is touched; every temporary cluster is stopped and removed, also
+- [x] Scale: the 1 GB file runs with RSS growth under 200 MB, and all 10,000,000 rows arrive
+- [x] No system cluster is touched; every temporary cluster is stopped and removed, also
       when a test fails
 
 **Verification:**
@@ -299,12 +299,12 @@ the regex grep
   `toAuditLogEntry` gives `sql.file` a summary (`run <file> (<mode>)`).
 
 **Acceptance criteria:**
-- [ ] Through the RPC (PGlite): progress, then the final counts and errors, for both modes
-- [ ] The token works once; unknown, expired, export and import tokens are refused; without
+- [x] Through the RPC (PGlite): progress, then the final counts and errors, for both modes
+- [x] The token works once; unknown, expired, export and import tokens are refused; without
       the registry the RPC is refused
-- [ ] An IAM denial (TOML config, as the export tests do) stops the run at the first
+- [x] An IAM denial (TOML config, as the export tests do) stops the run at the first
       statement needing the missing permission, before it runs
-- [ ] Completed, failed and cancelled runs each leave one `sql.file` event with their fields;
+- [x] Completed, failed and cancelled runs each leave one `sql.file` event with their fields;
       the audit RPC shows them
 
 **Verification:** `pnpm gen`; `pnpm vitest run --exclude '.claude/**' --exclude '**/node_modules/**' tests/sql-files-rpc.test.ts`;
