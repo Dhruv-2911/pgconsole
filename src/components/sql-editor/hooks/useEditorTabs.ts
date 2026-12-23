@@ -1,12 +1,21 @@
-import { useState, useCallback, useMemo, useEffect } from 'react'
+import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import type { ObjectType } from '../ObjectTree' // Used for SchemaTab.objectType
 import { createId } from '@/lib/create-id'
+import type { SqlFile } from '@/lib/desktop'
+import { toastManager } from '../../ui/toast'
+
+// The file a query tab is tied to (desktop app), and the hash of its text as last opened or
+// saved (see sql-file-tabs.ts).
+export interface TabFile extends SqlFile {
+  savedHash: number
+}
 
 export interface QueryTab {
   type: 'query'
   id: string
-  name: string
+  name: string // the file's name for a tab with a file
   content: string
+  file?: TabFile
 }
 
 export interface SchemaTab {
@@ -129,7 +138,8 @@ function loadLayoutFromStorage(): PersistedLayout {
   }
 }
 
-function loadFromStorage(): Record<string, ConnectionTabsState> {
+// Exported for tests.
+export function loadFromStorage(): Record<string, ConnectionTabsState> {
   const content = loadContentFromStorage()
   const layout = loadLayoutFromStorage()
   const restored: Record<string, ConnectionTabsState> = {}
@@ -159,7 +169,8 @@ function loadFromStorage(): Record<string, ConnectionTabsState> {
   return restored
 }
 
-function saveContentToStorage(tabsByConnection: Record<string, ConnectionTabsState>) {
+// False when the tabs couldn't be kept, as when they're over the storage limit (about 5 MB).
+export function saveContentToStorage(tabsByConnection: Record<string, ConnectionTabsState>): boolean {
   try {
     const toSave: PersistedContent = {
       byConnection: {},
@@ -175,8 +186,9 @@ function saveContentToStorage(tabsByConnection: Record<string, ConnectionTabsSta
     }
 
     localStorage.setItem(CONTENT_STORAGE_KEY, JSON.stringify(toSave))
+    return true
   } catch {
-    // Ignore storage errors
+    return false
   }
 }
 
@@ -213,10 +225,20 @@ export function useEditorTabs(connectionId: string) {
   // Store tabs per connection, initialized from localStorage
   const [tabsByConnection, setTabsByConnection] = useState<Record<string, ConnectionTabsState>>(loadFromStorage)
 
-  // Save to localStorage when state changes
+  // Save to localStorage when state changes. Big file tabs can fill it: say so once, until
+  // the tabs fit again.
+  const storageFull = useRef(false)
   useEffect(() => {
-    saveContentToStorage(tabsByConnection)
+    const saved = saveContentToStorage(tabsByConnection)
     saveLayoutToStorage(tabsByConnection)
+    if (!saved && !storageFull.current) {
+      toastManager.add({
+        title: "Your tabs aren't being kept",
+        description: "Together they're over the page's storage limit (about 5 MB), so they won't come back as they are after a restart. Close a large file tab to make room; its file stays on disk.",
+        type: 'warning',
+      })
+    }
+    storageFull.current = !saved
   }, [tabsByConnection])
 
   // Get global active tab from any existing connection, or default to 'context'
@@ -280,7 +302,7 @@ export function useEditorTabs(connectionId: string) {
     })
   }, [connectionId])
 
-  const createTab = useCallback((content = '', options?: { isExecuting?: boolean }) => {
+  const createTab = useCallback((content = '', options?: { isExecuting?: boolean; file?: TabFile }) => {
     // Generate unique ID immediately, before state update
     // This ensures tabId is available even if React defers the state callback
     const newTabId = `tab-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
@@ -294,8 +316,9 @@ export function useEditorTabs(connectionId: string) {
         tab: {
           type: 'query',
           id: newTabId,
-          name: `SQL ${current.tabCounter + 1}`,
+          name: options?.file?.name ?? `SQL ${current.tabCounter + 1}`,
           content,
+          file: options?.file,
         },
         resultTabs: [],
         activeResultTabId: null,
@@ -409,6 +432,15 @@ export function useEditorTabs(connectionId: string) {
     setTabs((prev) =>
       prev.map((t) =>
         t.tab.id === id ? { ...t, tab: { ...t.tab, content } } : t
+      )
+    )
+  }, [setTabs])
+
+  // After a save: the tab follows its file (Save As… may give a new one) and takes its name.
+  const setTabFile = useCallback((id: string, file: TabFile) => {
+    setTabs((prev) =>
+      prev.map((t) =>
+        t.tab.id === id && t.tab.type === 'query' ? { ...t, tab: { ...t.tab, name: file.name, file } } : t
       )
     )
   }, [setTabs])
@@ -557,6 +589,7 @@ export function useEditorTabs(connectionId: string) {
     closeTabsToRight,
     closeAllTabs,
     updateTabContent,
+    setTabFile,
     setTabResults,
     setActiveResultTab,
     setTabExecuting,

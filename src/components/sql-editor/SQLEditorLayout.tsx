@@ -4,12 +4,22 @@ import { EditorArea } from './EditorArea'
 import { RightPanel } from './RightPanel'
 import { ResizeHandle } from '../ui/resize-handle'
 import type { useEditorTabs } from './hooks/useEditorTabs'
+import { useSqlFiles } from './hooks/useSqlFiles'
 import { useExecuteSQL } from '../../hooks/useQuery'
 import { useSchemaStoreSync } from '../../hooks/useSchemaStoreSync'
 import { schemaStore } from '@/lib/schema-store'
 import { queryClient as rpcClient } from '@/lib/connect-client'
 import { generateObjectSelect, generateSelect, generateInsert, generateUpdate, generateDelete, generateCreateTable, generateAlterAddColumn } from '@/lib/sql/generate'
 import { toastManager } from '../ui/toast'
+import { Button } from '../ui/button'
+import {
+  AlertDialog,
+  AlertDialogPopup,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+} from '../ui/alert-dialog'
 import type { ObjectType } from './ObjectTree'
 import type { SelectedObject } from '@/hooks/useEditorNavigation'
 
@@ -63,6 +73,9 @@ export function SQLEditorLayout({
 
   // Sync schema store with React Query data
   useSchemaStoreSync(connectionId, selectedSchema)
+
+  // Desktop app: File → Open…, Save and Save As…; closing a changed file tab asks first.
+  const { closers, closePrompt } = useSqlFiles(editorTabs, connectionId)
 
   const handlePanelResizeStart = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
@@ -382,7 +395,7 @@ export function SQLEditorLayout({
       />
       <div className="flex-1 min-w-0">
         <EditorArea
-          editorTabs={editorTabs}
+          editorTabs={{ ...editorTabs, ...closers }}
           connectionId={connectionId}
           selectedSchema={selectedSchema}
           rightPanelOpen={editorTabs.rightPanel.open}
@@ -421,6 +434,19 @@ export function SQLEditorLayout({
         initialPrompt={initialPrompt}
         onInitialPromptProcessed={handleInitialPromptProcessed}
       />
+      <AlertDialog open={closePrompt !== null} onOpenChange={(open) => !open && closePrompt?.answer('cancel')}>
+        <AlertDialogPopup>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Save changes to {closePrompt?.name}?</AlertDialogTitle>
+            <AlertDialogDescription>Your changes are lost if you don't save them.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <Button variant="outline" onClick={() => closePrompt?.answer('cancel')}>Cancel</Button>
+            <Button variant="outline" onClick={() => closePrompt?.answer('discard')}>Don't Save</Button>
+            <Button onClick={() => closePrompt?.answer('save')}>Save</Button>
+          </AlertDialogFooter>
+        </AlertDialogPopup>
+      </AlertDialog>
     </div>
   )
 }

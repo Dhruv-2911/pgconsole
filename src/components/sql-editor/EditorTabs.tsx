@@ -4,6 +4,7 @@ import { Button } from '../ui/button'
 import { Menu, MenuPopup, MenuItem, MenuSeparator } from '../ui/menu'
 import { Tooltip, TooltipTrigger, TooltipContent } from '../ui/tooltip'
 import { cn } from '@/lib/utils'
+import { isDirty } from '@/lib/sql-file-tabs'
 import type { TabState, SchemaTab } from './hooks/useEditorTabs'
 import type { ObjectType } from './ObjectTree'
 
@@ -106,9 +107,16 @@ export function EditorTabs({
                     <FileCode className="size-3.5 shrink-0 text-muted-foreground" />
                   )}
                   <span className="truncate flex-1">{tab.name}</span>
+                  {/* A changed file shows ● where the close button is, until the pointer is over the tab */}
+                  {isDirty(tab) && (
+                    <span aria-label="Unsaved changes" className="shrink-0 w-4 text-center text-xs group-hover:hidden">●</span>
+                  )}
                   <Button
                     variant="ghost"
-                    className="opacity-0 group-hover:opacity-100 shrink-0 !size-4 !min-h-0 !p-0 !rounded-sm"
+                    className={cn(
+                      'opacity-0 group-hover:opacity-100 shrink-0 !size-4 !min-h-0 !p-0 !rounded-sm',
+                      isDirty(tab) && 'hidden group-hover:inline-flex'
+                    )}
                     onClick={(e) => {
                       e.stopPropagation()
                       onTabClose(tab.id)
@@ -119,7 +127,7 @@ export function EditorTabs({
                 </div>
               }
             />
-            <TooltipContent side="bottom">{tab.name}</TooltipContent>
+            <TooltipContent side="bottom">{tab.type === 'query' && tab.file ? tab.file.path : tab.name}</TooltipContent>
           </Tooltip>
         ))}
       </div>
