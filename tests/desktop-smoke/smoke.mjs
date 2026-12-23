@@ -9,7 +9,9 @@
 //     [--libreoffice-xlsx <import-fixture.csv saved as .xlsx by LibreOffice>]
 //
 // The database must be freshly loaded with seed.sql: the run creates the tables
-// import_check, and with --libreoffice-xlsx fixture_csv and fixture_xlsx. The app runs with
+// import_check, and with --libreoffice-xlsx fixture_csv and fixture_xlsx, and the schema
+// public_copy; it dumps the database and runs the dump into pgc_restore, which seed.sql
+// creates empty. The app runs with
 // a fresh temporary data folder, and the AI chat talks to a local stand-in for an
 // OpenAI-compatible endpoint, with a fake key.
 import { _electron as electron } from 'playwright-core'
@@ -436,6 +438,129 @@ if (args['libreoffice-xlsx']) {
 } else {
   console.log('SKIP a workbook LibreOffice saved (no --libreoffice-xlsx)')
 }
+
+// SQL files (desktop only): a file opened from the File menu keeps its BOM and CRLF when
+// saved; File → Dump SQL File… dumps the database with pg_dump, and File → Run SQL File…
+// runs the dump into the empty pgc_restore. The Open and Save dialogs are replaced.
+const openWith = (file) => app.evaluate(({ dialog }, file) => {
+  dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] })
+}, file)
+const editorUrl = (id) => `app://pgconsole/?connectionId=${encodeURIComponent(id)}`
+const DIGEST_SQL = (label) => `select '${label}: ' || md5(string_agg(x, '|' order by x)) as digest from (`
+  + ['customers', 'orders', 'export_check', 'import_copy'].map((t) => `select '${t} ' || t::text as x from ${t} t`).join(' union all ')
+  + ') s'
+async function digest(label) {
+  await runQuery(app, page, DIGEST_SQL(label))
+  return page.getByText(new RegExp(`^${label}: [0-9a-f]{32}$`)).first().innerText().then((text) => text.split(': ')[1])
+}
+let dumpFile
+
+await check('File → Open… opens a SQL file with a BOM and CRLF, and Ctrl+S keeps both', async () => {
+  const BOM = Buffer.from([0xef, 0xbb, 0xbf])
+  const file = path.join(exportsDir, 'smoke-open.sql')
+  await writeFile(file, Buffer.concat([BOM, Buffer.from('select 1 as opened;\r\nselect 2;\r\n')]))
+  await openWith(file)
+  await clickMenu(app, 'File', 'Open…')
+  await page.locator('span.truncate').filter({ hasText: /^smoke-open\.sql$/ }).first().waitFor()
+  await page.locator('.cm-content').first().click()
+  await page.keyboard.press('Control+End')
+  await page.keyboard.type('-- edited')
+  await until('●', async () => (await page.locator('[aria-label="Unsaved changes"]').count()) > 0)
+  await press(app, 'S', ['control'])
+  await until('the save', async () => (await readFile(file)).includes('-- edited'))
+  await until('● to go', async () => (await page.locator('[aria-label="Unsaved changes"]').count()) === 0)
+  const bytes = await readFile(file)
+  const text = bytes.subarray(3).toString('utf8')
+  expect(bytes.subarray(0, 3).equals(BOM), 'the BOM was lost')
+  expect(text.split('\n').length === text.split('\r\n').length, `a line lost its CR: ${JSON.stringify(text)}`)
+  return JSON.stringify(text)
+})
+
+await check(`File → Dump SQL File… dumps ${args['pg-database']}, and Show in Folder shows the file`, async () => {
+  await app.evaluate(({ dialog, shell }, [dir, sep]) => {
+    globalThis.smokeShown = []
+    dialog.showSaveDialog = async (_window, options) => ({ canceled: false, filePath: dir + sep + options.defaultPath.split(/[\\/]/).pop() })
+    shell.showItemInFolder = (file) => globalThis.smokeShown.push(file)
+  }, [exportsDir, path.sep])
+  await clickMenu(app, 'File', 'Dump SQL File…')
+  await page.getByRole('dialog').filter({ hasText: 'Dump SQL File' }).getByRole('button', { name: 'Dump…' }).click()
+  const pattern = new RegExp(`Dumped ${args['pg-database']} to (${args['pg-database']}_\\d{4}-\\d{2}-\\d{2}\\.sql) \\(`)
+  const notice = page.getByText(pattern).first()
+  await notice.waitFor({ timeout: 60_000 })
+  dumpFile = path.join(exportsDir, (await notice.innerText()).match(pattern)[1])
+  await page.getByRole('button', { name: 'Show in Folder' }).first().click()
+  await until('Show in Folder', () => app.evaluate(() => globalThis.smokeShown.length > 0), 5000)
+  const shown = await app.evaluate(() => globalThis.smokeShown)
+  expect(shown.includes(dumpFile), `Show in Folder showed ${shown.join(', ')}`)
+  const sql = await readFile(dumpFile, 'utf8')
+  const dumpedBy = Number(sql.match(/Dumped by pg_dump version (\d+)/)?.[1])
+  const server = Number(sql.match(/Dumped from database version (\d+)/)?.[1])
+  // Windows: the bundled pg_dump 19, though the runner has PostgreSQL 17 installed too.
+  if (isWindows) expect(dumpedBy === 19, `dumped by pg_dump ${dumpedBy}, not the bundled 19`)
+  expect(dumpedBy >= server, `pg_dump ${dumpedBy} for a ${server} server`)
+  return `${path.basename(dumpFile)}: pg_dump ${dumpedBy}, server ${server}, ${sql.length} bytes`
+})
+
+await check('File → Run SQL File… runs the dump into pgc_restore in one transaction, with the same rows', async () => {
+  expect(dumpFile, 'the dump check wrote no file')
+  const restore = (await listConnections(page)).find((c) => c.id.endsWith('/pgc_restore'))
+  expect(restore, 'no pgc_restore database')
+  await page.goto(editorUrl(restore.id))
+  await page.waitForLoadState('networkidle')
+  await openWith(dumpFile)
+  await clickMenu(app, 'File', 'Run SQL File…')
+  await page.getByRole('dialog').filter({ hasText: 'Run SQL File' }).getByRole('button', { name: 'Run', exact: true }).click()
+  const notice = page.getByText(/Ran [\d,]+ statements? on pgc_restore|Couldn't run \S+ on pgc_restore/).first()
+  await notice.waitFor({ timeout: 60_000 })
+  const ran = await notice.innerText()
+  expect(ran.startsWith('Ran') && !ran.includes('failed'), `${ran}: ${await page.getByText(/Nothing was changed|Line \d+/).first().innerText().catch(() => '')}`)
+  const restored = await digest('restored')
+  await page.goto(editorUrl(connectionId))
+  await page.waitForLoadState('networkidle')
+  const original = await digest('original')
+  expect(restored === original, `pgc_restore ${restored}, ${args['pg-database']} ${original}`)
+  return `${ran}; md5 ${original} in both`
+})
+
+// Data migration: public → public_copy in the same database, every table, from the Tables
+// heading; then Tools → Data Migration… opens the dialog.
+await check('Data Migration… on the Tables heading copies public to public_copy, with Select All', async () => {
+  await page.locator('button').filter({ hasText: /^Tables\s*\d+$/ }).first().click({ button: 'right' })
+  await page.getByRole('button', { name: 'Data Migration…' }).click()
+  const dialog = page.getByRole('dialog').filter({ hasText: 'Data Migration' })
+  await dialog.getByText('1. Source and target').waitFor()
+  const server = (await dialog.getByRole('combobox', { name: 'Source server' }).innerText()).trim()
+  await dialog.getByRole('combobox', { name: 'Target server' }).click()
+  await page.getByRole('option', { name: server, exact: true }).click()
+  await dialog.getByRole('combobox', { name: 'Target database' }).click()
+  await page.getByRole('option', { name: args['pg-database'], exact: true }).click()
+  const target = await dialog.getByRole('textbox', { name: 'Target schema for public', exact: true }).inputValue()
+  expect(target === 'public_copy', `the target schema is ${target}`)
+  await dialog.getByRole('button', { name: 'Next' }).click()
+  await dialog.getByRole('checkbox', { name: 'All tables in public', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Review' }).click()
+  await dialog.getByText('3. Review').waitFor()
+  const start = dialog.getByRole('button', { name: 'Start' })
+  await until('Start to be enabled', () => start.isEnabled(), 30_000)
+  await start.click()
+  const notice = page.getByText(/Migrated \d+ tables?, [\d,]+ rows? to /).first()
+  await notice.waitFor({ timeout: 60_000 })
+  for (const table of ['customers', 'orders', 'export_check', 'import_copy']) {
+    await compareTables(table, table, `public_copy.${table}`)
+  }
+  await runQuery(app, page, "select 'fk: ' || string_agg(conrelid::regclass || ' > ' || confrelid::regclass, ', ') as fks from pg_constraint where contype = 'f' and connamespace = 'public_copy'::regnamespace")
+  const fks = await page.getByText(/^fk: /).first().innerText()
+  expect(fks.includes('public_copy.orders > public_copy.customers'), fks)
+  return `${await notice.innerText().catch(() => 'notice gone')}; ${fks}`
+})
+
+await check('Tools → Data Migration… opens the dialog', async () => {
+  await clickMenu(app, 'Tools', 'Data Migration…')
+  const dialog = page.getByRole('dialog').filter({ hasText: 'Data Migration' })
+  await dialog.getByText('1. Source and target').waitFor()
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'detached' })
+})
 
 await check('File → Settings and Ctrl+, open Settings without a reload', async () => {
   await page.evaluate(() => { window.smokeMarker = true })

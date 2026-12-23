@@ -73,6 +73,24 @@ When changes are pending, a floating bar lets you **Preview** the generated SQL 
 - **Export results** — downloads visible rows as CSV, TSV, JSON, or Markdown (requires `export` permission)
 - **Copy as Markdown** — copies results as a markdown table to the clipboard
 
+## SQL Files (desktop app)
+
+- **File → Open…** (Ctrl+O) opens a `.sql` file in a new tab named after the file. **Save** (Ctrl+S) and **Save As…** (Ctrl+Shift+S) write it back, keeping its line endings and byte-order mark. A ● on the tab marks unsaved changes. If the file changed on disk since it was opened, pgconsole asks before overwriting it. Files up to 2 MB, in UTF-8, open in the editor.
+- **File → Run SQL File…** runs a file of any size on the open database without opening it in the editor, including `pg_dump`'s plain output with its `COPY` data. Choose **One transaction** (all or nothing, the default) or **Each statement on its own**, which can stop at the first error or continue past errors. A notice shows the progress, with **Cancel**. When it's done, **Show Errors** lists each failed statement's line and message.
+- **File → Dump SQL File…** dumps the open database, or its selected schema, as plain SQL with `pg_dump`. **Dump SQL File…** on a table's context menu dumps that table. Choose **Structure and Data**, **Structure Only** or **Data Only**. Owners and privileges are left out unless you check them, so the file runs on another server. The Windows app includes `pg_dump` 19. On Linux, pgconsole uses the newest installed `pg_dump` that can dump the server (the `postgresql-client` package). **Settings → Tools** can name a specific `pg_dump` to use instead.
+
+Running a file and dumping both need the desktop app. Each statement of a run needs its own permissions; dumping needs `read` and `export`.
+
+## Data Migration
+
+**Data Migration…** on the **Tables** heading, or **Tools → Data Migration…** in the desktop app, copies tables from one database to another. The target can be a database on another server, or another schema in the same database.
+
+1. **Source and target:** pick the server and database on each side, and the schemas to copy. Each schema can be renamed in the target. In the same database the default name is `<schema>_copy`.
+2. **Tables and options:** check tables one by one, or a whole schema with its checkbox. Choose whether to copy the structure, the data, or both. For tables that already exist in the target, choose **Skip**, **Append**, **Replace rows** or **Drop and recreate**.
+3. **Review:** see which tables will be created and which foreign keys will be made, with anything that stops the migration, then **Start**.
+
+The source is only read, in one snapshot. The target changes in one transaction: if a table fails, nothing is changed, unless you chose **Continue on error**. Keys, indexes, sequences, defaults and the foreign keys between copied tables come along. Views, functions, triggers, partitioned tables and foreign tables aren't copied: Review counts them. Dump SQL File carries them. Migrating needs `read` and `export` on the source, and `write` on the target, plus `ddl` there to create or recreate tables.
+
 ## Schema Inspection
 
 Schema tabs provide detailed inspection of database objects.

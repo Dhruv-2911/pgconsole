@@ -3,6 +3,8 @@
 -- The login is a throwaway for test runs only.
 CREATE ROLE pgc_user LOGIN PASSWORD 'pgc-user-pw';
 CREATE DATABASE pgc_smoke OWNER pgc_user;
+-- Empty: the smoke test runs its dump of pgc_smoke into it
+CREATE DATABASE pgc_restore OWNER pgc_user;
 
 \connect pgc_smoke
 SET ROLE pgc_user;

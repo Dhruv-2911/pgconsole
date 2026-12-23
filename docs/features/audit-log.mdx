@@ -28,6 +28,9 @@ See the [configuration reference](/configuration/config#audit-log) for details.
 | `auth.logout` | User logout |
 | `sql.execute` | SQL query execution |
 | `data.export` | Data exported (e.g., CSV download) |
+| `sql.file` | A SQL file run with Run SQL File (desktop app): one event per run, not per statement |
+| `data.dump` | A database, schema or table dumped with Dump SQL File (desktop app) |
+| `data.migrate` | A data migration: one event on the source connection and one on the target |
 
 ## Log Format
 
@@ -147,6 +150,98 @@ All audit events are JSON objects with a common structure:
 | `row_count` | Number of rows exported |
 | `format` | Export format (`csv`, `tsv`, `json`, or `markdown`) |
 | `source` | Export origin: currently `"web"` |
+
+### sql.file
+
+```json
+{
+  "type": "audit",
+  "ts": "2026-12-23T10:40:00.000Z",
+  "action": "sql.file",
+  "actor": "alice@example.com",
+  "connection": "prod-db",
+  "database": "app",
+  "file": "orders.sql",
+  "mode": "statements",
+  "statements": 1232,
+  "failed": 2,
+  "outcome": "completed",
+  "success": false,
+  "error": "Line 418: relation \"audit_old\" does not exist",
+  "source": "web"
+}
+```
+
+| Field | Description |
+|-------|-------------|
+| `file` | The file's name |
+| `mode` | `transaction` (all or nothing) or `statements` (each on its own) |
+| `statements` | Statements that ran without an error |
+| `failed` | Statements that failed |
+| `outcome` | `completed`, `failed` (the run stopped at an error) or `cancelled` |
+| `success` | `true` only when the run completed and no statement failed |
+| `error` | The first error, with its line |
+
+### data.dump
+
+```json
+{
+  "type": "audit",
+  "ts": "2026-12-23T10:45:00.000Z",
+  "action": "data.dump",
+  "actor": "alice@example.com",
+  "connection": "prod-db",
+  "database": "app",
+  "scope": "table",
+  "object": "public.orders",
+  "content": "structure_and_data",
+  "file": "public_orders_2026-12-23.sql",
+  "size": 1048576,
+  "outcome": "completed",
+  "success": true,
+  "source": "web"
+}
+```
+
+| Field | Description |
+|-------|-------------|
+| `scope` | `database`, `schema` or `table` |
+| `object` | The database, the schema, or `schema.table` |
+| `content` | `structure_and_data`, `structure` or `data` |
+| `file` | The file's name |
+| `size` | Bytes written (0 unless completed) |
+| `outcome` | `completed`, `failed` or `cancelled` |
+
+### data.migrate
+
+```json
+{
+  "type": "audit",
+  "ts": "2026-12-23T11:00:00.000Z",
+  "action": "data.migrate",
+  "actor": "alice@example.com",
+  "connection": "staging-db",
+  "database": "app",
+  "role": "target",
+  "other_connection": "prod-db",
+  "other_database": "app",
+  "tables": [
+    { "table": "public.orders", "target": "public.orders", "action": "create", "rows": 1204, "outcome": "completed" }
+  ],
+  "row_count": 1204,
+  "outcome": "completed",
+  "success": true,
+  "source": "web"
+}
+```
+
+| Field | Description |
+|-------|-------------|
+| `role` | `source` or `target`: which side of the migration this connection was |
+| `other_connection`, `other_database` | The other side |
+| `tables` | Each table: its source and target names, the action (`create`, `append`, `replace`, `recreate` or `skip`), rows copied and its outcome (`completed`, `failed`, `skipped` or `rolled back`) |
+| `row_count` | Rows copied in all (0 when the migration was rolled back) |
+| `outcome` | `completed`, `failed` or `cancelled` |
 
 ## Capturing Logs
 

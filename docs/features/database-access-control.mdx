@@ -40,12 +40,14 @@ Independent permissions control what users can do:
 | Permission | What It Controls | UI Elements Affected |
 |------------|-----------------|---------------------|
 | `read` | `SELECT`, `SHOW`, `SET` queries | Query execution |
-| `write` | `INSERT`, `UPDATE`, `DELETE` | Inline row editing, add/delete rows, staged changes |
-| `ddl` | `CREATE`, `ALTER`, `DROP`, `TRUNCATE`, `GRANT`, `REVOKE` | Edit function definitions |
+| `write` | `INSERT`, `UPDATE`, `DELETE` | Inline row editing, add/delete rows, staged changes, Data Migration into this connection |
+| `ddl` | `CREATE`, `ALTER`, `DROP`, `TRUNCATE`, `GRANT`, `REVOKE` | Edit function definitions; Data Migration that creates or recreates tables here (with `write`) |
 | `admin` | Role/database management, `pg_terminate_backend` | Terminate sessions, cancel other users' queries |
 | `explain` | `EXPLAIN` queries | Explain button in editor toolbar and context menu |
 | `execute` | `CALL` stored procedures | Procedure execution |
-| `export` | Export from results | Export menu |
+| `export` | Export from results | Export menu, Dump SQL File (desktop app, with `read`), Data Migration from this connection (with `read`) |
+
+Run SQL File (desktop app) checks each statement of the file against these permissions before running it.
 
 A single SQL statement can require multiple permissions. For example, `SELECT pg_terminate_backend(123)` requires both `read` (for the SELECT) and `admin` (for the function call).
 
