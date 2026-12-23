@@ -137,7 +137,7 @@ export interface ImportFileOptions {
   batchLimits?: BatchLimits
 }
 
-interface Load {
+export interface Load {
   name: string
   type: string
   fileColumn: number
@@ -160,7 +160,7 @@ async function checkTypeName(type: string): Promise<void> {
   if (!ok) throw new Error(`"${type}" isn't a type name`)
 }
 
-interface CatalogColumn {
+export interface CatalogColumn {
   name: string
   type: string
   identity: string // 'a' GENERATED ALWAYS, 'd' BY DEFAULT, '' neither
@@ -168,7 +168,7 @@ interface CatalogColumn {
   key: boolean
 }
 
-async function tableColumns(tx: postgres.TransactionSql, schema: string, table: string): Promise<CatalogColumn[] | undefined> {
+export async function tableColumns(tx: postgres.TransactionSql, schema: string, table: string): Promise<CatalogColumn[] | undefined> {
   const [found] = await tx.unsafe(
     'SELECT c.oid, c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = $1 AND c.relname = $2',
     [schema, table])
@@ -180,7 +180,7 @@ async function tableColumns(tx: postgres.TransactionSql, schema: string, table: 
     WHERE a.attrelid = $1 AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum`, [found.oid])) as unknown as CatalogColumn[]
 }
 
-function insertSql(table: string, load: Load[], overriding: boolean, upsertKeys: string[] | undefined): string {
+export function insertSql(table: string, load: Load[], overriding: boolean, upsertKeys: string[] | undefined): string {
   const aliases = load.map((_, i) => `c${i + 1}`)
   let sql = `INSERT INTO ${table} (${load.map((c) => quoteIdent(c.name)).join(', ')})${overriding ? ' OVERRIDING SYSTEM VALUE' : ''}`
     + ` SELECT ${load.map((c, i) => `u.${aliases[i]}::${c.type}`).join(', ')}`
