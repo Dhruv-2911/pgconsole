@@ -1,14 +1,16 @@
-import { app, dialog, Menu, net, protocol, safeStorage, shell, type BrowserWindow, type MessageBoxOptions } from 'electron'
+import { app, dialog, ipcMain, Menu, nativeTheme, net, protocol, safeStorage, shell, type BrowserWindow, type MessageBoxOptions } from 'electron'
 import { randomBytes } from 'crypto'
 import { mkdir } from 'fs/promises'
 import path from 'path'
 import { APP_DIR_NAME } from '../server/lib/settings/data-dir'
+import { THEME_SETTINGS, type ThemeSetting } from '../src/lib/theme'
 import { APP_ORIGIN, APP_SCHEME, forwardToBackend } from './app-protocol'
 import { startBackend, type Backend } from './backend'
 import { loadDataKey, type OsEncryption } from './data-key'
-import { registerExportFiles } from './export-file'
+import { fromAppPage, registerExportFiles } from './export-file'
 import { registerImportFiles } from './import-file'
-import { menuTemplate, OPEN_SETTINGS_CHANNEL } from './menu'
+import { menuTemplate, OPEN_SETTINGS_CHANNEL, SET_THEME_CHANNEL, THEME_CHANGED_CHANNEL } from './menu'
+import { loadTheme, saveTheme } from './theme'
 import { createUpdater } from './updater'
 import { createMainWindow, restrictPermissions } from './window'
 
@@ -112,14 +114,36 @@ async function start(): Promise<void> {
   registerExportFiles({ window: () => mainWindow, backend: () => backend?.child })
   registerImportFiles({ window: () => mainWindow, backend: () => backend?.child })
   const updater = await createUpdater({ dataDir, logsDir, window: () => mainWindow })
-  Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate({
+
+  // View → Theme. The native menus, dialogs and title bar follow nativeTheme, and so does the
+  // page's prefers-color-scheme (its System setting).
+  const themeFile = path.join(dataDir, 'theme.json')
+  let theme = await loadTheme(themeFile)
+  nativeTheme.themeSource = theme
+  const setMenu = () => Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate({
     openSettings: () => mainWindow?.webContents.send(OPEN_SETTINGS_CHANNEL),
     openDocs: () => void shell.openExternal(DOCS_URL),
     openLogsFolder: () => void shell.openPath(logsDir),
     showAbout,
     checkForUpdates: () => updater.checkNow(),
     setCheckAtStartup: (on) => updater.setCheckAtStartup(on),
-  }, app.isPackaged, { canUpdate: updater.canUpdate, checkAtStartup: updater.checkAtStartup })))
+    setTheme: (next) => setTheme(next, true),
+  }, app.isPackaged, { canUpdate: updater.canUpdate, checkAtStartup: updater.checkAtStartup }, theme)))
+  // From the menu, the page is told; from the page (its setting at startup, or a change), the menu is.
+  const setTheme = (next: ThemeSetting, fromMenu: boolean) => {
+    if (next === theme) return
+    theme = next
+    nativeTheme.themeSource = next
+    saveTheme(themeFile, next)
+    setMenu()
+    if (fromMenu) mainWindow?.webContents.send(THEME_CHANGED_CHANNEL, next)
+  }
+  ipcMain.on(SET_THEME_CHANNEL, (event, next: unknown) => {
+    if (mainWindow && fromAppPage(event, mainWindow) && THEME_SETTINGS.includes(next as ThemeSetting)) {
+      setTheme(next as ThemeSetting, false)
+    }
+  })
+  setMenu()
   mainWindow = await createMainWindow(APP_ORIGIN, path.join(dataDir, 'window-state.json'))
   await mainWindow.loadURL(`${APP_ORIGIN}/`)
   updater.startupCheck()

@@ -1,10 +1,12 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { PgconsoleDesktop } from '../src/lib/desktop'
+import type { ThemeSetting } from '../src/lib/theme'
 import { EXPORT_CHOOSE_CHANNEL, EXPORT_SHOW_CHANNEL, IMPORT_CHOOSE_CHANNEL } from './export-channels'
-import { OPEN_SETTINGS_CHANNEL } from './menu'
+import { OPEN_SETTINGS_CHANNEL, SET_THEME_CHANNEL, THEME_CHANGED_CHANNEL } from './menu'
 
-// The page's only ways into Electron: one event, from File → Settings…, and the export and
-// import file calls. The IPC event itself (which carries the sender) never reaches the page.
+// The page's only ways into Electron: events from File → Settings… and View → Theme, the
+// export and import file calls, and its theme. The IPC event itself (which carries the
+// sender) never reaches the page.
 const desktop: PgconsoleDesktop = {
   onOpenSettings(callback) {
     const listener = () => callback()
@@ -21,6 +23,16 @@ const desktop: PgconsoleDesktop = {
   },
   chooseImportFile() {
     return ipcRenderer.invoke(IMPORT_CHOOSE_CHANNEL)
+  },
+  setTheme(theme) {
+    ipcRenderer.send(SET_THEME_CHANNEL, theme)
+  },
+  onThemeChange(callback) {
+    const listener = (_event: unknown, theme: ThemeSetting) => callback(theme)
+    ipcRenderer.on(THEME_CHANGED_CHANNEL, listener)
+    return () => {
+      ipcRenderer.removeListener(THEME_CHANGED_CHANNEL, listener)
+    }
   },
 }
 

@@ -52,6 +52,15 @@
   --success-foreground: var(--color-emerald-700);
   --warning: var(--color-amber-500);
   --warning-foreground: var(--color-amber-700);
+  color-scheme: light;
+  /* SQL and JSON syntax colours (SSMS-inspired; teal, number and magenta darkened for AA contrast) */
+  --syntax-keyword: #0000ff;
+  --syntax-keyword-unreserved: #8000ff;
+  --syntax-type: #237893;
+  --syntax-string: #a31515;
+  --syntax-number: #087f53;
+  --syntax-comment: #008000;
+  --syntax-param: #c000c0;
 }
 
 body {
@@ -154,6 +163,15 @@ body {
   --success-foreground: var(--color-emerald-400);
   --warning: var(--color-amber-500);
   --warning-foreground: var(--color-amber-400);
+  color-scheme: dark;
+  /* VS Code Dark+-inspired */
+  --syntax-keyword: #569cd6;
+  --syntax-keyword-unreserved: #c586c0;
+  --syntax-type: #4ec9b0;
+  --syntax-string: #ce9178;
+  --syntax-number: #b5cea8;
+  --syntax-comment: #6a9955;
+  --syntax-param: #d670d6;
 }
 
 @layer base {
@@ -266,32 +284,32 @@ body {
     @apply text-foreground font-semibold underline underline-offset-2;
   }
 
-  /* PostgreSQL Syntax Highlighting (SSMS-inspired colors) */
+  /* PostgreSQL Syntax Highlighting (colours in :root and .dark) */
   .pg-keyword {
-    color: #0000ff; /* Blue - reserved keywords */
+    color: var(--syntax-keyword); /* reserved keywords */
   }
 
   .pg-keyword-unreserved {
-    color: #8000ff; /* Purple - unreserved keywords */
+    color: var(--syntax-keyword-unreserved);
   }
 
   .pg-type {
-    color: #2b91af; /* Teal - type names */
+    color: var(--syntax-type);
   }
 
   .pg-string {
-    color: #a31515; /* Dark red - strings */
+    color: var(--syntax-string);
   }
 
   .pg-number {
-    color: #098658; /* Dark green - numbers */
+    color: var(--syntax-number);
   }
 
   .pg-comment {
-    color: #008000; /* Green - comments */
+    color: var(--syntax-comment);
   }
 
   .pg-param {
-    color: #ff00ff; /* Magenta - parameters */
+    color: var(--syntax-param);
   }
 }

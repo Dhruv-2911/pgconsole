@@ -1,4 +1,5 @@
 import type { ExportFormat } from './export/formats'
+import type { ThemeSetting } from './theme'
 
 // What the desktop app's preload (desktop/preload.ts) adds to the page. In a browser,
 // window.pgconsoleDesktop is undefined.
@@ -12,6 +13,10 @@ export interface PgconsoleDesktop {
   // Shows the Open dialog; the token names the chosen file to PreviewImportFile and
   // ImportFromFile. Null: cancelled.
   chooseImportFile(): Promise<{ token: string; fileName: string } | null>
+  // Tells the app the page's theme, for View → Theme and the native menus and dialogs.
+  setTheme(theme: ThemeSetting): void
+  // Runs the callback when a theme is chosen from View → Theme; returns an unsubscribe.
+  onThemeChange(callback: (theme: ThemeSetting) => void): () => void
 }
 
 declare global {

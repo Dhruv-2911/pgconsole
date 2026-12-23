@@ -9,6 +9,7 @@ const actions = (): MenuActions => ({
   showAbout: vi.fn(),
   checkForUpdates: vi.fn(),
   setCheckAtStartup: vi.fn(),
+  setTheme: vi.fn(),
 })
 
 const submenu = (template: MenuItemConstructorOptions[], label: string) =>
@@ -40,16 +41,34 @@ describe('menuTemplate', () => {
   it('offers Toggle Developer Tools only when running from source', () => {
     const visible = (items: MenuItemConstructorOptions[]) => names(items.filter((item) => item.visible !== false))
     expect(visible(submenu(menuTemplate(actions(), false), '&View'))).toEqual([
-      'reload', 'resetZoom', 'zoomIn', 'zoomOut', 'togglefullscreen', 'toggleDevTools',
+      'reload', 'resetZoom', 'zoomIn', 'zoomOut', 'Theme', 'togglefullscreen', 'toggleDevTools',
     ])
     expect(visible(submenu(menuTemplate(actions(), true), '&View'))).toEqual([
-      'reload', 'resetZoom', 'zoomIn', 'zoomOut', 'togglefullscreen',
+      'reload', 'resetZoom', 'zoomIn', 'zoomOut', 'Theme', 'togglefullscreen',
     ])
   })
 
   it('also zooms in on Ctrl+=, the unshifted key, through a hidden item', () => {
     const hidden = submenu(menuTemplate(actions(), true), '&View').filter((item) => item.visible === false)
     expect(hidden).toEqual([{ role: 'zoomIn', accelerator: 'CmdOrCtrl+=', visible: false }])
+  })
+
+  it('offers System, Light and Dark under View → Theme, with the saved one checked', () => {
+    const a = actions()
+    const theme = submenu(menuTemplate(a, true, undefined, 'dark'), '&View').find((item) => item.label === 'Theme')!
+    const items = theme.submenu as MenuItemConstructorOptions[]
+    expect(items.map(({ label, type, checked }) => ({ label, type, checked }))).toEqual([
+      { label: 'System', type: 'radio', checked: false },
+      { label: 'Light', type: 'radio', checked: false },
+      { label: 'Dark', type: 'radio', checked: true },
+    ])
+    items.forEach((item) => (item.click as () => void)())
+    expect(vi.mocked(a.setTheme).mock.calls).toEqual([['system'], ['light'], ['dark']])
+  })
+
+  it('checks System when no theme is given', () => {
+    const theme = submenu(menuTemplate(actions(), true), '&View').find((item) => item.label === 'Theme')!
+    expect((theme.submenu as MenuItemConstructorOptions[]).filter((item) => item.checked).map((item) => item.label)).toEqual(['System'])
   })
 
   it('wires Help to the docs, the logs folder, updates and About', () => {

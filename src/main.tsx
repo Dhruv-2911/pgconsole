@@ -2,8 +2,11 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { KeyboardShortcutsProvider } from '@/hooks/use-keyboard-shortcuts'
+import { startTheme } from '@/hooks/useTheme'
 import './index.css'
 import App from './App.tsx'
+
+startTheme()
 
 // Create a client
 const queryClient = new QueryClient({

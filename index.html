@@ -9,6 +9,20 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@100..900&display=swap" rel="stylesheet" />
     <title>pgconsole</title>
+    <script>
+      // Dark before first paint, so the page never flashes light. src/hooks/useTheme.ts takes over after.
+      ;(function () {
+        var systemDark = function () { return matchMedia('(prefers-color-scheme: dark)').matches }
+        var dark
+        try {
+          var theme = localStorage.getItem('pgconsole-theme')
+          dark = theme === 'dark' || (theme !== 'light' && systemDark())
+        } catch (e) {
+          dark = systemDark() // storage blocked
+        }
+        document.documentElement.classList.toggle('dark', dark)
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

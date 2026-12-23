@@ -1,7 +1,18 @@
 import type { MenuItemConstructorOptions } from 'electron'
+import type { ThemeSetting } from '../src/lib/theme'
 
 // File → Settings… tells the page to open Settings over this channel (see preload.ts).
 export const OPEN_SETTINGS_CHANNEL = 'pgconsole:open-settings'
+// View → Theme tells the page its choice over this channel; the page tells this process its
+// setting over the other.
+export const THEME_CHANGED_CHANNEL = 'pgconsole:theme-changed'
+export const SET_THEME_CHANNEL = 'pgconsole:set-theme'
+
+const THEME_ITEMS: { label: string; theme: ThemeSetting }[] = [
+  { label: 'System', theme: 'system' },
+  { label: 'Light', theme: 'light' },
+  { label: 'Dark', theme: 'dark' },
+]
 
 export interface MenuActions {
   openSettings(): void
@@ -10,6 +21,7 @@ export interface MenuActions {
   showAbout(): void
   checkForUpdates(): void
   setCheckAtStartup(on: boolean): void
+  setTheme(theme: ThemeSetting): void
 }
 
 // Whether this copy can update itself (an installed app), and the startup check's setting.
@@ -24,6 +36,7 @@ export function menuTemplate(
   actions: MenuActions,
   isPackaged: boolean,
   updates: UpdateMenuState = { canUpdate: false, checkAtStartup: false },
+  theme: ThemeSetting = 'system',
 ): MenuItemConstructorOptions[] {
   return [
     {
@@ -57,6 +70,16 @@ export function menuTemplate(
         // Zoom In's own shortcut is Ctrl+Plus (Ctrl+Shift+= on a US keyboard); browsers also take Ctrl+=.
         { role: 'zoomIn', accelerator: 'CmdOrCtrl+=', visible: false },
         { role: 'zoomOut' },
+        { type: 'separator' },
+        {
+          label: 'Theme',
+          submenu: THEME_ITEMS.map((item) => ({
+            label: item.label,
+            type: 'radio' as const,
+            checked: item.theme === theme,
+            click: () => actions.setTheme(item.theme),
+          })),
+        },
         { type: 'separator' },
         { role: 'togglefullscreen' },
         // Developer tools only when running from source, never in the packaged app.
