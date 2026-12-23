@@ -56,7 +56,8 @@ function SelectPopup({
   className,
   children,
   sideOffset = 4,
-  alignItemWithTrigger = true,
+  // Opens below the trigger (above when there's no room), as on Windows and Linux, not over it
+  alignItemWithTrigger = false,
   ...props
 }: SelectPrimitive.Popup.Props & {
   sideOffset?: SelectPrimitive.Positioner.Props["sideOffset"];
@@ -65,6 +66,7 @@ function SelectPopup({
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Positioner
+        align="start"
         alignItemWithTrigger={alignItemWithTrigger}
         className="z-50 select-none"
         data-slot="select-positioner"
@@ -84,7 +86,7 @@ function SelectPopup({
           <span className="relative block h-full rounded-lg border bg-popover bg-clip-padding before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-lg dark:not-in-data-[slot=group]:bg-clip-border">
             <SelectPrimitive.List
               className={cn(
-                "max-h-(--available-height) min-w-(--anchor-width) overflow-y-auto p-1",
+                "max-h-[min(var(--available-height),20rem)] min-w-(--anchor-width) overflow-y-auto p-1",
                 className,
               )}
               data-slot="select-list"

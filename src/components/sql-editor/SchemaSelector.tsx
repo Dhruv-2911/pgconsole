@@ -13,8 +13,7 @@ export function SchemaSelector({ value, onChange, schemas, disabled }: SchemaSel
       <SelectTrigger size="sm" className="w-full">
         <SelectValue>{(val: string | null) => val ?? 'Select schema'}</SelectValue>
       </SelectTrigger>
-      {/* Opens below the picker, as on Windows and Linux, not over it; a long list scrolls */}
-      <SelectPopup alignItemWithTrigger={false} className="max-h-[min(var(--available-height),20rem)]">
+      <SelectPopup>
         {schemas.map((schema) => (
           <SelectItem key={schema} value={schema}>
             {schema}
