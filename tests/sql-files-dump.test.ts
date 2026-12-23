@@ -70,6 +70,7 @@ describe.skipIf(process.platform === 'win32')('DumpToFile with a stand-in pg_dum
 
   // Records its arguments, environment and process ID; writes the file pg_dump was told to,
   // with --verbose lines on stderr. 'fail' stops with pg_dump's error lines; 'hang' waits.
+  // It opens its output first, as pg_dump does, so the file exists by the first progress line.
   async function fakePgDump(mode: 'ok' | 'slow' | 'fail' | 'hang' = 'ok'): Promise<string> {
     const file = path.join(tmp, 'bin', `pg_dump-${mode}`)
     await run('mkdir', ['-p', path.dirname(file)])
@@ -79,9 +80,9 @@ echo $$ > "${tmp}/bin/pid"
 printf '%s\\n' "$@" > "${tmp}/bin/args"
 env > "${tmp}/bin/env"
 for arg in "$@"; do case "$arg" in --file=*) out="\${arg#--file=}";; esac; done
+printf -- '-- a dump\\n' > "$out"
 echo 'pg_dump: reading schemas' >&2
 echo 'pg_dump: creating TABLE "public.orders"' >&2
-printf -- '-- a dump\\n' > "$out"
 ${mode === 'slow' ? 'sleep 0.3' : ''}
 ${mode === 'fail' ? `echo 'pg_dump: error: query failed: ERROR:  permission denied for table orders' >&2
 echo 'pg_dump: detail: Query was: LOCK TABLE public.orders IN ACCESS SHARE MODE' >&2
