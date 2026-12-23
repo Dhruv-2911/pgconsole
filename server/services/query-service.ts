@@ -8,11 +8,11 @@ import { getUserFromContext } from "../connect";
 import { hasPermission, requirePermission, requirePermissions, requireAnyPermission } from "../lib/iam";
 import { detectRequiredPermissions } from "../lib/sql-permissions";
 import { buildExecutableSql, formatExecutionError } from "../lib/execute-sql";
-import { auditSQL, auditExport, auditImport, auditDump, listAuditEvents, listSystemAuditEvents, type AuditEvent } from "../lib/audit";
+import { auditSQL, auditExport, auditImport, auditDump, auditSqlFile, listAuditEvents, listSystemAuditEvents, type AuditEvent } from "../lib/audit";
 import { AUDIT_LOG_FETCH_LIMIT, AUDIT_LOG_DEFAULT_LIMIT } from "../../src/lib/constants";
 import path from "node:path";
 import type { Permission } from "../lib/config";
-import { EXPORT_FILE_FORMATS, ExportCancelledError, exportToFile, getExportFileRegistry, getImportFileRegistry, isSingleSelect, sourceSql, type ExportSource } from "../lib/export-file";
+import { EXPORT_FILE_FORMATS, ExportCancelledError, exportToFile, getExportFileRegistry, getImportFileRegistry, getSqlFileRegistry, isSingleSelect, sourceSql, type ExportSource } from "../lib/export-file";
 import { ImportCancelledError, importFile, previewImport, type ImportMode } from "../lib/import-file";
 import { IMPORT_FORMATS, ImportFileError, type ImportFormat, type ImportOptions } from "../lib/import/types";
 import type { ImportFileOptions as ImportFileOptionsMessage } from "../../src/gen/query_pb";
@@ -20,6 +20,7 @@ import type { ExportFormat } from "../../src/lib/export/formats";
 import { ExcelRowLimitError } from "../../src/lib/export/xlsx";
 import { DUMP_CONTENTS, DumpCancelledError, dumpToFile, type DumpContent, type DumpScope } from "../lib/dump-file";
 import { PgDumpNotFoundError, getBundledPgDump } from "../lib/pg-tools";
+import { RUN_MODES, RunCancelledError, runSqlFile, type RunMode } from "../lib/sql-file/run";
 
 // Track active queries by queryId -> { pid, connectionDetails, email }
 const activeQueries = new Map<string, { pid: number; details: ConnectionDetails; email: string }>();
@@ -40,7 +41,7 @@ function toAuditLogEntry(event: AuditEvent) {
     sql: 'sql' in event ? event.sql
       : event.action === 'data.import' ? `${event.mode} ${event.table} from ${event.file}`
       : event.action === 'data.dump' ? `dump ${event.scope} ${event.object} (${event.content}) to ${event.file}`
-      : '',
+      : event.action === 'sql.file' ? `run ${event.file} (${event.mode})` : '',
     success: 'success' in event ? event.success : true,
     durationMs: 'duration_ms' in event ? event.duration_ms : undefined,
     rowCount: 'row_count' in event && event.row_count !== undefined ? event.row_count : undefined,
@@ -1605,6 +1606,79 @@ export const queryServiceHandlers: ServiceImpl<typeof QueryService> = {
       });
     }
   },
+  // Desktop app only (SPEC-sql-files.md): runs the SQL file the app's Open dialog chose, named
+  // here by a token the run uses up. Each statement needs the permissions the parser finds in
+  // it, checked before it runs; the run is audited once (sql.file).
+  async *runSqlFile(req, context) {
+    const registry = getSqlFileRegistry();
+    if (!registry) {
+      throw new ConnectError("Running a SQL file is only available in the desktop app", Code.FailedPrecondition);
+    }
+    if (!req.connectionId) {
+      throw new ConnectError("connection_id is required", Code.InvalidArgument);
+    }
+    const mode = req.mode as RunMode;
+    if (!RUN_MODES.includes(mode)) {
+      throw new ConnectError(`Unknown run mode: ${req.mode}`, Code.InvalidArgument);
+    }
+
+    const user = await getUserFromContext(context.values);
+    if (!user) {
+      throw new ConnectError('Authentication required', Code.Unauthenticated);
+    }
+    const details = getConnectionDetails(req.connectionId);
+
+    const filePath = registry.take(req.fileToken);
+    if (!filePath) {
+      throw new ConnectError("The file chosen for this run is no longer available; choose the file again", Code.NotFound);
+    }
+
+    // The run goes on its own; this loop wakes on its progress and on its end.
+    const progress = { statements: 0, failed: 0, bytesRead: 0, line: 0 };
+    let wake: (() => void) | undefined;
+    let settled = false;
+    const run = runSqlFile({
+      details, appUser: user.email, filePath, mode, continueOnError: req.continueOnError, searchPath: req.searchPath,
+      signal: context.signal, progress,
+      onProgress: () => wake?.(),
+      checkPermissions: (permissions, line) => requirePermissions(user, req.connectionId, permissions, `run a SQL file (line ${line})`),
+    }).finally(() => {
+      settled = true;
+      wake?.();
+    });
+    run.catch(() => {});
+    const counts = () => ({
+      statements: BigInt(progress.statements), failed: BigInt(progress.failed), bytesRead: BigInt(progress.bytesRead), line: progress.line,
+    });
+
+    try {
+      while (!settled) {
+        await new Promise<void>((resolve) => { wake = resolve; });
+        wake = undefined;
+        if (!settled) yield counts();
+      }
+      const result = await run;
+      yield { ...counts(), done: true, outcome: result.outcome, errors: result.errors };
+    } catch (err) {
+      if (err instanceof RunCancelledError || context.signal.aborted) {
+        throw new ConnectError("The run was cancelled", Code.Canceled);
+      }
+      if (err instanceof ConnectError) throw err;
+      throw new ConnectError(err instanceof Error ? err.message : String(err), Code.Unknown);
+    } finally {
+      // Wait for the run to stop (a closed stream returns here early) before recording it.
+      const end = await run.then(
+        (result) => ({ outcome: result.outcome, error: result.errors[0]?.message }),
+        (err: unknown) => err instanceof RunCancelledError
+          ? { outcome: 'cancelled' as const }
+          : { outcome: 'failed' as const, error: err instanceof ConnectError ? err.rawMessage : err instanceof Error ? err.message : String(err) },
+      );
+      auditSqlFile(user.email, req.connectionId, details.database, {
+        file: path.basename(filePath), mode, statements: progress.statements, failed: progress.failed, ...end,
+      });
+    }
+  },
+
 };
 
 const IMPORT_DESKTOP_ONLY = "Importing a file is only available in the desktop app";

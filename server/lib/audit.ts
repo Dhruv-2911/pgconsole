@@ -63,6 +63,21 @@ interface DataImportEvent extends BaseEvent {
   source: 'web'
 }
 
+// One per run of a SQL file, not one per statement (SPEC-sql-files.md, decision 6)
+interface SqlFileEvent extends BaseEvent {
+  action: 'sql.file'
+  connection: string
+  database: string
+  file: string // the file's name
+  mode: 'transaction' | 'statements'
+  statements: number // run without an error
+  failed: number
+  outcome: 'completed' | 'failed' | 'cancelled'
+  success: boolean // completed, with no statement failed
+  error?: string
+  source: 'web'
+}
+
 interface DataDumpEvent extends BaseEvent {
   action: 'data.dump'
   connection: string
@@ -78,7 +93,7 @@ interface DataDumpEvent extends BaseEvent {
   source: 'web'
 }
 
-export type AuditEvent = AuthLoginEvent | AuthLogoutEvent | SQLExecuteEvent | DataExportEvent | DataImportEvent | DataDumpEvent
+export type AuditEvent = AuthLoginEvent | AuthLogoutEvent | SQLExecuteEvent | DataExportEvent | DataImportEvent | DataDumpEvent | SqlFileEvent
 
 const auditEvents: AuditEvent[] = []
 
@@ -266,6 +281,25 @@ export function auditDump(
     database,
     ...details,
     success: details.outcome === 'completed',
+    source: 'web',
+  })
+}
+
+export function auditSqlFile(
+  actor: string,
+  connection: string,
+  database: string,
+  details: Pick<SqlFileEvent, 'file' | 'mode' | 'statements' | 'failed' | 'outcome' | 'error'>
+): void {
+  emit({
+    type: 'audit',
+    ts: now(),
+    action: 'sql.file',
+    actor,
+    connection,
+    database,
+    ...details,
+    success: details.outcome === 'completed' && details.failed === 0,
     source: 'web',
   })
 }

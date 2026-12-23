@@ -67,6 +67,18 @@ export function getImportFileRegistry(): ExportFileRegistry | undefined {
   return importRegistry
 }
 
+// The files Run SQL File's Open dialog chose (SPEC-sql-files.md): 30 minutes, the run takes the
+// token. Set only in the desktop backend too.
+let sqlFileRegistry: ExportFileRegistry | undefined
+
+export function setSqlFileRegistry(value: ExportFileRegistry | undefined): void {
+  sqlFileRegistry = value
+}
+
+export function getSqlFileRegistry(): ExportFileRegistry | undefined {
+  return sqlFileRegistry
+}
+
 // ---- The export
 
 export type ExportSource =

@@ -35,6 +35,9 @@ service QueryService {
   // Desktop app only: dumps a database, a schema or a table as plain SQL with pg_dump, into
   // the file chosen in the app's Save dialog. Streams what is being dumped, then the result.
   rpc DumpToFile(DumpToFileRequest) returns (stream DumpToFileResponse);
+  // Desktop app only: runs the SQL file chosen in the app's Open dialog, statement by
+  // statement. Streams progress, then the counts and errors.
+  rpc RunSqlFile(RunSqlFileRequest) returns (stream RunSqlFileResponse);
 }
 
 message ExecuteSQLRequest {
@@ -506,4 +509,27 @@ message DumpToFileResponse {
   bool done = 2;         // the last message: the file is complete
   string file_name = 3;  // when done
   int64 size = 4;        // when done: the file's size in bytes
+}
+
+message RunSqlFileRequest {
+  string connection_id = 1;
+  string file_token = 2;        // from the desktop app's Open dialog; the run uses it up
+  string mode = 3;              // transaction (all or nothing) or statements (each on its own)
+  bool continue_on_error = 4;   // statements: go on past errors instead of stopping
+  string search_path = 5;       // the editor's (e.g., "myschema, public")
+}
+
+message RunSqlFileError {
+  int32 line = 1;
+  string message = 2;  // starting with its line
+}
+
+message RunSqlFileResponse {
+  int64 statements = 1;   // statements run so far without an error
+  int64 failed = 2;
+  int64 bytes_read = 3;
+  int32 line = 4;         // the statement or COPY row running
+  bool done = 5;          // the last message
+  string outcome = 6;     // when done: completed, or failed (the run stopped at an error)
+  repeated RunSqlFileError errors = 7;  // when done: the first 1,000
 }
