@@ -10,6 +10,7 @@ import { loadDataKey, type OsEncryption } from './data-key'
 import { fromAppPage, registerExportFiles } from './export-file'
 import { registerImportFiles } from './import-file'
 import { menuTemplate, OPEN_SETTINGS_CHANNEL, SET_THEME_CHANNEL, THEME_CHANGED_CHANNEL } from './menu'
+import { registerSqlFiles } from './sql-files'
 import { loadTheme, saveTheme } from './theme'
 import { createUpdater } from './updater'
 import { createMainWindow, restrictPermissions } from './window'
@@ -113,6 +114,7 @@ async function start(): Promise<void> {
   restrictPermissions()
   registerExportFiles({ window: () => mainWindow, backend: () => backend?.child })
   registerImportFiles({ window: () => mainWindow, backend: () => backend?.child })
+  await registerSqlFiles({ window: () => mainWindow, dataDir })
   const updater = await createUpdater({ dataDir, logsDir, window: () => mainWindow })
 
   // View → Theme. The native menus, dialogs and title bar follow nativeTheme, and so does the

@@ -1,6 +1,23 @@
 import type { ExportFormat } from './export/formats'
 import type { ThemeSetting } from './theme'
 
+// A .sql file open in an editor tab. The page gets the text with LF line endings; Save writes
+// the file's own line endings and byte-order mark back. mtimeMs and size are the file's when
+// it was last opened or saved, to see a change on disk.
+export interface SqlFile {
+  path: string
+  name: string
+  eol: 'lf' | 'crlf'
+  bom: boolean
+  mtimeMs: number
+  size: number
+}
+
+// A refusal (too big, not UTF-8, not a chosen file, a failed write) to show as it is.
+export interface SqlFileError {
+  error: string
+}
+
 // What the desktop app's preload (desktop/preload.ts) adds to the page. In a browser,
 // window.pgconsoleDesktop is undefined.
 export interface PgconsoleDesktop {
@@ -13,6 +30,14 @@ export interface PgconsoleDesktop {
   // Shows the Open dialog; the token names the chosen file to PreviewImportFile and
   // ImportFromFile. Null: cancelled.
   chooseImportFile(): Promise<{ token: string; fileName: string } | null>
+  // File → Open…: the Open dialog for .sql files. Null: cancelled.
+  openSqlFile(): Promise<{ file: SqlFile; text: string } | SqlFileError | null>
+  // File → Save: writes the text to the tab's file (asking first if it changed on disk; the
+  // answer may be Save As…, so the file returned can be another). Null: cancelled.
+  saveSqlFile(file: SqlFile, text: string): Promise<SqlFile | SqlFileError | null>
+  // File → Save As…: the Save dialog; the new file keeps the given file's line endings and
+  // BOM (LF without a BOM when there is none). Null: cancelled.
+  saveSqlFileAs(suggestedName: string, text: string, file?: SqlFile): Promise<SqlFile | SqlFileError | null>
   // Tells the app the page's theme, for View → Theme and the native menus and dialogs.
   setTheme(theme: ThemeSetting): void
   // Runs the callback when a theme is chosen from View → Theme; returns an unsubscribe.
