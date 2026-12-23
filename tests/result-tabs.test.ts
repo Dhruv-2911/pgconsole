@@ -1,5 +1,8 @@
-import { describe, it, expect } from 'vitest'
-import { keptResults, releaseRerunResults, type QueryResult, type ResultTab, type TabState } from '../src/components/sql-editor/hooks/useEditorTabs'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { keptResults, releaseGoneResults, releaseRerunResults, withoutResultTab, type QueryResult, type ResultTab, type TabState } from '../src/components/sql-editor/hooks/useEditorTabs'
+import { releaseResult } from '../src/hooks/useQuery'
+
+vi.mock('../src/hooks/useQuery', () => ({ releaseResult: vi.fn() }))
 
 // When the page lets the backend drop a result it kept (SPEC-result-paging.md decision 7).
 
@@ -44,5 +47,78 @@ describe('keptResults', () => {
       other: { tabs: [tabState('t3', [released, resultTab('e', 'q', 'r5')])] },
     })
     expect([...kept]).toEqual([['r1', 'pg'], ['r3', 'pg'], ['r5', 'other']])
+  })
+})
+
+describe('withoutResultTab', () => {
+  const tabs = () => [resultTab('a', 'q1'), resultTab('b', 'q2'), resultTab('c', 'q3')]
+  const close = (active: string, id: string) => {
+    const next = withoutResultTab({ ...tabState('t1', tabs()), activeResultTabId: active }, id)
+    return { ids: next.resultTabs.map((t) => t.id), active: next.activeResultTabId }
+  }
+
+  it('makes the tab to the right of the closed active tab active', () => {
+    expect(close('b', 'b')).toEqual({ ids: ['a', 'c'], active: 'c' })
+    expect(close('a', 'a')).toEqual({ ids: ['b', 'c'], active: 'b' })
+  })
+
+  it('makes the tab to its left active when it was the last on the right', () => {
+    expect(close('c', 'c')).toEqual({ ids: ['a', 'b'], active: 'b' })
+  })
+
+  it('keeps the active tab when another tab closes', () => {
+    expect(close('a', 'c')).toEqual({ ids: ['a', 'b'], active: 'a' })
+    expect(close('c', 'a')).toEqual({ ids: ['b', 'c'], active: 'c' })
+  })
+
+  it('leaves no tab and none active when the last one closes', () => {
+    const next = withoutResultTab(tabState('t1', [resultTab('a', 'q')]), 'a')
+    expect(next.resultTabs).toEqual([])
+    expect(next.activeResultTabId).toBeNull()
+  })
+})
+
+describe('releaseGoneResults', () => {
+  beforeEach(() => vi.mocked(releaseResult).mockClear())
+
+  // Closes result tab `id` of editor tab `tabId`, as useEditorTabs' closeResultTab does
+  const closing = (state: Record<string, { tabs: TabState[] }>, connectionId: string, tabId: string, id: string) => ({
+    ...state,
+    [connectionId]: { tabs: state[connectionId].tabs.map((t) => (t.tab.id === tabId ? withoutResultTab(t, id) : t)) },
+  })
+
+  it('lets go of a closed tab\'s kept result once, and of no other', () => {
+    const before = {
+      pg: { tabs: [tabState('t1', [resultTab('a', 'q1', 'r1'), resultTab('b', 'q2', 'r2'), resultTab('c', 'q3')]), tabState('t2', [resultTab('d', 'q1', 'r3')])] },
+      other: { tabs: [tabState('t3', [resultTab('e', 'q1', 'r4')])] },
+    }
+    let kept = releaseGoneResults(new Map(), before)
+    expect(releaseResult).not.toHaveBeenCalled()
+
+    const after = closing(before, 'pg', 't1', 'a')
+    kept = releaseGoneResults(kept, after)
+    expect(vi.mocked(releaseResult).mock.calls).toEqual([['pg', 'r1']])
+    expect([...kept.keys()]).toEqual(['r2', 'r3', 'r4'])
+
+    releaseGoneResults(kept, after) // the tabs change again for another reason
+    expect(releaseResult).toHaveBeenCalledTimes(1)
+  })
+
+  it('doesn\'t let go again of a result that was let go when its query ran again', () => {
+    const first = { pg: { tabs: [tabState('t1', [resultTab('a', 'q1', 'r1')])] } }
+    let kept = releaseGoneResults(new Map(), first)
+    const rerun = { pg: { tabs: [tabState('t1', [resultTab('b', 'q1', 'r2'), ...releaseRerunResults(first.pg.tabs[0].resultTabs, 'q1')])] } }
+    kept = releaseGoneResults(kept, rerun)
+    expect(vi.mocked(releaseResult).mock.calls).toEqual([['pg', 'r1']])
+
+    releaseGoneResults(kept, closing(rerun, 'pg', 't1', 'a'))
+    expect(releaseResult).toHaveBeenCalledTimes(1)
+  })
+
+  it('needs nothing let go when a result sent whole closes', () => {
+    const before = { pg: { tabs: [tabState('t1', [resultTab('a', 'q1'), resultTab('b', 'q2', 'r2')])] } }
+    const kept = releaseGoneResults(releaseGoneResults(new Map(), before), closing(before, 'pg', 't1', 'a'))
+    expect(releaseResult).not.toHaveBeenCalled()
+    expect([...kept.keys()]).toEqual(['r2'])
   })
 })

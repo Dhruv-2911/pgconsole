@@ -168,6 +168,28 @@ export function keptResults(tabsByConnection: Record<string, Pick<ConnectionTabs
   return kept
 }
 
+// Tells the backend to let go of the results in `kept` (from keptResults) that no result tab
+// shows any more, and returns the results kept now.
+export function releaseGoneResults(kept: Map<string, string>, tabsByConnection: Record<string, Pick<ConnectionTabsState, 'tabs'>>): Map<string, string> {
+  const now = keptResults(tabsByConnection)
+  for (const [resultId, connId] of kept) {
+    if (!now.has(resultId)) releaseResult(connId, resultId)
+  }
+  return now
+}
+
+// The editor tab without this result tab. If it was the active one, the tab to its right
+// becomes active, else the one to its left. Its kept result goes by releaseGoneResults.
+export function withoutResultTab(state: TabState, resultTabId: string): TabState {
+  const index = state.resultTabs.findIndex((rt) => rt.id === resultTabId)
+  if (index === -1) return state
+  const resultTabs = state.resultTabs.filter((rt) => rt.id !== resultTabId)
+  const activeResultTabId = state.activeResultTabId === resultTabId
+    ? (resultTabs[index] ?? resultTabs[index - 1])?.id ?? null
+    : state.activeResultTabId
+  return { ...state, resultTabs, activeResultTabId }
+}
+
 // Exported for tests.
 export function loadFromStorage(): Record<string, ConnectionTabsState> {
   const content = loadContentFromStorage()
@@ -271,15 +293,11 @@ export function useEditorTabs(connectionId: string) {
     storageFull.current = !saved
   }, [tabsByConnection])
 
-  // The backend lets go of a result it kept once no result tab shows it: its editor tab was
-  // closed, or its query ran again. And of all of them when the editor goes.
+  // The backend lets go of a result it kept once no result tab shows it: its result tab or
+  // editor tab was closed, or its query ran again. And of all of them when the editor goes.
   const keptRef = useRef(new Map<string, string>())
   useEffect(() => {
-    const kept = keptResults(tabsByConnection)
-    for (const [resultId, connId] of keptRef.current) {
-      if (!kept.has(resultId)) releaseResult(connId, resultId)
-    }
-    keptRef.current = kept
+    keptRef.current = releaseGoneResults(keptRef.current, tabsByConnection)
   }, [tabsByConnection])
   useEffect(() => () => {
     for (const [resultId, connId] of keptRef.current) releaseResult(connId, resultId)
@@ -538,6 +556,12 @@ export function useEditorTabs(connectionId: string) {
     )
   }, [setTabs])
 
+  const closeResultTab = useCallback((tabId: string, resultTabId: string) => {
+    setTabs((prev) =>
+      prev.map((t) => (t.tab.id === tabId ? withoutResultTab(t, resultTabId) : t))
+    )
+  }, [setTabs])
+
   const setTabExecuting = useCallback((id: string, isExecuting: boolean) => {
     setTabs((prev) =>
       prev.map((t) => (t.tab.id === id ? { ...t, isExecuting } : t))
@@ -636,6 +660,7 @@ export function useEditorTabs(connectionId: string) {
     setTabFile,
     setTabResults,
     setActiveResultTab,
+    closeResultTab,
     setTabExecuting,
     setEditorHeight,
     setFoldedRanges,
