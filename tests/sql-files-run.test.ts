@@ -107,7 +107,7 @@ describe('runSqlFile: one transaction', () => {
     const content = "CREATE TABLE run_a (id int, note text);\nINSERT INTO run_a VALUES (1, 'a;b'), (2, $$c'd$$);\n-- the end\n"
     const result = await run(content, { onProgress })
     expect(result).toEqual({
-      statements: 2, failed: 0, errors: [], outcome: 'completed',
+      statements: 2, failed: 0, errors: [], skipped: [], outcome: 'completed',
       progress: { statements: 2, failed: 0, bytesRead: Buffer.byteLength(content), line: 2 },
     })
     expect(onProgress).toHaveBeenCalled()
@@ -299,6 +299,49 @@ describe('runSqlFile: search_path', () => {
     await run('CREATE TABLE in_editor (id int);\nSET search_path TO other_s;\nCREATE TABLE in_other (id int);\n', { searchPath: 'run_s, public' })
     expect(await tableExists('run_s.in_editor')).toBe(true)
     expect(await tableExists('other_s.in_other')).toBe(true)
+  })
+})
+
+// pg_dump 17 and later write SET transaction_timeout = 0, which a 16 server doesn't have. PGlite
+// is 17, so made-up names stand in for it here; sql-files-roundtrip.test.ts runs the real case.
+describe("runSqlFile: a SET of a setting the server doesn't have", () => {
+  afterEach(async () => {
+    await withDb((db) => db.unsafe('RESET statement_timeout; RESET myapp.flag')) // PGlite keeps one session for every client
+  })
+
+  const content = `SET statement_timeout = '7s';
+SET no_such_setting = 0;
+SET myapp.flag = 'x';
+CREATE TABLE run_a (timeout text, flag text);
+SET No_Such_Setting TO 1;
+SET LOCAL no_such_local = 1;
+SET SESSION no_such_default TO DEFAULT;
+INSERT INTO run_a VALUES (current_setting('statement_timeout'), current_setting('myapp.flag'));
+`
+
+  it.each(['transaction', 'statements'] as const)('is skipped and reported; the rest runs, a custom setting included, %s mode', async (mode) => {
+    const result = await run(content, { mode })
+    expect(result).toMatchObject({
+      statements: 4, failed: 0, errors: [], outcome: 'completed',
+      skipped: [
+        { line: 2, setting: 'no_such_setting' },
+        { line: 5, setting: 'no_such_setting' },
+        { line: 6, setting: 'no_such_local' },
+        { line: 7, setting: 'no_such_default' },
+      ],
+    })
+    expect(await rowsOf('run_a')).toEqual(['(7s,x)'])
+  })
+
+  it('leaves the transaction as it was: a SET TRANSACTION after the check still works', async () => {
+    const statements = "SET statement_timeout = 0;\nSET no_such_setting = 0;\nSET TRANSACTION ISOLATION LEVEL REPEATABLE READ;\nCREATE TABLE run_a AS SELECT current_setting('transaction_isolation') AS isolation;\n"
+    expect(await run(statements)).toMatchObject({ statements: 3, failed: 0, outcome: 'completed', skipped: [{ line: 2, setting: 'no_such_setting' }] })
+    expect(await rowsOf('run_a')).toEqual(['("repeatable read")'])
+
+    await withDb((db) => db.unsafe('DROP TABLE run_a'))
+    const own = await run(`BEGIN;\n${statements}COMMIT;\n`, { mode: 'statements' })
+    expect(own).toMatchObject({ statements: 5, failed: 0, outcome: 'completed', skipped: [{ line: 3, setting: 'no_such_setting' }] })
+    expect(await rowsOf('run_a')).toEqual(['("repeatable read")'])
   })
 })
 

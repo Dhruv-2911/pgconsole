@@ -3,7 +3,8 @@
 // permission check, then runs alone on one session, so the file's SET, BEGIN and COMMIT act as
 // they do in psql. COPY … FROM stdin data is loaded with the import's batched INSERT, never as
 // COPY. In one transaction it is all or nothing; each statement on its own, the run stops at
-// the first error or continues past errors.
+// the first error or continues past errors. A SET of a setting the server doesn't have (pg_dump
+// 17+ writes SET transaction_timeout even for an older server) is skipped and reported.
 import { createReadStream } from 'node:fs'
 import postgres from 'postgres'
 import { createClient, type ConnectionDetails } from '../db'
@@ -30,10 +31,16 @@ export interface RunError {
   message: string // starting with its line
 }
 
+export interface RunSkipped {
+  line: number
+  setting: string // as the parser gives it: lower case unless the file quotes it
+}
+
 export interface RunResult {
   statements: number
   failed: number
   errors: RunError[] // the first maxErrors
+  skipped: RunSkipped[] // SETs of settings the server doesn't have, the first maxErrors
   outcome: 'completed' | 'failed' // failed: the run stopped at an error
 }
 
@@ -67,6 +74,7 @@ const DEFAULT_BATCH_LIMITS: BatchLimits = { rows: 1000, bytes: 1_000_000 }
 const MAX_ERRORS = 1000
 const PROGRESS_INTERVAL_MS = 500
 const CANCEL_GRACE_MS = 1000
+const UNDEFINED_OBJECT = '42704' // SHOW's error for a setting the server doesn't have
 
 const quoteIdent = (name: string) => `"${name.replaceAll('"', '""')}"`
 const at = (line: number, message: string) => `Line ${line.toLocaleString('en-US')}: ${message}`
@@ -180,6 +188,14 @@ async function transactionOpenAfter(text: string, open: boolean): Promise<boolea
   return open
 }
 
+// The setting a SET names: SET name = value, TO DEFAULT, LOCAL or SESSION. SET ROLE, SET TIME
+// ZONE and the like come through as theirs (role, timezone…); SET TRANSACTION and SET SESSION
+// CHARACTERISTICS (VAR_SET_MULTI) and RESET don't.
+async function setSetting(text: string): Promise<string | undefined> {
+  const set = (await rawStatement<{ VariableSetStmt?: { kind: string; name?: string } }>(text)).VariableSetStmt
+  return set?.kind === 'VAR_SET_VALUE' || set?.kind === 'VAR_SET_DEFAULT' ? set.name : undefined
+}
+
 // The line of an error: the statement's, moved down to Postgres's position in it
 function errorLine(text: string, line: number, position: string | undefined): number {
   const characters = Number(position)
@@ -203,6 +219,7 @@ export async function runSqlFile(options: RunSqlFileOptions): Promise<RunResult>
   const reader = readFile(options.filePath, new SqlLexer(options.maxStatementLength ?? MAX_ITEM_LENGTH), progress)
   const client = createClient(details, appUser, { session: true })
   const errors: RunError[] = []
+  const skipped: RunSkipped[] = []
   const goOnAfterErrors = mode === 'statements' && continueOnError
   let fileTransaction = false // each statement on its own: the file's BEGIN is open
   let pid = 0
@@ -247,6 +264,28 @@ export async function runSqlFile(options: RunSqlFileOptions): Promise<RunResult>
       if (err instanceof postgres.PostgresError && !signal.aborted) await exec('ROLLBACK TO SAVEPOINT pgconsole_batch; RELEASE SAVEPOINT pgconsole_batch')
       throw err
     }
+  }
+
+  // Whether the server has a setting, asked once per name (Postgres ignores their case). SHOW
+  // fails with undefined_object for one it doesn't have and, unlike a SELECT, takes no snapshot,
+  // so a SET TRANSACTION after it still works; in a transaction it runs under a savepoint. Any
+  // other error (a setting this role may not read, an aborted transaction) counts as having it:
+  // the SET then runs as written.
+  const settings = new Map<string, boolean>()
+  const hasSetting = async (name: string): Promise<boolean> => {
+    const key = name.toLowerCase()
+    if (!settings.has(key)) {
+      const show = () => exec(`SHOW ${quoteIdent(name)}`)
+      try {
+        await (mode === 'transaction' || fileTransaction ? savepoint(show) : show())
+        settings.set(key, true)
+      } catch (err) {
+        if (signal.aborted || !(err instanceof postgres.PostgresError)) throw err
+        if (err.code !== UNDEFINED_OBJECT) return true
+        settings.set(key, false)
+      }
+    }
+    return settings.get(key)!
   }
 
   const runPsql = (item: Extract<SqlFileItem, { kind: 'psql' }>): boolean => {
@@ -355,6 +394,14 @@ export async function runSqlFile(options: RunSqlFileOptions): Promise<RunResult>
       const copy = (await rawStatement<{ CopyStmt: CopyStmt }>(item.text)).CopyStmt
       if (copy.filename === undefined) return runCopy(item, copy) // stdin or stdout; a server file runs as it is
     }
+    if (kind === 'set') {
+      const setting = await setSetting(item.text)
+      // A name with a dot is a custom setting, which the server always takes.
+      if (setting && !setting.includes('.') && !(await hasSetting(setting))) {
+        if (skipped.length < maxErrors) skipped.push({ line: item.line, setting })
+        return true
+      }
+    }
     if (mode === 'transaction' && analysis && !analysis.transactionSafe) {
       record(item.line, at(item.line, `${await unsafeName(item.text, kind)} can't run inside a transaction. Choose 'Each statement on its own'.`))
       return false
@@ -417,7 +464,7 @@ export async function runSqlFile(options: RunSqlFileOptions): Promise<RunResult>
     } else if (fileTransaction) {
       await exec('ROLLBACK') // the file left its transaction open: rolled back, as when psql ends
     }
-    return { statements: progress.statements, failed: progress.failed, errors, outcome: completed ? 'completed' : 'failed' }
+    return { statements: progress.statements, failed: progress.failed, errors, skipped, outcome: completed ? 'completed' : 'failed' }
   } catch (err) {
     // What is open is rolled back. Closing the session would do it too, but not on PGlite, whose
     // one session the next client gets.

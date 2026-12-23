@@ -1,9 +1,10 @@
 // The round trip on scratch clusters of each installed PostgreSQL 16-19 (tests/pg-cluster.ts),
 // run only with PGCONSOLE_PG_DUMP_TEST=1: objects.sql, loaded by a non-superuser and dumped by
 // that version's pg_dump, runs into an empty database in both modes with the same schema and
-// rows; the committed fixture dumps run the same way; a running statement is cancelled.
+// rows; the committed fixture dumps run the same way; pg_dump 19's dump of a 16 server runs back
+// there; a running statement is cancelled.
 import { execFile } from 'child_process'
-import { mkdtemp, rm, writeFile } from 'fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'fs/promises'
 import os from 'os'
 import path from 'path'
 import { promisify } from 'util'
@@ -120,6 +121,57 @@ for (const major of [16, 17, 18, 19]) {
     }, 120_000)
   })
 }
+
+// pg_dump 17 and later write SET transaction_timeout = 0 even for an older server; the run skips
+// it on a 16 server, which doesn't have that setting, and says so.
+describe.skipIf(!enabled || !pgBinDir(16) || !pgBinDir(19))('pg_dump 19 of a 16 server, run back there', () => {
+  let cluster: ScratchCluster
+  let tmp: string
+  let dumpFile: string
+  let timeoutLine: number
+  let schema: string
+  let contents: Record<string, string[]>
+
+  beforeAll(async () => {
+    cluster = await startCluster(16)
+    tmp = await mkdtemp(path.join(os.tmpdir(), 'pgconsole-roundtrip-16-19-'))
+    await psql(cluster, 'postgres', 'postgres', ['-c', 'CREATE ROLE app LOGIN', '-c', 'CREATE DATABASE src OWNER app'])
+    await psql(cluster, 'src', 'app', ['-f', path.join(FIXTURES, 'objects.sql')])
+    dumpFile = path.join(tmp, 'src.sql')
+    await execFileAsync(path.join(pgBinDir(19)!, 'pg_dump'), ['-h', cluster.host, '-p', String(cluster.port), '-U', 'app', '-d', 'src', '-f', dumpFile],
+      { env: { PATH: process.env.PATH } })
+    timeoutLine = (await readFile(dumpFile, 'utf8')).split('\n').indexOf('SET transaction_timeout = 0;') + 1
+    schema = await schemaOf(cluster, 'src')
+    contents = await contentsOf(cluster, 'src')
+  }, 120_000)
+
+  afterAll(async () => {
+    await cluster?.stop()
+    if (tmp) await rm(tmp, { recursive: true, force: true })
+  })
+
+  it('has a dump that sets transaction_timeout', () => {
+    expect(timeoutLine).toBeGreaterThan(0)
+  })
+
+  it.each(['transaction', 'statements'] as const)('runs it into an empty database, skipping that SET, %s mode', async (mode) => {
+    const database = `dst_${mode}`
+    await psql(cluster, 'postgres', 'postgres', ['-c', `CREATE DATABASE ${database} OWNER app`])
+    const result = await runFile(cluster, database, dumpFile, mode)
+    expect(result).toMatchObject({ outcome: 'completed', failed: 0, errors: [], skipped: [{ line: timeoutLine, setting: 'transaction_timeout' }] })
+    expect(await schemaOf(cluster, database)).toBe(schema)
+    expect(await contentsOf(cluster, database)).toEqual(contents)
+  }, 120_000)
+
+  it("doesn't take a setting the role can't read for one the server doesn't have", async () => {
+    await psql(cluster, 'postgres', 'postgres', ['-c', 'CREATE DATABASE dst_unreadable OWNER app', '-c', 'GRANT SET ON PARAMETER session_preload_libraries TO app'])
+    await expect(psql(cluster, 'postgres', 'app', ['-c', 'SHOW session_preload_libraries'])).rejects.toThrow('permission denied to examine')
+    const filePath = path.join(tmp, 'unreadable.sql')
+    await writeFile(filePath, "SET session_preload_libraries = '';\nSET no_such_setting = 0;\nCREATE TABLE after_check (id int);\n")
+    const result = await runFile(cluster, 'dst_unreadable', filePath, 'transaction')
+    expect(result).toMatchObject({ statements: 2, failed: 0, outcome: 'completed', skipped: [{ line: 2, setting: 'no_such_setting' }] })
+  }, 60_000)
+})
 
 const majors = installedMajors()
 
