@@ -12,10 +12,10 @@ libssl-3-x64.dll, libcrypto-3-x64.dll   OpenSSL 3                Apache License 
 zlib1.dll                               zlib                     zlib License                zlib.txt
 liblz4.dll                              LZ4                      BSD 2-Clause License        lz4.txt
 libzstd.dll                             Zstandard                BSD 3-Clause License        zstd.txt
-libintl-9.dll                           GNU gettext 0.19.8.1     GNU LGPL                    LGPL-2.1.txt
+libintl-8.dll                           GNU gettext 0.19.8.1     GNU LGPL                    LGPL-2.1.txt
 libiconv-2.dll                          GNU libiconv 1.15        GNU LGPL                    LGPL-2.1.txt
 
-libintl-9.dll and libiconv-2.dll are libraries under the GNU Lesser General Public License,
+libintl-8.dll and libiconv-2.dll are libraries under the GNU Lesser General Public License,
 shipped as separate DLLs: you may replace them with your own build. Their source code:
 
   GNU gettext 0.19.8.1: https://ftp.gnu.org/pub/gnu/gettext/gettext-0.19.8.1.tar.gz

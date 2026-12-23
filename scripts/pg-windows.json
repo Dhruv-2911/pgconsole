@@ -10,7 +10,7 @@
     "pgsql/bin/zlib1.dll",
     "pgsql/bin/liblz4.dll",
     "pgsql/bin/libzstd.dll",
-    "pgsql/bin/libintl-9.dll",
+    "pgsql/bin/libintl-8.dll",
     "pgsql/bin/libiconv-2.dll"
   ],
   "licenses": [
@@ -24,7 +24,7 @@
   ],
   "lgpl": [
     {
-      "file": "libintl-9.dll",
+      "file": "libintl-8.dll",
       "version": "0.19.8.1",
       "source": "https://ftp.gnu.org/pub/gnu/gettext/gettext-0.19.8.1.tar.gz"
     },
