@@ -11,6 +11,7 @@ import { useMaterializedViews, useFunctions, useProcedures, useRefreshSchemaCach
 import { useConnectionPermissions } from '../../hooks/usePermissions'
 import { ExportFileDialog } from './ExportFileDialog'
 import { ImportFileDialog, type ImportTarget } from './ImportFileDialog'
+import { DumpSqlFileDialog } from './DumpSqlFileDialog'
 import type { SelectedObject } from './SQLEditorLayout'
 
 interface ObjectSidebarProps {
@@ -58,10 +59,13 @@ export function ObjectSidebar({
   const [exportTable, setExportTable] = useState<{ schema: string; table: string } | null>(null)
   // Importing a file: the desktop app only, with the write permission (and ddl for a new table)
   const [importTarget, setImportTarget] = useState<ImportTarget | null>(null)
-  const { hasExport, hasWrite, hasDdl } = useConnectionPermissions(connectionId)
+  const { hasRead, hasExport, hasWrite, hasDdl } = useConnectionPermissions(connectionId)
   const canExportToFile = !!window.pgconsoleDesktop && hasExport
   const canImportFromFile = !!window.pgconsoleDesktop && hasWrite
   const canImportNewTable = canImportFromFile && hasDdl && !!selectedSchema
+  // Dumping a table to a SQL file: the desktop app only, with the read and export permissions
+  const [dumpTable, setDumpTable] = useState<{ schema: string; table: string } | null>(null)
+  const canDumpToFile = !!window.pgconsoleDesktop && hasRead && hasExport
   const queryClient = useQueryClient()
   const navigate = useNavigate()
 
@@ -176,6 +180,7 @@ export function ObjectSidebar({
           onExport={canExportToFile ? (schema, table) => setExportTable({ schema, table }) : undefined}
           onImport={canImportFromFile ? (schema, table) => setImportTarget({ kind: 'table', schema, table }) : undefined}
           onImportNew={canImportNewTable ? (schema) => setImportTarget({ kind: 'new', schema }) : undefined}
+          onDump={canDumpToFile ? (schema, table) => setDumpTable({ schema, table }) : undefined}
           schema={selectedSchema || ''}
           connectionId={connectionId}
         />
@@ -192,6 +197,13 @@ export function ObjectSidebar({
           connectionId={connectionId}
           target={importTarget}
           onClose={() => setImportTarget(null)}
+        />
+      )}
+      {dumpTable && (
+        <DumpSqlFileDialog
+          connectionId={connectionId}
+          source={{ kind: 'table', ...dumpTable }}
+          onClose={() => setDumpTable(null)}
         />
       )}
       <div className="flex items-center justify-between border-t border-border px-2 py-1.5">

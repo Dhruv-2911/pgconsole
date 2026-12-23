@@ -33,6 +33,8 @@ interface ObjectTreeProps {
   onImport?: (schema: string, table: string) => void
   // On the Tables heading; passed only when importing a file into a new table is available
   onImportNew?: (schema: string) => void
+  // Tables only; passed only when dumping to a SQL file is available
+  onDump?: (schema: string, table: string) => void
   schema: string
   connectionId: string
 }
@@ -57,7 +59,7 @@ type ObjectSectionProps = Omit<ObjectTreeProps, 'tables' | 'views' | 'materializ
   objectType: ObjectType
 }
 
-function ObjectSection({ title, icon: Icon, objects, searchQuery, selectedObject, onObjectSelect, onObjectDoubleClick, onViewSchema, onGenerateSQL, onExport, onImport, onImportNew, schema, objectType }: ObjectSectionProps) {
+function ObjectSection({ title, icon: Icon, objects, searchQuery, selectedObject, onObjectSelect, onObjectDoubleClick, onViewSchema, onGenerateSQL, onExport, onImport, onImportNew, onDump, schema, objectType }: ObjectSectionProps) {
   const [sectionOpen, setSectionOpen] = useState(true)
   const [headingMenu, setHeadingMenu] = useState<{ x: number; y: number } | null>(null)
   const importNew = objectType === 'table' ? onImportNew : undefined
@@ -135,6 +137,7 @@ function ObjectSection({ title, icon: Icon, objects, searchQuery, selectedObject
                 onGenerateSQL={onGenerateSQL ? (sqlType) => onGenerateSQL(schema, obj.name, objectType, sqlType) : undefined}
                 onExport={onExport && objectType === 'table' ? () => onExport(schema, obj.name) : undefined}
                 onImport={onImport && objectType === 'table' ? () => onImport(schema, obj.name) : undefined}
+                onDump={onDump && objectType === 'table' ? () => onDump(schema, obj.name) : undefined}
                 objectType={objectType}
               />
             )
@@ -155,6 +158,7 @@ function ObjectItem({
   onGenerateSQL,
   onExport,
   onImport,
+  onDump,
   objectType,
 }: {
   objectName: string
@@ -166,6 +170,7 @@ function ObjectItem({
   onGenerateSQL?: (sqlType: 'select' | 'insert' | 'update' | 'delete' | 'create_table' | 'alter_add_column') => void
   onExport?: () => void
   onImport?: () => void
+  onDump?: () => void
   objectType: ObjectType
 }) {
   const isFunction = objectType === 'function' || objectType === 'procedure'
@@ -320,7 +325,7 @@ function ObjectItem({
                 </div>
               </>
             )}
-            {(onExport || onImport) && <div className="mx-2 my-1 h-px bg-border" />}
+            {(onExport || onImport || onDump) && <div className="mx-2 my-1 h-px bg-border" />}
             {onImport && (
               <button
                 className="flex w-full min-h-7 cursor-default select-none items-center gap-2 rounded-sm px-2 py-1 text-sm outline-none hover:bg-accent hover:text-accent-foreground"
@@ -341,6 +346,17 @@ function ObjectItem({
                 }}
               >
                 Export…
+              </button>
+            )}
+            {onDump && (
+              <button
+                className="flex w-full min-h-7 cursor-default select-none items-center gap-2 rounded-sm px-2 py-1 text-sm outline-none hover:bg-accent hover:text-accent-foreground"
+                onClick={() => {
+                  onDump()
+                  closeMenu()
+                }}
+              >
+                Dump SQL File…
               </button>
             )}
           </div>
@@ -375,6 +391,7 @@ export function ObjectTree(props: ObjectTreeProps) {
     onExport,
     onImport,
     onImportNew,
+    onDump,
     schema,
   } = props
   const shared = {
@@ -387,6 +404,7 @@ export function ObjectTree(props: ObjectTreeProps) {
     onExport,
     onImport,
     onImportNew,
+    onDump,
     schema,
   }
 

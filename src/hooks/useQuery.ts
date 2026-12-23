@@ -365,6 +365,27 @@ export async function runSqlFile(
   throw new Error('The run ended before it finished')
 }
 
+export async function dumpToFile(
+  request: {
+    connectionId: string
+    fileToken: string
+    scope: 'database' | 'schema' | 'table'
+    schema: string
+    table: string
+    content: 'structure_and_data' | 'structure' | 'data'
+    ownersAndPrivileges: boolean
+    clean: boolean
+    inserts: boolean
+  },
+  { signal, onProgress }: { signal: AbortSignal; onProgress: (current: string) => void },
+): Promise<{ fileName: string; size: number }> {
+  for await (const response of queryClient.dumpToFile(request, { signal })) {
+    if (response.done) return { fileName: response.fileName, size: Number(response.size) }
+    onProgress(response.current)
+  }
+  throw new Error('The dump ended before it finished')
+}
+
 // Cancel a running query
 export function useCancelQuery() {
   return useMutation({
