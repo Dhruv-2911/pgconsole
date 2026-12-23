@@ -5,11 +5,13 @@ export interface CachedSchemaInfo {
   lastUpdated: number // Timestamp
 }
 
-// Cache: connectionId -> schema info
-const schemaCache = new Map<string, CachedSchemaInfo>()
+// Cache: connectionId -> the schemas described -> schema info. Each set of schemas has its own
+// description: one made for `shop` must not answer a request about `hr`.
+const schemaCache = new Map<string, Map<string, CachedSchemaInfo>>()
+const schemasKey = (schemas: string[]) => [...new Set(schemas)].sort().join('\n')
 
-export async function getSchemaCache(connectionId: string): Promise<CachedSchemaInfo | null> {
-  return schemaCache.get(connectionId) || null
+export async function getSchemaCache(connectionId: string, schemas: string[]): Promise<CachedSchemaInfo | null> {
+  return schemaCache.get(connectionId)?.get(schemasKey(schemas)) || null
 }
 
 export async function refreshSchemaCache(
@@ -24,7 +26,9 @@ export async function refreshSchemaCache(
     formatted,
     lastUpdated: Date.now(),
   }
-  schemaCache.set(connectionId, cached)
+  let byConnection = schemaCache.get(connectionId)
+  if (!byConnection) schemaCache.set(connectionId, (byConnection = new Map()))
+  byConnection.set(schemasKey(schemas), cached)
   return cached
 }
 

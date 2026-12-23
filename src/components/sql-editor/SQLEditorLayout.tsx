@@ -23,6 +23,7 @@ import {
 } from '../ui/alert-dialog'
 import type { ObjectType } from './ObjectTree'
 import type { SelectedObject } from '@/hooks/useEditorNavigation'
+import { describeFocus } from '@/lib/ai/prompts'
 
 interface SQLEditorLayoutProps {
   connectionId: string
@@ -170,6 +171,13 @@ export function SQLEditorLayout({
       }
     }
   }, [selectedObject, editorTabs])
+
+  // The object the chat names with each message: the editor's schema tab if one is active,
+  // else the sidebar's selection
+  const activeEditorTab = editorTabs.activeTab?.tab
+  const chatFocus = describeFocus(activeEditorTab?.type === 'schema'
+    ? { schema: activeEditorTab.schema, name: activeEditorTab.table, type: activeEditorTab.objectType ?? 'table', arguments: activeEditorTab.arguments }
+    : selectedObject)
 
   const handleObjectSelect = (obj: SelectedObject | null) => {
     // Update URL - the effect above handles schemaStore and schema tab sync
@@ -425,6 +433,7 @@ export function SQLEditorLayout({
         connectionId={connectionId}
         selectedObject={selectedObject}
         selectedSchema={selectedSchema ?? undefined}
+        focus={chatFocus}
         onInsertSQL={(sql) => {
           if (editorTabs.activeTab && editorTabs.activeTab.tab.type === 'query' && insertAtCursorRef.current) {
             insertAtCursorRef.current(sql)

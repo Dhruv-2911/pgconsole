@@ -5,7 +5,7 @@ import { getAIProviders, getAIProviderById, getConnectionById } from '../lib/con
 import { type ConnectionDetails } from '../lib/db'
 import { generateWithVendor } from '../ai/vendors'
 import { getConnectionInfo } from '../lib/connection-cache'
-import { getSchemaCache, refreshSchemaCache } from '../lib/schema-cache'
+import { clearSchemaCache, getSchemaCache, refreshSchemaCache } from '../lib/schema-cache'
 import {
   TEXT_TO_SQL,
   EXPLAIN_SQL,
@@ -13,6 +13,7 @@ import {
   REWRITE_SQL,
   ASSESS_RISK,
   buildSystemPrompt,
+  withFocus,
 } from '../ai/prompts'
 
 // Helper: Remove markdown code blocks from SQL
@@ -43,7 +44,7 @@ function getConnectionDetails(connectionId: string): ConnectionDetails {
 
 async function getOrRefreshSchema(connectionId: string, schemas: string[]): Promise<string> {
   // Check cache first
-  let cached = await getSchemaCache(connectionId)
+  let cached = await getSchemaCache(connectionId, schemas)
 
   // Refresh if not cached
   if (!cached) {
@@ -162,7 +163,7 @@ export const aiServiceHandlers: ServiceImpl<typeof AIService> = {
         provider.api_key,
         provider.model,
         systemPrompt,
-        TEXT_TO_SQL.user({ prompt: req.prompt }),
+        withFocus(TEXT_TO_SQL.user({ prompt: req.prompt }), req.focus),
         req.sessionId || '',
         provider.base_url
       )
@@ -210,7 +211,7 @@ export const aiServiceHandlers: ServiceImpl<typeof AIService> = {
         provider.api_key,
         provider.model,
         systemPrompt,
-        userPrompt,
+        withFocus(userPrompt, req.focus),
         req.sessionId || '',
         provider.base_url
       )
@@ -314,6 +315,8 @@ export const aiServiceHandlers: ServiceImpl<typeof AIService> = {
       const details = getConnectionDetails(req.connectionId)
       const { version } = getConnectionInfo(req.connectionId)
 
+      // The other schemas' descriptions are as old as this one: they go too
+      clearSchemaCache(req.connectionId)
       await refreshSchemaCache(req.connectionId, details, req.schemas, version)
 
       return { success: true, error: '' }

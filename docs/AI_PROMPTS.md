@@ -73,6 +73,10 @@ AI: [Answer about specific SQL]
 **Status**: ⏳ Not implemented in UI  
 **Intended Entry**: Pre-execution warning for DELETE/DROP/ALTER
 
+## The Selected Object (FOCUS)
+
+`withFocus()` in `server/ai/prompts.ts` adds the object the user is looking at to each TEXT_TO_SQL and EXPLAIN_SQL user message: `focus` in the request, from `describeFocus()` in `src/lib/ai/prompts.ts` ("shop.orders (TABLE)"). Chat.tsx sends the editor's schema tab if one is active, else the sidebar's selection. It's in each message, not the system prompt, so it follows the selection during a conversation.
+
 ## Session Handling
 
 ### Initial Request
@@ -83,6 +87,7 @@ AI: [Answer about specific SQL]
 - Sends: **only user message** (no system prompt)
 - Context: Maintained by AI provider via `sessionId`
 - Used for: Conversation continuity, auto-correction retries
+- The session keeps the schemas it started with, so Chat.tsx starts a new one when its schemas change (provider, context mode, custom schemas, or the sidebar's schema in Current schema mode)
 
 ## Optimization Opportunities
 

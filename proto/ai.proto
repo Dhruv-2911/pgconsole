@@ -31,6 +31,7 @@ message GenerateSQLRequest {
   string prompt = 3;
   repeated string schemas = 4; // Empty means current schema only
   string session_id = 5; // Optional, empty on first message
+  string focus = 6; // The object the user is looking at, as "shop.orders (TABLE)"; empty for none
 }
 
 message GenerateSQLResponse {
@@ -45,6 +46,7 @@ message ExplainSQLRequest {
   string sql = 3; // The SQL query to explain
   repeated string schemas = 4; // Schema context
   string session_id = 5; // Optional, empty on first message
+  string focus = 6; // The object the user is looking at, as "shop.orders (TABLE)"; empty for none
 }
 
 message ExplainSQLResponse {

@@ -16,11 +16,12 @@ interface RightPanelProps {
   onRunSQL: (sql: string) => void
   onViewSchema: (schema: string, name: string, objectType: ObjectType, args?: string) => void
   selectedSchema?: string
+  focus: string // the object the chat names with each message (describeFocus)
   initialPrompt?: { sql: string; action: 'explain' } | null
   onInitialPromptProcessed?: () => void
 }
 
-export function RightPanel({ open, width, activeTab, onActiveTabChange, connectionId, selectedObject, onInsertSQL, onRunSQL, onViewSchema, selectedSchema, initialPrompt, onInitialPromptProcessed }: RightPanelProps) {
+export function RightPanel({ open, width, activeTab, onActiveTabChange, connectionId, selectedObject, onInsertSQL, onRunSQL, onViewSchema, selectedSchema, focus, initialPrompt, onInitialPromptProcessed }: RightPanelProps) {
   if (!open) {
     return null
   }
@@ -59,7 +60,7 @@ export function RightPanel({ open, width, activeTab, onActiveTabChange, connecti
         {activeTab === 'context' ? (
           <ContextPanel connectionId={connectionId} selectedObject={selectedObject} onViewSchema={onViewSchema} />
         ) : (
-          <Chat connectionId={connectionId} onInsertSQL={onInsertSQL} onRunSQL={onRunSQL} selectedSchema={selectedSchema} initialPrompt={initialPrompt} onInitialPromptProcessed={onInitialPromptProcessed} />
+          <Chat connectionId={connectionId} onInsertSQL={onInsertSQL} onRunSQL={onRunSQL} selectedSchema={selectedSchema} focus={focus} initialPrompt={initialPrompt} onInitialPromptProcessed={onInitialPromptProcessed} />
         )}
       </div>
     </div>

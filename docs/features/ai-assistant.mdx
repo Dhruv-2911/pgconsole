@@ -95,3 +95,9 @@ Control which schemas are included in the AI context via the database icon in th
 | **Current schema** (default) | Only the currently selected schema |
 | **All schemas** | All non-system schemas |
 | **Custom** | Cherry-pick specific schemas via checkboxes |
+
+Changing the schema in the sidebar while the chat follows it (**Current schema**) starts a new conversation, so the AI never works from another schema's tables.
+
+Each message also tells the AI which object you're looking at: the table, view or function open in the editor, or else the one selected in the sidebar. Questions such as "how many rows are in this table?" then refer to that object, and clicking another one changes what "this table" means without clearing the conversation.
+
+After a change to the database's structure, click the refresh button next to the schema picker so the AI sees it.

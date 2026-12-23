@@ -31,6 +31,7 @@ interface ChatProps {
   onInsertSQL: (sql: string) => void
   onRunSQL: (sql: string) => void
   selectedSchema?: string // Current selected schema from the UI
+  focus: string // The object the user is looking at, sent with each message (describeFocus)
   initialPrompt?: { sql: string; action: 'explain' } | null // Initial prompt to start conversation
   onInitialPromptProcessed?: () => void // Callback when initial prompt is processed
 }
@@ -107,7 +108,7 @@ function abbreviateModelName(name: string, model: string): string {
   return name
 }
 
-export function Chat({ connectionId, onInsertSQL, onRunSQL, selectedSchema, initialPrompt, onInitialPromptProcessed }: ChatProps) {
+export function Chat({ connectionId, onInsertSQL, onRunSQL, selectedSchema, focus, initialPrompt, onInitialPromptProcessed }: ChatProps) {
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
@@ -169,13 +170,16 @@ export function Chat({ connectionId, onInsertSQL, onRunSQL, selectedSchema, init
     [customSchemas]
   )
 
+  // The sidebar's schema, when the chat's context follows it
+  const followedSchema = schemaMode === 'current' ? selectedSchema ?? '' : ''
+
   // Clear conversation when context changes (connection, provider, or schema selection)
-  // to prevent stale references in the AI session
+  // to prevent stale references in the AI session: the session keeps the schemas it started with
   useEffect(() => {
     setMessages([])
     setSessionId(null)
     setConversationMode('generate')
-  }, [connectionId, selectedProvider, schemaMode, customSchemasKey])
+  }, [connectionId, selectedProvider, schemaMode, customSchemasKey, followedSchema])
 
   // Handle initial prompt (e.g., from "Explain with AI")
   useEffect(() => {
@@ -316,6 +320,7 @@ export function Chat({ connectionId, onInsertSQL, onRunSQL, selectedSchema, init
           sql: userMessage.content,
           schemas: schemasToSend,
           sessionId: sessionId || '',
+          focus,
         })
 
         // Store session ID from response
@@ -345,6 +350,7 @@ export function Chat({ connectionId, onInsertSQL, onRunSQL, selectedSchema, init
             prompt,
             schemas: schemasToSend,
             sessionId: currentSessionId,
+            focus,
           })
 
           // Store session ID from response

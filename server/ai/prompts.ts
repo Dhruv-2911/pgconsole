@@ -73,6 +73,24 @@ Format the SQL with proper indentation and line breaks for readability:
 }
 
 /**
+ * FOCUS: the object the user is looking at, added to TEXT_TO_SQL and EXPLAIN_SQL messages
+ *
+ * USE CASE: "how many rows are in this table?" with shop.orders selected
+ * ENTRY POINT: Chat.tsx sends `focus` with every message: the editor's schema tab if one is
+ * active, else the object selected in the sidebar ("shop.orders (table)")
+ *
+ * It goes in each user message, not the system prompt, so it follows the selection as the
+ * conversation goes on. The sidebar always has an object selected (the schema's first table
+ * by default), so the note says to use it only when the request points at it.
+ */
+export function withFocus(message: string, focus: string): string {
+  if (!focus) return message
+  return `${message}
+
+(The user is looking at ${focus} in pgconsole. If the request says "this table", "it" or the like without naming an object, it means that one; otherwise ignore this note.)`
+}
+
+/**
  * EXPLAIN_SQL: Explain queries in plain language
  *
  * USE CASE: User highlights SQL → clicks "Explain with AI" → gets plain English explanation

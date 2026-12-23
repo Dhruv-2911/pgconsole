@@ -498,8 +498,8 @@ AI features use a backend schema cache to avoid expensive database queries on ev
 
 Cache behavior:
 - Automatically populated on first AI request
-- Stored in-memory per connection
-- Frontend can trigger refresh via `RefreshSchemaCache` RPC
+- Stored in-memory per connection and set of schemas (a description of `shop` never answers a request about `hr`)
+- Frontend can trigger refresh via `RefreshSchemaCache` RPC, which drops all of the connection's descriptions
 - Shared across all AI operations (GenerateSQL, ExplainSQL, etc.)
 
 **SettingsService** (`/server/services/settings-service.ts`, settings mode) also has `GetPgDumpPath` and `SavePgDumpPath`: the `pg_dump` path in Settings → Tools. Only the desktop app can save one: saving runs the file with `--version` and refuses anything that isn't `pg_dump`.
