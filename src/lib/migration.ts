@@ -137,3 +137,43 @@ export function completionText(target: string, results: { action: string; error:
 export const cancelledText = (target: string) => ({ title: `Migration to ${target} cancelled`, description: 'Nothing was changed' })
 
 export const failureTitle = (target: string) => `Couldn't migrate to ${target}`
+
+// ---- Review and Details
+
+export interface NotCopiedCounts {
+  views: number
+  materializedViews: number
+  functions: number
+  procedures: number
+  triggers: number
+  rules: number
+  policies: number
+  sequences: number
+  types: number
+  storageSettings: number // tables with storage parameters, a tablespace or column storage settings
+}
+
+const NOT_COPIED: [key: keyof NotCopiedCounts, one: string, many: string][] = [
+  ['views', 'view', 'views'],
+  ['materializedViews', 'materialized view', 'materialized views'],
+  ['functions', 'function', 'functions'],
+  ['procedures', 'procedure', 'procedures'],
+  ['triggers', 'trigger', 'triggers'],
+  ['rules', 'rule', 'rules'],
+  ['policies', 'policy', 'policies'],
+  ['sequences', 'sequence', 'sequences'],
+  ['types', 'type', 'types'],
+]
+
+// The objects of the chosen schemas that aren't copied, counted; '' when there are none
+export function notCopiedText(counts: NotCopiedCounts): string {
+  const parts = NOT_COPIED.filter(([key]) => counts[key] > 0).map(([key, one, many]) => `${counts[key].toLocaleString('en-US')} ${counts[key] === 1 ? one : many}`)
+  if (counts.storageSettings > 0) parts.push(`the storage settings of ${count(counts.storageSettings, 'table')}`)
+  return parts.join(', ')
+}
+
+export function durationText(ms: number): string {
+  if (ms < 1000) return `${Math.round(ms)} ms`
+  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`
+  return `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s`
+}

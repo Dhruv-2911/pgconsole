@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  ACTION_LABELS, cancelledText, completionText, connectionLabel, defaultTargetSchema, effectiveAction, existingActions, failureTitle, filterTables,
+  ACTION_LABELS, cancelledText, completionText, durationText, notCopiedText, connectionLabel, defaultTargetSchema, effectiveAction, existingActions, failureTitle, filterTables,
   isSameDatabase, progressText, schemaCheckState, setSelected, swapSides, tableKey, targetSchemaOf, targetSchemaProblem, unsupportedReason,
   type MigrationTableEntry, type SchemaChoice,
 } from '../src/lib/migration'
@@ -149,5 +149,21 @@ describe('the notices', () => {
     expect(completionText('T', failed, 10, 2)).toBe('Migrated 10 of 12 tables; 2 failed')
     expect(cancelledText('T')).toEqual({ title: 'Migration to T cancelled', description: 'Nothing was changed' })
     expect(failureTitle('T')).toBe("Couldn't migrate to T")
+  })
+})
+
+describe('Review and Details', () => {
+  const none = { views: 0, materializedViews: 0, functions: 0, procedures: 0, triggers: 0, rules: 0, policies: 0, sequences: 0, types: 0, storageSettings: 0 }
+  it('counts what is not copied', () => {
+    expect(notCopiedText(none)).toBe('')
+    expect(notCopiedText({ ...none, views: 1, materializedViews: 1, functions: 2, procedures: 1, triggers: 1, rules: 1, policies: 2, sequences: 1, types: 2, storageSettings: 1 }))
+      .toBe('1 view, 1 materialized view, 2 functions, 1 procedure, 1 trigger, 1 rule, 2 policies, 1 sequence, 2 types, the storage settings of 1 table')
+  })
+
+  it('shows times', () => {
+    expect(durationText(0)).toBe('0 ms')
+    expect(durationText(950)).toBe('950 ms')
+    expect(durationText(1234)).toBe('1.2 s')
+    expect(durationText(125_000)).toBe('2 min 5 s')
   })
 })

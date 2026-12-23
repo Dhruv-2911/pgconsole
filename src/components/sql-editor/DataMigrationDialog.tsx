@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
-import { AlertCircle, ArrowLeftRight, ArrowRight } from 'lucide-react'
+import { createRoot } from 'react-dom/client'
+import { ConnectError, Code } from '@connectrpc/connect'
+import { useQueryClient } from '@tanstack/react-query'
+import { AlertCircle, ArrowLeftRight, ArrowRight, ChevronRight, Play, TriangleAlert } from 'lucide-react'
 import { Dialog, DialogPopup, DialogHeader, DialogTitle, DialogDescription, DialogPanel, DialogFooter } from '@/components/ui/dialog'
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert'
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select'
@@ -8,18 +11,26 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleTrigger, CollapsibleContent } from '@/components/ui/collapsible'
+import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '@/components/ui/table'
 import { toastManager } from '@/components/ui/toast'
-import { useConnections, useMigrationTables, useSchemas, useServerDatabases } from '@/hooks/useQuery'
+import {
+  invalidateSchemaQueries, migrateData, useConnections, useMigrationTables, usePlanMigration, useSchemas, useServerDatabases,
+  type MigrationRequestInit,
+} from '@/hooks/useQuery'
 import { groupConnectionsByServer } from '@/lib/server-grouping'
 import {
-  ACTION_LABELS, effectiveAction, existingActions, filterTables, isSameDatabase, schemaCheckState, setSelected, swapSides, tableKey,
-  targetSchemaOf, targetSchemaProblem, unsupportedReason, type ExistingAction, type SchemaChoice,
+  ACTION_LABELS, cancelledText, completionText, connectionLabel, durationText, effectiveAction, existingActions, failureTitle, filterTables,
+  isSameDatabase, notCopiedText, progressText, schemaCheckState, setSelected, swapSides, tableKey, targetSchemaOf, targetSchemaProblem,
+  unsupportedReason, type ExistingAction, type SchemaChoice,
 } from '@/lib/migration'
 import type { Connection } from '@/gen/connection_pb'
+import type { MigrateDataResponse, PlanMigrationResponse } from '@/gen/query_pb'
 
 // Data migration (SPEC-data-migration.md): copy tables, with what they need, from one database
 // to another, or to another schema of the same one. Step 1 chooses the databases and schemas,
-// step 2 the tables and options.
+// step 2 the tables and options, step 3 reviews the plan; Start closes the dialog and a notice
+// shows the run, as the import's does.
 
 export interface DataMigrationSource {
   connectionId: string
@@ -38,12 +49,13 @@ let failedMigration: { toastId: string; title: string; description: string } | u
 
 // Opens over any page; source fills in the open database and schema, if any.
 export function DataMigrationDialog({ source, onClose }: { source?: DataMigrationSource; onClose: () => void }) {
+  const queryClient = useQueryClient()
   const [earlierFailure] = useState(() => failedMigration)
   useEffect(() => {
     if (earlierFailure) toastManager.close(earlierFailure.toastId)
   }, [earlierFailure])
   const { data: connections = [] } = useConnections()
-  const [step, setStep] = useState<1 | 2>(1)
+  const [step, setStep] = useState<1 | 2 | 3>(1)
   const [sourceId, setSourceId] = useState(source?.connectionId ?? '')
   const [targetId, setTargetId] = useState('')
   const [schemas, setSchemas] = useState<SchemaChoice[]>(source?.schema ? [{ source: source.schema }] : [])
@@ -65,8 +77,8 @@ export function DataMigrationDialog({ source, onClose }: { source?: DataMigratio
   const schemaProblems = chosen.map((s) => targetSchemaProblem(s.source, targetOf.get(s.source)!, sameDatabase))
   const step1Ready = !!sourceId && !!targetId && chosen.length > 0 && schemaProblems.every((p) => !p)
 
-  const sourceTables = useMigrationTables(step === 2 ? sourceId : '', chosen.map((s) => s.source))
-  const targetTables = useMigrationTables(step === 2 ? targetId : '', [...new Set(targetOf.values())])
+  const sourceTables = useMigrationTables(step > 1 ? sourceId : '', chosen.map((s) => s.source))
+  const targetTables = useMigrationTables(step > 1 ? targetId : '', [...new Set(targetOf.values())])
   const tables = sourceTables.data ?? []
   const shown = filterTables(tables, filter)
   const existing = new Set((targetTables.data ?? []).map((t) => tableKey(t.schema, t.name)))
@@ -76,6 +88,28 @@ export function DataMigrationDialog({ source, onClose }: { source?: DataMigratio
   const chosenTables = tables.filter((t) => selected.has(tableKey(t.schema, t.name)))
 
   const step2Problem = !copyStructure && !copyData ? 'Choose Structure, Data or both' : chosenTables.length === 0 ? 'Choose at least one table' : ''
+
+  const request: MigrationRequestInit = {
+    sourceConnectionId: sourceId,
+    targetConnectionId: targetId,
+    schemaMap: chosen.filter((s) => chosenTables.some((t) => t.schema === s.source)).map((s) => ({ source: s.source, target: targetOf.get(s.source)! })),
+    tables: chosenTables.map((t) => ({ schema: t.schema, name: t.name, action: actionOf(t.schema, t.name) })),
+    copyStructure,
+    copyData,
+    continueOnError,
+  }
+  const plan = usePlanMigration(request, step === 3)
+  const canStart = step === 3 && !!plan.data && plan.data.problems.length === 0
+
+  const handleStart = () => {
+    if (!canStart) return
+    onClose()
+    void runMigration({
+      request,
+      target: targetConnection ? connectionLabel(targetConnection) : targetId,
+      onFinished: () => invalidateSchemaQueries(queryClient, targetId),
+    })
+  }
 
   const chooseSource = (id: string) => {
     setSourceId(id)
@@ -103,7 +137,7 @@ export function DataMigrationDialog({ source, onClose }: { source?: DataMigratio
         <DialogHeader>
           <DialogTitle>Data Migration</DialogTitle>
           <DialogDescription>
-            {step === 1 ? '1. Source and target' : '2. Tables and options'}
+            {['1. Source and target', '2. Tables and options', '3. Review'][step - 1]}
             {' · '}Copies tables, with their keys, indexes and sequences, in one transaction on the target.
           </DialogDescription>
         </DialogHeader>
@@ -307,19 +341,42 @@ export function DataMigrationDialog({ source, onClose }: { source?: DataMigratio
               {step2Problem && <p className="text-sm text-muted-foreground">{step2Problem}</p>}
             </>
           )}
+
+          {step === 3 && (
+            plan.isLoading ? (
+              <p className="text-sm text-muted-foreground">Reading both databases…</p>
+            ) : plan.error ? (
+              <Alert variant="error">
+                <AlertCircle />
+                <AlertTitle>Couldn't plan the migration</AlertTitle>
+                <AlertDescription>{ConnectError.from(plan.error).rawMessage}</AlertDescription>
+              </Alert>
+            ) : plan.data && <Review plan={plan.data} />
+          )}
         </DialogPanel>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
           {step > 1 && (
-            <Button type="button" variant="outline" onClick={() => setStep(1)}>
+            <Button type="button" variant="outline" onClick={() => setStep(step === 3 ? 2 : 1)}>
               Back
             </Button>
           )}
           {step === 1 && (
             <Button type="button" onClick={() => setStep(2)} disabled={!step1Ready}>
               Next
+            </Button>
+          )}
+          {step === 2 && (
+            <Button type="button" onClick={() => setStep(3)} disabled={!!step2Problem}>
+              Review
+            </Button>
+          )}
+          {step === 3 && (
+            <Button type="button" onClick={handleStart} disabled={!canStart}>
+              <Play />
+              Start
             </Button>
           )}
         </DialogFooter>
@@ -401,5 +458,217 @@ function DatabasePicker({ side, value, onChange, connections, eligible }: {
       </Select>
       {serverData?.error && <span className="text-xs text-destructive">{serverData.error}</span>}
     </div>
+  )
+}
+
+const REVIEW_ACTIONS: [action: string, label: string][] = [['create', 'Create'], ...Object.entries(ACTION_LABELS)]
+const actionLabel = (action: string) => REVIEW_ACTIONS.find(([a]) => a === action)?.[1] ?? action
+
+// Step 3: what the run would do, from PlanMigration; problems keep Start off
+function Review({ plan }: { plan: PlanMigrationResponse }) {
+  const warnings = [...plan.warnings, ...plan.tables.flatMap((t) => t.warnings)]
+  const skippedKeys = plan.foreignKeys.filter((fk) => !fk.made)
+  const notCopied = plan.notCopied ? notCopiedText(plan.notCopied) : ''
+  const comesWith = [
+    ['Schemas created', plan.schemas],
+    ['Types', plan.types],
+    ['Sequences', plan.sequences],
+  ] as const
+  return (
+    <div className="space-y-4 text-sm">
+      {plan.problems.length > 0 && (
+        <Alert variant="error">
+          <AlertCircle />
+          <AlertTitle>Fix these to start</AlertTitle>
+          <AlertDescription>
+            <ul className="list-disc space-y-0.5 pl-4">{plan.problems.map((p) => <li key={p}>{p}</li>)}</ul>
+          </AlertDescription>
+        </Alert>
+      )}
+      {warnings.length > 0 && (
+        <Alert variant="warning">
+          <TriangleAlert />
+          <AlertTitle>Before you start</AlertTitle>
+          <AlertDescription>
+            <ul className="list-disc space-y-0.5 pl-4">{warnings.map((w) => <li key={w}>{w}</li>)}</ul>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      <section className="space-y-2">
+        <h3 className="font-medium">Tables</h3>
+        {REVIEW_ACTIONS.map(([action, label]) => {
+          const tables = plan.tables.filter((t) => t.action === action)
+          if (tables.length === 0) return null
+          return (
+            <div key={action} className="space-y-1">
+              <h4 className="text-xs font-medium text-muted-foreground">{label} ({tables.length})</h4>
+              <ul className="space-y-1">
+                {tables.map((t) => (
+                  <li key={`${t.schema}.${t.name}`}>
+                    <div className="flex flex-wrap items-center gap-x-2">
+                      <span>{t.schema}.{t.name}</span>
+                      <ArrowRight className="size-3.5 text-muted-foreground" aria-label="to" />
+                      <span>{t.targetSchema}.{t.name}</span>
+                      {t.skipReason && <span className="text-xs text-muted-foreground">{t.skipReason}</span>}
+                    </div>
+                    {t.createSql && (
+                      <Collapsible>
+                        <CollapsibleTrigger className="group flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+                          <ChevronRight className="size-3 transition-transform group-data-[panel-open]:rotate-90" />
+                          CREATE TABLE {t.targetSchema}.{t.name}
+                        </CollapsibleTrigger>
+                        <CollapsibleContent>
+                          <pre className="mt-1 max-h-64 overflow-auto rounded-md bg-muted p-2 font-mono text-xs">{t.createSql}</pre>
+                        </CollapsibleContent>
+                      </Collapsible>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )
+        })}
+      </section>
+
+      {comesWith.some(([, names]) => names.length > 0) && (
+        <section className="space-y-1">
+          <h3 className="font-medium">With them</h3>
+          {comesWith.map(([label, names]) => names.length > 0 && (
+            <p key={label}><span className="text-muted-foreground">{label}:</span> {names.join(', ')}</p>
+          ))}
+        </section>
+      )}
+
+      {plan.foreignKeys.length > 0 && (
+        <section className="space-y-1">
+          <h3 className="font-medium">Foreign keys</h3>
+          <p>{plan.foreignKeys.length - skippedKeys.length} made{skippedKeys.length > 0 && `, ${skippedKeys.length} skipped`}</p>
+          {skippedKeys.length > 0 && (
+            <ul className="list-disc space-y-0.5 pl-4">
+              {skippedKeys.map((fk) => <li key={`${fk.table}.${fk.name}`}>{fk.name} on {fk.table}: {fk.reason}</li>)}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {notCopied && (
+        <section className="space-y-1">
+          <h3 className="font-medium">Not copied</h3>
+          <p>{notCopied}</p>
+        </section>
+      )}
+    </div>
+  )
+}
+
+// One notice, updated in place: progress with Cancel, then the result with Details. An error
+// stays until it is dismissed, or until the next dialog takes it (see failedMigration).
+async function runMigration({ request, target, onFinished }: {
+  request: MigrationRequestInit
+  target: string
+  onFinished: () => void
+}) {
+  const controller = new AbortController()
+  const toastId = toastManager.add({
+    type: 'loading',
+    title: `Migrating to ${target}`,
+    timeout: 0,
+    actionProps: { children: 'Cancel', onClick: () => controller.abort() },
+  })
+  try {
+    const done = await migrateData(request, {
+      signal: controller.signal,
+      onProgress: (p) => {
+        if (p.table > 0) toastManager.update(toastId, { title: progressText(target, { table: p.table, tables: p.tables, current: p.current, totalRows: Number(p.totalRows) }) })
+      },
+    })
+    onFinished()
+    toastManager.update(toastId, {
+      type: done.failed > 0 ? 'warning' : 'success',
+      title: completionText(target, done.results, Number(done.totalRows), done.failed),
+      timeout: done.failed > 0 ? 0 : 15_000,
+      actionProps: { children: 'Details', onClick: () => showDetails(target, done) },
+    })
+  } catch (err) {
+    if (controller.signal.aborted || ConnectError.from(err).code === Code.Canceled) {
+      toastManager.update(toastId, { type: 'info', ...cancelledText(target), timeout: 5_000, actionProps: undefined })
+      return
+    }
+    const failure = { toastId, title: failureTitle(target), description: ConnectError.from(err).rawMessage }
+    failedMigration = failure
+    toastManager.update(toastId, {
+      type: 'error',
+      title: failure.title,
+      description: failure.description,
+      timeout: 0,
+      actionProps: undefined,
+      onClose: () => {
+        if (failedMigration === failure) failedMigration = undefined
+      },
+    })
+  }
+}
+
+// Details opens from the notice, after the dialog has closed, so it gets its own root
+function showDetails(target: string, done: MigrateDataResponse) {
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  const close = () => {
+    root.unmount()
+    container.remove()
+  }
+  root.render(<MigrationDetails target={target} done={done} onClose={close} />)
+}
+
+function MigrationDetails({ target, done, onClose }: { target: string; done: MigrateDataResponse; onClose: () => void }) {
+  const skippedKeys = done.foreignKeys.filter((fk) => !fk.made)
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogPopup className="max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>Migration to {target}</DialogTitle>
+          <DialogDescription>{completionText(target, done.results, Number(done.totalRows), done.failed)}</DialogDescription>
+        </DialogHeader>
+        <DialogPanel className="space-y-4">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Table</TableHead>
+                <TableHead>Action</TableHead>
+                <TableHead className="text-right">Rows</TableHead>
+                <TableHead className="text-right">Time</TableHead>
+                <TableHead>Result</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {done.results.map((r) => (
+                <TableRow key={`${r.schema}.${r.name}`}>
+                  <TableCell className="whitespace-nowrap">{r.targetSchema}.{r.name}</TableCell>
+                  <TableCell className="whitespace-nowrap">{actionLabel(r.action)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{Number(r.rows).toLocaleString('en-US')}</TableCell>
+                  <TableCell className="text-right tabular-nums whitespace-nowrap">{durationText(Number(r.ms))}</TableCell>
+                  <TableCell className={`whitespace-normal ${r.error ? 'text-destructive' : 'text-muted-foreground'}`}>
+                    {r.error || r.skipReason || 'Done'}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          {skippedKeys.length > 0 && (
+            <section className="space-y-1 text-sm">
+              <h3 className="font-medium">Foreign keys skipped</h3>
+              <ul className="list-disc space-y-0.5 pl-4">
+                {skippedKeys.map((fk) => <li key={`${fk.table}.${fk.name}`}>{fk.name} on {fk.table}: {fk.reason}</li>)}
+              </ul>
+            </section>
+          )}
+        </DialogPanel>
+        <DialogFooter>
+          <Button type="button" onClick={onClose}>Close</Button>
+        </DialogFooter>
+      </DialogPopup>
+    </Dialog>
   )
 }
