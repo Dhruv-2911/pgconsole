@@ -55,6 +55,9 @@ module.exports = {
     target: [{ target: 'nsis', arch: ['x64'] }],
     icon: 'build/icon.png',
     artifactName: 'pgconsole-Setup-${version}.${ext}',
+    // pg_dump 19, its DLLs and their licences, as resources\pg (SPEC-sql-files.md). The
+    // release workflow fetches them into build/pg-win (scripts/fetch-pg-windows.mjs).
+    extraResources: [{ from: 'build/pg-win', to: 'pg' }],
   },
   // An assisted installer, as Beekeeper Studio ships: "Only for me" (no admin prompt,
   // %LOCALAPPDATA%\Programs\pgconsole) is the default, and the folder can be changed.

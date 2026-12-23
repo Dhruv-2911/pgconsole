@@ -68,6 +68,30 @@ jobs:
       - name: Unit tests
         run: pnpm test --run
 
+      # pg_dump 19 for the installer (SPEC-sql-files.md): EDB's binaries zip, pinned by URL and
+      # SHA-256 in scripts/pg-windows.json and cached between runs. pg_dump.exe, its DLLs and
+      # their licences go to build/pg-win, which the installer ships as resources\pg.
+      - name: Cache EDB's PostgreSQL zip
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: build/pg-cache
+          key: pg-windows-${{ hashFiles('scripts/pg-windows.json') }}
+
+      - name: Fetch pg_dump
+        run: node scripts/fetch-pg-windows.mjs
+
+      # Every DLL that pg_dump.exe and the bundled DLLs import must be bundled or part of
+      # Windows, and the LGPL DLLs must be the versions whose source the README links to.
+      - name: Check pg_dump's DLLs
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          Get-ChildItem build/pg-win/bin | ForEach-Object { "{0}: version {1}, {2:N0} KB" -f $_.Name, $_.VersionInfo.ProductVersion, ($_.Length / 1KB) }
+          node scripts/check-pg-windows-deps.mjs build/pg-win/bin
+          foreach ($lib in (Get-Content scripts/pg-windows.json -Raw | ConvertFrom-Json).lgpl) {
+            $version = (Get-Item "build/pg-win/bin/$($lib.file)").VersionInfo.ProductVersion
+            if ($version -ne $lib.version) { throw "$($lib.file) is version '$version', not $($lib.version) as scripts/pg-windows.json and build/pg-licenses/README.txt say" }
+          }
+
       - name: Build the installer
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
@@ -121,6 +145,21 @@ jobs:
           if (-not (Test-Path $exe)) { throw "The installer didn't put pgconsole.exe in $exe" }
           icacls (Split-Path $exe)
           "APP_EXE=$exe" >> $env:GITHUB_ENV
+
+      # From the install folder alone: PATH keeps only Windows' own folders, so no DLL of the
+      # runner's PostgreSQL 17 can stand in for a missing one.
+      - name: Check the installed pg_dump and its licences
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $pg = Join-Path (Split-Path $env:APP_EXE) 'resources\pg'
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $version = & "$pg\bin\pg_dump.exe" --version
+          $version
+          if ($version -notlike 'pg_dump (PostgreSQL) 19.*') { throw "Expected pg_dump 19 in $pg\bin" }
+          foreach ($name in (Get-Content scripts/pg-windows.json -Raw | ConvertFrom-Json).licenses) {
+            if (-not (Test-Path "$pg\licenses\$name")) { throw "$name isn't in $pg\licenses" }
+          }
+          "Licences in $pg\licenses: $((Get-ChildItem "$pg\licenses").Name -join ', ')"
 
       - name: Smoke test the installed app
         run: node tests/desktop-smoke/smoke.mjs --exe $env:APP_EXE --out smoke
