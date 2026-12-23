@@ -73,6 +73,7 @@ interface QueryResultsProps {
   resultTabs: ResultTab[]
   activeResultTabId: string | null
   onResultTabChange: (resultTabId: string) => void
+  onResultTabClose: (resultTabId: string) => void
   isExecuting: boolean
   isCancelling?: boolean
   executingPid?: number | null
@@ -786,6 +787,7 @@ export function QueryResults({
   resultTabs,
   activeResultTabId,
   onResultTabChange,
+  onResultTabClose,
   isExecuting,
   isCancelling,
   executingPid,
@@ -1634,6 +1636,8 @@ export function QueryResults({
           }))}
           activeTabId={activeResultTabId}
           onTabSelect={onResultTabChange}
+          onTabClose={onResultTabClose}
+          closeLabel="Close result"
           className="flex-1 min-w-0"
         />
         <div className="shrink-0 px-2 flex items-center">

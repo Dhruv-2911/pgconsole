@@ -47,6 +47,7 @@ export function EditorArea({ editorTabs, connectionId, selectedSchema, rightPane
     updateTabContent,
     setTabResults,
     setActiveResultTab,
+    closeResultTab,
     setTabExecuting,
     setEditorHeight,
     setFoldedRanges,
@@ -678,6 +679,7 @@ export function EditorArea({ editorTabs, connectionId, selectedSchema, rightPane
                 resultTabs={activeTab.resultTabs}
                 activeResultTabId={activeTab.activeResultTabId}
                 onResultTabChange={(resultTabId) => setActiveResultTab(activeTabId, resultTabId)}
+                onResultTabClose={(resultTabId) => closeResultTab(activeTabId, resultTabId)}
                 isExecuting={activeTab.isExecuting}
                 isCancelling={isCancelling}
                 executingPid={executingPid}
