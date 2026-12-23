@@ -20,6 +20,7 @@ import { useExecuteSQL } from '@/hooks/useQuery'
 import { useConnectionPermissions } from '@/hooks/usePermissions'
 import { StagedChangesModal } from './StagedChangesModal'
 import { generateDeleteSQL, generateUpdateSQL, generateInsertSQL, type StagedChange } from '@/lib/staged-changes'
+import { rowFilter, sortIndexes } from '@/lib/result-rows'
 
 function isJsonType(type: string): boolean {
   return type === 'json' || type === 'jsonb'
@@ -885,45 +886,18 @@ export function QueryResults({
   // Apply text filter to displayRows (filter does not apply to the pinned area)
   const filteredDisplayRows = useMemo(() => {
     if (!debouncedFilter || !activeResult) return displayRows
-    const lowerFilter = debouncedFilter.toLowerCase()
-    return displayRows.filter((displayRow) =>
-      activeResult.result.columns.some((col) => {
-        const value = displayRow.data[col.name]
-        if (value === null) return false
-        return String(value).toLowerCase().includes(lowerFilter)
-      })
-    )
+    const matches = rowFilter(debouncedFilter)
+    const { columns } = activeResult.result
+    return displayRows.filter((displayRow) => matches(columns.map((col) => displayRow.data[col.name])))
   }, [displayRows, debouncedFilter, activeResult])
 
   const [sort, setSort] = useState<SortState>(null)
 
   const visualRows = useMemo(() => {
     if (!sort || !activeResult) return filteredDisplayRows
-    const col = sort.column
-    const dir = sort.direction === 'asc' ? 1 : -1
-    const colMeta = activeResult.result.columns.find(c => c.name === col)
-    const pgType = colMeta?.type?.toLowerCase().replace(/\(.*\)/, '') ?? ''
-
-    const isNumeric = /^(int[248]?|smallint|bigint|float[48]?|real|double precision|numeric|decimal|oid|serial|bigserial|smallserial)$/.test(pgType)
-    const isBool = pgType === 'bool' || pgType === 'boolean'
-    const isDate = /^(date|timestamp|timestamptz|timestamp with(out)? time zone|time|timetz)$/.test(pgType)
-
-    return [...filteredDisplayRows].sort((a, b) => {
-      const av = a.data[col]
-      const bv = b.data[col]
-      if (av == null && bv == null) return 0
-      if (av == null) return 1
-      if (bv == null) return -1
-
-      if (isNumeric) return (Number(av) - Number(bv)) * dir
-      if (isBool) return ((av === true ? 1 : 0) - (bv === true ? 1 : 0)) * dir
-      if (isDate) {
-        const ta = new Date(String(av)).getTime()
-        const tb = new Date(String(bv)).getTime()
-        if (!isNaN(ta) && !isNaN(tb)) return (ta - tb) * dir
-      }
-      return String(av).localeCompare(String(bv)) * dir
-    })
+    const type = activeResult.result.columns.find(c => c.name === sort.column)?.type ?? ''
+    const order = sortIndexes(filteredDisplayRows.map((_, i) => i), (i) => filteredDisplayRows[i].data[sort.column], type, sort.direction)
+    return Array.from(order, (i) => filteredDisplayRows[i])
   }, [filteredDisplayRows, sort, activeResult])
 
   const canonicalIndexMap = useMemo(() => {
