@@ -22,12 +22,9 @@ interface RightPanelProps {
 }
 
 export function RightPanel({ open, width, activeTab, onActiveTabChange, connectionId, selectedObject, onInsertSQL, onRunSQL, onViewSchema, selectedSchema, focus, initialPrompt, onInitialPromptProcessed }: RightPanelProps) {
-  if (!open) {
-    return null
-  }
-
+  // Hidden, not removed, while closed: the chat keeps its conversation
   return (
-    <div style={{ width }} className="flex-shrink-0 flex flex-col">
+    <div style={{ width }} className={cn("flex-shrink-0 flex flex-col", !open && "hidden")}>
       <div className="h-8 px-2 flex items-center justify-center border-b border-border bg-muted/50">
         <div className="flex gap-1">
           <button
@@ -56,12 +53,14 @@ export function RightPanel({ open, width, activeTab, onActiveTabChange, connecti
           </button>
         </div>
       </div>
-      <div className="flex-1 flex flex-col min-h-0">
-        {activeTab === 'context' ? (
+      {open && activeTab === 'context' && (
+        <div className="flex-1 flex flex-col min-h-0">
           <ContextPanel connectionId={connectionId} selectedObject={selectedObject} onViewSchema={onViewSchema} />
-        ) : (
-          <Chat connectionId={connectionId} onInsertSQL={onInsertSQL} onRunSQL={onRunSQL} selectedSchema={selectedSchema} focus={focus} initialPrompt={initialPrompt} onInitialPromptProcessed={onInitialPromptProcessed} />
-        )}
+        </div>
+      )}
+      {/* The chat stays mounted on the Context tab too, so switching back finds its conversation */}
+      <div className={cn("flex-1 flex flex-col min-h-0", activeTab !== 'chat' && "hidden")}>
+        <Chat connectionId={connectionId} onInsertSQL={onInsertSQL} onRunSQL={onRunSQL} selectedSchema={selectedSchema} focus={focus} initialPrompt={initialPrompt} onInitialPromptProcessed={onInitialPromptProcessed} />
       </div>
     </div>
   )
