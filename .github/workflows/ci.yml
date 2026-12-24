@@ -17,7 +17,7 @@ on:
 jobs:
   api-tests:
     name: API Tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # hurl 5.0.1's .deb needs libxml2, which newer images lack
 
     steps:
       - name: Checkout code
